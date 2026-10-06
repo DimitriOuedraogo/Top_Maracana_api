@@ -1,0 +1,115 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\Competition;
+use App\Models\Player;
+use App\Models\Registration;
+use App\Models\Team;
+use App\Models\User;
+use Carbon\Carbon;
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
+
+class MaracanaTestSeeder extends Seeder
+{
+    public function run(): void
+    {
+        // ── 1. ORGANISATEUR ───────────────────────────────────────
+        $organizer = User::create([
+            'name'              => 'Organisateur Test',
+            'email'             => 'organisateur@test.com',
+            'password'          => Hash::make('password123'),
+            'role'              => 'organizer',
+            'email_verified_at' => Carbon::now(),
+        ]);
+
+        // ── 2. COMPÉTITION ────────────────────────────────────────
+        $competition = Competition::create([
+            'organizer_id'     => $organizer->id,
+            'name'             => 'Maracana Test Cup',
+            'location'         => 'Stade Municipal de Ouagadougou',
+            'max_teams'        => 4,
+            'players_per_team' => 4,
+            'registration_fee' => 0,
+            'age_min'          => 16,
+            'age_max'          => 45,
+            'status'           => 'registration_open',
+            'start_date'       => Carbon::now()->addDays(10)->format('Y-m-d'),
+            'end_date'         => Carbon::now()->addDays(12)->format('Y-m-d'),
+        ]);
+
+        // ── 3. ÉQUIPES + JOUEURS ──────────────────────────────────
+        $teamsData = [
+            ['name' => 'Les Étalons FC',   'manager_name' => 'Kaboré Issouf',    'email' => 'kabore@test.com'],
+            ['name' => 'Stallions United', 'manager_name' => 'Traoré Moussa',    'email' => 'traore@test.com'],
+            ['name' => 'Black Stars BF',   'manager_name' => 'Sawadogo Abdoul',  'email' => 'sawadogo@test.com'],
+            ['name' => 'Faso Warriors',    'manager_name' => 'Ouédraogo Lamine', 'email' => 'ouedraogo@test.com'],
+            ['name' => 'Desert Lions',     'manager_name' => 'Zongo Issa',       'email' => 'zongo@test.com'],
+        ];
+
+        $teams = [];
+
+        foreach ($teamsData as $i => $data) {
+            $num = $i + 1;
+
+            $manager = User::create([
+                'name'              => $data['manager_name'],
+                'email'             => $data['email'],
+                'password'          => Hash::make('password123'),
+                'role'              => 'team_manager',
+                'email_verified_at' => Carbon::now(),
+            ]);
+
+            $team = Team::create([
+                'manager_id' => $manager->id,
+                'name'       => $data['name'],
+                'logo'       => null,
+            ]);
+
+            // 1 gardien + 3 joueurs de champ
+            $playersData = [
+                ['full_name' => "Gardien {$num}",  'is_goalkeeper' => true,  'birth_date' => '2000-01-15', 'national_id_number' => "GK{$num}000"],
+                ['full_name' => "Joueur {$num}A",  'is_goalkeeper' => false, 'birth_date' => '1998-03-20', 'national_id_number' => "P{$num}A000"],
+                ['full_name' => "Joueur {$num}B",  'is_goalkeeper' => false, 'birth_date' => '2001-07-10', 'national_id_number' => "P{$num}B000"],
+                ['full_name' => "Joueur {$num}C",  'is_goalkeeper' => false, 'birth_date' => '1999-11-05', 'national_id_number' => null],
+            ];
+
+            foreach ($playersData as $playerData) {
+                Player::create([
+                    'team_id'            => $team->id,
+                    'full_name'          => $playerData['full_name'],
+                    'is_goalkeeper'      => $playerData['is_goalkeeper'],
+                    'birth_date'         => $playerData['birth_date'],
+                    'national_id_number' => $playerData['national_id_number'],
+                ]);
+            }
+
+            $teams[] = ['team' => $team, 'manager' => $manager];
+        }
+
+        // ── 4. INSCRIPTIONS (3 premières équipes inscrites) ───────
+        // Les 2 premières approuvées, la 3ème en attente
+        $statuses = ['approved', 'approved', 'pending'];
+
+        foreach (array_slice($teams, 0, 3) as $i => $entry) {
+            $team    = $entry['team'];
+            $players = $team->players;
+
+            $registration = Registration::create([
+                'competition_id' => $competition->id,
+                'team_id'        => $team->id,
+                'status'         => $statuses[$i],
+            ]);
+
+            // Attacher les 4 joueurs à l'inscription
+            $registration->players()->attach($players->pluck('id')->toArray());
+        }
+
+        $this->command->info('✅ Données de test créées :');
+        $this->command->info("   • 1 organisateur  → organisateur@test.com / password123");
+        $this->command->info("   • 1 compétition   → Maracana Test Cup (max 4 équipes, 4 joueurs/équipe)");
+        $this->command->info("   • 5 équipes de 4 joueurs (1 gardien + 3 de champ)");
+        $this->command->info("   • 2 inscriptions approuvées, 1 en attente, 2 équipes non inscrites");
+    }
+}

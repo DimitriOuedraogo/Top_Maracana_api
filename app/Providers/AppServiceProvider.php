@@ -24,9 +24,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-      // Force HTTPS en production
         if (config('app.env') === 'production') {
             URL::forceScheme('https');
         }
+
+        Event::listen(CompetitionFull::class, GenerateGroupsAndMatches::class);
     }
 }

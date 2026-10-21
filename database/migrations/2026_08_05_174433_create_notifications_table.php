@@ -10,7 +10,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('notifications', function (Blueprint $table) {
-            $table->uuid('id')->primary()->default(DB::raw('(UUID())'));
+            $table->uuid('id')->primary()->default(DB::raw(DB::getDriverName() === 'pgsql' ? 'gen_random_uuid()' : '(UUID())'));
             $table->foreignUuid('user_id')->constrained()->cascadeOnDelete();
             $table->string('type');
             $table->string('title');

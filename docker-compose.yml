@@ -1,0 +1,16 @@
+services:
+  db:
+    image: postgres:16
+    container_name: top_maracana_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: top_maracana
+      POSTGRES_USER: maracana
+      POSTGRES_PASSWORD: secret
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:

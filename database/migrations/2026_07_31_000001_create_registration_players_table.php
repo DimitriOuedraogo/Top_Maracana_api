@@ -9,7 +9,7 @@ return new class extends Migration {
     public function up(): void
     {
         Schema::create('registration_players', function (Blueprint $table) {
-            $table->uuid('id')->primary()->default(DB::raw('(UUID())'));
+            $table->uuid('id')->primary()->default(DB::raw(DB::getDriverName() === 'pgsql' ? 'gen_random_uuid()' : '(UUID())'));
             $table->foreignUuid('registration_id')
                   ->constrained('registrations')
                   ->cascadeOnDelete();

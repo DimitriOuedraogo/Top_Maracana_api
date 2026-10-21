@@ -12,6 +12,7 @@ use App\Models\Registration;
 use App\Models\Team;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class RegistrationService
 {
@@ -114,7 +115,7 @@ class RegistrationService
 
         $organizer = $competition->organizer;
 
-        $this->notifications->create(
+        $notification = $this->notifications->create(
             $organizer->id,
             'new_registration',
             'Nouvelle inscription',
@@ -127,7 +128,13 @@ class RegistrationService
             $organizer->fcm_token ?? '',
             'Nouvelle inscription',
             "{$team->name} vient de s'inscrire à {$competition->name}",
-            ['type' => 'new_registration', 'competition_id' => $competition->id]
+            [
+                'type'            => 'new_registration',
+                'notification_id' => $notification->id,
+                'competition_id'  => $competition->id,
+                'team_id'         => $team->id,
+                'registration_id' => $registration->id,
+            ]
         );
 
         return [
@@ -207,13 +214,18 @@ class RegistrationService
             throw new \Exception('Seules les inscriptions en attente peuvent être approuvées.', 400);
         }
 
-        $registration->update(['status' => 'approved']);
+        // Si la compétition devient pleine, la génération des groupes/matchs se fait ici aussi.
+        // En cas d'échec (ex: créneaux insuffisants), l'approbation est annulée avec le reste.
+        DB::transaction(function () use ($registration) {
+            $registration->update(['status' => 'approved']);
+            $this->checkCompetitionFull($registration->competition);
+        });
 
         broadcast(new TeamValidated($registration->load('competition')))->toOthers();
 
         $manager = $registration->team->manager;
 
-        $this->notifications->create(
+        $notification = $this->notifications->create(
             $manager->id,
             'team_validated',
             'Inscription approuvée',
@@ -226,10 +238,14 @@ class RegistrationService
             $manager->fcm_token ?? '',
             'Inscription approuvée',
             "Votre équipe est validée pour {$registration->competition->name} !",
-            ['type' => 'team_validated', 'competition_id' => $registration->competition_id]
+            [
+                'type'            => 'team_validated',
+                'notification_id' => $notification->id,
+                'competition_id'  => $registration->competition_id,
+                'team_id'         => $registration->team_id,
+                'registration_id' => $registration->id,
+            ]
         );
-
-        $this->checkCompetitionFull($registration->competition);
 
         return ['message' => 'Inscription approuvée avec succès.', 'registration' => $registration->fresh()];
     }
@@ -256,7 +272,7 @@ class RegistrationService
 
         $manager = $registration->team->manager;
 
-        $this->notifications->create(
+        $notification = $this->notifications->create(
             $manager->id,
             'team_rejected',
             'Inscription refusée',
@@ -269,7 +285,13 @@ class RegistrationService
             $manager->fcm_token ?? '',
             'Inscription refusée',
             "Votre inscription à {$registration->competition->name} a été refusée.",
-            ['type' => 'team_rejected', 'competition_id' => $registration->competition_id]
+            [
+                'type'            => 'team_rejected',
+                'notification_id' => $notification->id,
+                'competition_id'  => $registration->competition_id,
+                'team_id'         => $registration->team_id,
+                'registration_id' => $registration->id,
+            ]
         );
 
         return ['message' => 'Inscription refusée.', 'registration' => $registration->fresh()];

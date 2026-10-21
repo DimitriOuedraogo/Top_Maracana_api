@@ -39,6 +39,7 @@ class KnockoutController extends Controller
      *                     @OA\Property(property="id", type="string", format="uuid", example="550e8400-e29b-41d4-a716-446655440000"),
      *                     @OA\Property(property="round_type", type="string", example="semi"),
      *                     @OA\Property(property="status", type="string", example="scheduled"),
+     *                     @OA\Property(property="match_date", type="string", format="date", description="Date réelle du match", example="2026-11-07"),
      *                     @OA\Property(property="week_number", type="integer", example=4),
      *                     @OA\Property(property="day_of_week", type="integer", example=6, description="0=Dimanche, 6=Samedi"),
      *                     @OA\Property(property="match_time", type="string", example="10:00:00"),
@@ -117,6 +118,7 @@ class KnockoutController extends Controller
      *                     @OA\Property(property="id", type="string", format="uuid", example="550e8400-e29b-41d4-a716-446655440000"),
      *                     @OA\Property(property="round_type", type="string", example="final"),
      *                     @OA\Property(property="status", type="string", example="scheduled"),
+     *                     @OA\Property(property="match_date", type="string", format="date", description="Date réelle du match", example="2026-11-07"),
      *                     @OA\Property(property="week_number", type="integer", example=5),
      *                     @OA\Property(property="day_of_week", type="integer", example=6, description="0=Dimanche, 6=Samedi"),
      *                     @OA\Property(property="match_time", type="string", example="10:00:00"),
@@ -230,12 +232,13 @@ class KnockoutController extends Controller
      */
     public function addPenalties(Request $request, string $id): JsonResponse
     {
-        try {
-            $data = $request->validate([
-                'home_penalty' => 'required|integer|min:0',
-                'away_penalty' => 'required|integer|min:0',
-            ]);
+        // Hors du try : une saisie invalide doit renvoyer 422, pas 500
+        $data = $request->validate([
+            'home_penalty' => 'required|integer|min:0',
+            'away_penalty' => 'required|integer|min:0',
+        ]);
 
+        try {
             $result = $this->knockoutService->addPenalties($id, $data);
             return response()->json(['success' => true, ...$result], 200);
         } catch (\Exception $e) {

@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\PrizeDescription;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -25,7 +27,8 @@ class Competition extends Model
         'max_teams',
         'players_per_team',
         'registration_fee',
-        'prize_description',
+        'prizes',
+        'prize_notes',
         'age_min',
         'age_max',
         'poster_image',
@@ -38,11 +41,17 @@ class Competition extends Model
         'best_goalkeeper_id',
     ];
 
+    // Même valeur par défaut que la colonne, pour qu'elle soit connue avant tout rechargement depuis la base
+    protected $attributes = [
+        'matches_per_day' => 2,
+    ];
+
     protected $casts = [
         'start_date' => 'date',
         'end_date' => 'date',
         'registration_fee' => 'decimal:2',
         'is_verified' => 'boolean',
+        'prizes' => 'array',
     ];
 
     protected $hidden = [
@@ -53,6 +62,30 @@ class Competition extends Model
     ];
 
     protected $appends = ['poster_url'];
+
+    protected static function booted(): void
+    {
+        // TODO: colonne legacy, gardée à jour pour les anciennes versions de l'app (et un éventuel
+        // retour arrière du backend). À supprimer avec PrizeDescription quand toutes les apps seront à jour.
+        static::saving(function (Competition $competition) {
+            $competition->attributes['prize_description'] = PrizeDescription::format(
+                $competition->prizes,
+                $competition->prize_notes
+            );
+        });
+    }
+
+    // Toujours un tableau dans les réponses, même quand aucun prix n'est défini
+    protected function prizes(): Attribute
+    {
+        return Attribute::get(fn (?string $value) => $value === null ? [] : json_decode($value, true));
+    }
+
+    // Ancien format texte, généré à partir de prizes + prize_notes
+    protected function prizeDescription(): Attribute
+    {
+        return Attribute::get(fn () => PrizeDescription::format($this->prizes, $this->prize_notes));
+    }
 
     public function getPosterUrlAttribute(): ?string
     {

@@ -7,6 +7,7 @@ use App\Models\Player;
 use App\Models\Registration;
 use App\Models\Team;
 use App\Models\User;
+use App\Services\Scheduling\CompetitionScheduler;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -36,8 +37,16 @@ class MaracanaTestSeeder extends Seeder
             'age_max'          => 45,
             'status'           => 'registration_open',
             'start_date'       => Carbon::now()->addDays(10)->format('Y-m-d'),
-            'end_date'         => Carbon::now()->addDays(12)->format('Y-m-d'),
         ]);
+
+        // Jours (samedi, dimanche) et créneaux : indispensables pour générer le programme
+        $competition->days()->create(['day_of_week' => 6]);
+        $competition->days()->create(['day_of_week' => 0]);
+        $competition->timeSlots()->create(['start_time' => '16:00', 'end_time' => '17:30']);
+        $competition->timeSlots()->create(['start_time' => '18:00', 'end_time' => '19:30']);
+
+        // Date de fin estimée à partir du calendrier simulé
+        app(CompetitionScheduler::class)->refreshEndDate($competition);
 
         // ── 3. ÉQUIPES + JOUEURS ──────────────────────────────────
         $teamsData = [

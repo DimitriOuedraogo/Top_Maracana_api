@@ -5,14 +5,27 @@ namespace App\Services;
 use App\Models\Competition;
 use App\Models\GameMatch;
 use App\Models\Group;
+use App\Services\Scheduling\CompetitionFormat;
+use App\Services\Scheduling\CompetitionScheduler;
+use App\Services\Scheduling\SchedulePlanner;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class KnockoutService
 {
+    public function __construct(
+        protected CompetitionScheduler $scheduler,
+        protected CompetitionFinisher $finisher
+    ) {
+    }
+
     // ── Générer les phases éliminatoires ──────────────────────
     public function generateKnockout(string $competitionId): array
     {
         $competition = Competition::with([
+            'groups' => fn ($q) => $q->orderBy('name'),
             'groups.teams',
             'matches',
         ])->find($competitionId);
@@ -38,16 +51,140 @@ class KnockoutService
             throw new \Exception('Les phases éliminatoires ont déjà été générées.', 400);
         }
 
-        // Récupérer le classement de chaque groupe
-        $standings = $this->getGroupStandings($competition);
-
-        // Générer les huitièmes ou quarts selon le nombre de groupes
-        $matches = $this->generateFirstKnockoutRound($competition, $standings);
+        // Générer les huitièmes, quarts ou demies selon le nombre de groupes (tout ou rien)
+        $matches = DB::transaction(fn () => $this->createFirstRound($competition));
 
         return [
             'message' => 'Phases éliminatoires générées avec succès.',
             'matches' => $matches,
         ];
+    }
+
+    /**
+     * Fait avancer la compétition après la clôture d'un match ou la saisie de tirs au but :
+     * crée le tour suivant dès que ses équipes sont connues, ou termine la compétition.
+     *
+     * @return string|null ce qui s'est passé : nom du tour créé, "awaiting_penalties", "finished", ou null
+     */
+    public function advance(GameMatch $match): ?string
+    {
+        $competition = Competition::find($match->competition_id);
+
+        if ($competition->status === 'finished') {
+            return null;
+        }
+
+        // ── Phase de groupes ──
+        if ($match->round_type === 'group') {
+            $groupStageOver = !GameMatch::where('competition_id', $competition->id)
+                ->where('round_type', 'group')
+                ->where('status', '!=', 'played')
+                ->exists();
+
+            if (!$groupStageOver) {
+                return null;
+            }
+
+            // Un seul groupe : pas de phase finale, le 1er du groupe gagne
+            if ($competition->groups()->count() === 1) {
+                $this->finisher->finish($competition, $this->finisher->groupLeaderId($match->group_id));
+                return 'finished';
+            }
+
+            $alreadyGenerated = GameMatch::where('competition_id', $competition->id)
+                ->where('round_type', '!=', 'group')
+                ->exists();
+
+            if ($alreadyGenerated) {
+                return null;
+            }
+
+            $this->createFirstRound($competition);
+            return CompetitionFormat::firstKnockoutRound($competition->groups()->count());
+        }
+
+        // ── Phase finale : le tour doit être entièrement joué et départagé ──
+        $roundMatches = $this->roundMatches($competition->id, $match->round_type);
+
+        if ($roundMatches->contains(fn (GameMatch $m) => $m->status !== 'played')) {
+            return null;
+        }
+
+        $winners = $roundMatches->map(fn (GameMatch $m) => $this->winnerOf($m));
+
+        if ($winners->contains(null)) {
+            return 'awaiting_penalties';
+        }
+
+        if ($match->round_type === 'final') {
+            $this->finisher->finish($competition, $winners->first());
+            return 'finished';
+        }
+
+        $nextRound = CompetitionFormat::nextRound($match->round_type);
+
+        if (GameMatch::where('competition_id', $competition->id)->where('round_type', $nextRound)->exists()) {
+            return null;
+        }
+
+        $this->createNextRound($competition, $nextRound, $winners->values()->all());
+        return $nextRound;
+    }
+
+    // ── Premier tour : croisement des 2 premiers de chaque groupe ──
+    private function createFirstRound(Competition $competition): array
+    {
+        $competition->load(['groups' => fn ($q) => $q->orderBy('name')]);
+
+        return $this->generateFirstKnockoutRound($competition, $this->getGroupStandings($competition));
+    }
+
+    // ── Tour suivant : vainqueur du match 1 contre vainqueur du match 2, etc. ──
+    private function createNextRound(Competition $competition, string $round, array $winners): array
+    {
+        $matchesToSchedule = [];
+
+        for ($i = 0; $i < count($winners); $i += 2) {
+            $matchesToSchedule[] = [
+                'competition_id' => $competition->id,
+                'group_id' => null,
+                'home_team_id' => $winners[$i],
+                'away_team_id' => $winners[$i + 1],
+                'round_type' => $round,
+                'status' => 'scheduled',
+            ];
+        }
+
+        return $this->scheduleKnockoutMatches($competition, $matchesToSchedule);
+    }
+
+    // Matchs d'un tour dans l'ordre du tableau (= ordre du calendrier)
+    private function roundMatches(string $competitionId, string $round): Collection
+    {
+        return GameMatch::with(['result', 'homeTeam', 'awayTeam'])
+            ->where('competition_id', $competitionId)
+            ->where('round_type', $round)
+            ->orderBy('match_date')
+            ->orderBy('match_time')
+            ->get();
+    }
+
+    // Vainqueur d'un match de phase finale, ou null si nul sans tirs au but décisifs
+    private function winnerOf(GameMatch $match): ?string
+    {
+        $result = $match->result;
+
+        if ($result === null) {
+            return null;
+        }
+        if ($result->home_score !== $result->away_score) {
+            return $result->home_score > $result->away_score ? $match->home_team_id : $match->away_team_id;
+        }
+        if ($result->home_penalty_score === null || $result->home_penalty_score === $result->away_penalty_score) {
+            return null;
+        }
+
+        return $result->home_penalty_score > $result->away_penalty_score ? $match->home_team_id : $match->away_team_id;
     }
 
     // ── Vérifier que tous les matchs de groupes sont joués ────
@@ -73,7 +210,7 @@ class KnockoutService
 
         foreach ($competition->groups as $group) {
             // Récupérer les équipes triées par points, différence de buts, buts marqués
-            $teams = \DB::table('group_team')
+            $teams = DB::table('group_team')
                 ->where('group_id', $group->id)
                 ->orderByDesc('points')
                 ->orderByDesc('goal_difference')
@@ -97,13 +234,17 @@ class KnockoutService
         $groups = array_values($standings);
         $groupCount = count($groups);
 
-        // Déterminer le round_type selon le nombre de groupes
-        $roundType = match ($groupCount) {
-            2 => 'semi',
-            4 => 'quarter',
-            8 => 'round_of_16',
-            default => 'quarter',
-        };
+        // Déterminer le round_type selon le nombre de groupes (2 → demies, 4 → quarts, 8 → huitièmes)
+        $roundType = CompetitionFormat::firstKnockoutRound($groupCount);
+
+        if ($roundType === null) {
+            throw new \Exception(
+                $groupCount === 1
+                    ? 'Cette compétition se joue en un seul groupe : pas de phase finale, le 1er du groupe gagne.'
+                    : "Phase finale impossible avec $groupCount groupes (2, 4 ou 8 groupes attendus).",
+                400
+            );
+        }
 
         // Construire la liste des matchs à planifier
         $matchesToSchedule = [];
@@ -139,44 +280,24 @@ class KnockoutService
     // ── Planifier les matchs éliminatoires ───────────────────
     private function scheduleKnockoutMatches(Competition $competition, array $matchesToSchedule): array
     {
-        $days = $competition->days->pluck('day_of_week')->toArray();
-        $timeSlots = $competition->timeSlots->pluck('start_time')->toArray();
-        $matchesPerDay = $competition->matches_per_day;
+        // Même planificateur que la phase de groupes : au plus tôt 2 jours après le dernier match, et pas avant demain
+        $lastMatchDate = GameMatch::where('competition_id', $competition->id)->max('match_date');
 
-        // Trouver la dernière semaine utilisée
-        $lastWeek = GameMatch::where('competition_id', $competition->id)
-            ->max('week_number') ?? 0;
+        $placements = SchedulePlanner::forCompetition($competition)->planKnockoutRound(
+            $matchesToSchedule,
+            CarbonImmutable::parse($lastMatchDate),
+            CarbonImmutable::tomorrow()
+        );
 
-        $weekNumber = $lastWeek + 1; // ← continuer la numérotation
-        $dayIndex = 0;
-        $scheduledThisDay = 0;
-        $slotIndex = 0;
+        $start = CarbonImmutable::parse($competition->start_date);
         $createdMatches = [];
 
-        foreach ($matchesToSchedule as $match) {
-            // Si on a atteint le max de matchs par jour → jour suivant
-            if ($scheduledThisDay >= $matchesPerDay) {
-                $dayIndex++;
-                $scheduledThisDay = 0;
-                $slotIndex = 0;
-
-                // Si on a épuisé les jours → semaine suivante
-                if ($dayIndex >= count($days)) {
-                    $dayIndex = 0;
-                    $weekNumber++;
-                }
-            }
-
-            $match['week_number'] = $weekNumber;
-            $match['day_of_week'] = $days[$dayIndex];
-            $match['match_time'] = $timeSlots[$slotIndex];
-
-            $created = GameMatch::create($match);
+        foreach ($placements as $placement) {
+            $created = GameMatch::create($placement + SchedulePlanner::calendarFields($start, $placement['match_date']));
             $createdMatches[] = $created->load(['homeTeam', 'awayTeam']);
-
-            $scheduledThisDay++;
-            $slotIndex++;
         }
+
+        $this->scheduler->refreshEndDate($competition);
 
         return $createdMatches;
     }
@@ -219,12 +340,8 @@ class KnockoutService
         }
 
         // Déterminer le prochain round
-        $nextRound = match ($lastRound) {
-            'round_of_16' => 'quarter',
-            'quarter' => 'semi',
-            'semi' => 'final',
-            default => throw new \Exception('La compétition est terminée.', 400),
-        };
+        $nextRound = CompetitionFormat::nextRound($lastRound)
+            ?? throw new \Exception('La compétition est terminée.', 400);
 
         // Vérifier que le prochain round n'existe pas déjà
         $nextRoundExists = GameMatch::where('competition_id', $competitionId)
@@ -242,21 +359,7 @@ class KnockoutService
         $winners = $this->getRoundWinners($competitionId, $lastRound);
 
         // Générer les matchs du prochain round
-        $matchesToSchedule = [];
-
-        for ($i = 0; $i < count($winners); $i += 2) {
-            $matchesToSchedule[] = [
-                'competition_id' => $competitionId,
-                'group_id' => null,
-                'home_team_id' => $winners[$i],
-                'away_team_id' => $winners[$i + 1],
-                'round_type' => $nextRound,
-                'status' => 'scheduled',
-            ];
-        }
-
-        $matches = $this->scheduleKnockoutMatches($competition, $matchesToSchedule);
-
+        $matches = DB::transaction(fn () => $this->createNextRound($competition, $nextRound, $winners));
 
         return [
             'message' => 'Tour suivant généré : ' . strtoupper($nextRound),
@@ -268,34 +371,13 @@ class KnockoutService
     // ── Récupérer les gagnants d'un round ─────────────────────
     private function getRoundWinners(string $competitionId, string $round): array
     {
-        $matches = GameMatch::with('result')
-            ->where('competition_id', $competitionId)
-            ->where('round_type', $round)
-            ->where('status', 'played')
-            ->get();
-
         $winners = [];
 
-        foreach ($matches as $match) {
-            $result = $match->result;
-
-            if ($result->home_score > $result->away_score) {
-                $winners[] = $match->home_team_id;
-            } elseif ($result->away_score > $result->home_score) {
-                $winners[] = $match->away_team_id;
-            } else {
-                // Match nul → vérifier les tirs au but
-                if ($result->home_penalty_score > $result->away_penalty_score) {
-                    $winners[] = $match->home_team_id;
-                } elseif ($result->away_penalty_score > $result->home_penalty_score) {
-                    $winners[] = $match->away_team_id;
-                } else {
-                    throw new \Exception(
-                        "Le match entre {$match->homeTeam->name} et {$match->awayTeam->name} est nul. Saisissez les tirs au but.",
-                        400
-                    );
-                }
-            }
+        foreach ($this->roundMatches($competitionId, $round) as $match) {
+            $winners[] = $this->winnerOf($match) ?? throw new \Exception(
+                "Le match entre {$match->homeTeam->name} et {$match->awayTeam->name} est nul. Saisissez les tirs au but.",
+                400
+            );
         }
 
         return $winners;
@@ -332,10 +414,15 @@ class KnockoutService
             throw new \Exception('Les tirs au but ne peuvent pas être nuls.', 400);
         }
 
-        $result->update([
-            'home_penalty_score' => $data['home_penalty'],
-            'away_penalty_score' => $data['away_penalty'],
-        ]);
+        // Les tirs au but départagent le match : la compétition peut avancer (tour suivant ou fin)
+        $nextStep = DB::transaction(function () use ($result, $data, $match) {
+            $result->update([
+                'home_penalty_score' => $data['home_penalty'],
+                'away_penalty_score' => $data['away_penalty'],
+            ]);
+
+            return $this->advance($match);
+        });
 
         $winner = $data['home_penalty'] > $data['away_penalty']
             ? $match->homeTeam->name
@@ -346,6 +433,7 @@ class KnockoutService
             'home_penalty' => $data['home_penalty'],
             'away_penalty' => $data['away_penalty'],
             'winner' => $winner,
+            'next_step' => $nextStep,
         ];
     }
 }

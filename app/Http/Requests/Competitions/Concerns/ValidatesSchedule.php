@@ -1,0 +1,34 @@
+<?php
+
+namespace App\Http\Requests\Competitions\Concerns;
+
+use App\Services\Scheduling\CompetitionFormat;
+
+/**
+ * Règles de format et de planification, partagées par la création et la modification de compétition.
+ */
+trait ValidatesSchedule
+{
+    protected function scheduleRules(bool $creating): array
+    {
+        $presence = $creating ? 'required' : 'sometimes';
+
+        return [
+            'max_teams'       => "$presence|integer|in:" . implode(',', CompetitionFormat::ALLOWED_TEAM_COUNTS),
+            'matches_per_day' => 'required|integer|between:1,6',
+            // Un créneau par match du jour au minimum
+            'time_slots'      => ['sometimes', 'array', 'min:' . max(1, (int) $this->input('matches_per_day', 1))],
+            // Calculée par le backend : acceptée pour les anciennes versions de l'app, puis ignorée
+            'end_date'        => 'sometimes|nullable|date',
+        ];
+    }
+
+    protected function scheduleMessages(): array
+    {
+        return [
+            'max_teams.in'            => 'Le nombre d\'équipes doit être 4, 8, 16 ou 32.',
+            'matches_per_day.between' => 'Le nombre de matchs par jour doit être compris entre 1 et 6.',
+            'time_slots.min'          => 'Il faut au moins un créneau horaire par match du jour (:min créneaux).',
+        ];
+    }
+}

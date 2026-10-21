@@ -1,0 +1,279 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Competition;
+use App\Models\GameMatch;
+use App\Models\MatchResult;
+use App\Models\Player;
+use App\Models\Registration;
+use App\Models\Team;
+use App\Models\User;
+use Carbon\Carbon;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Tests\TestCase;
+
+class CompetitionSchedulingTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $organizer;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->travelToDate('2026-10-17 10:00:00');
+
+        $this->organizer = User::forceCreate([
+            'name'              => 'Organisateur',
+            'email'             => 'orga@test.com',
+            'password'          => Hash::make('password'),
+            'role'              => 'organizer',
+            'email_verified_at' => now(),
+        ]);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        CarbonImmutable::setTestNow();
+        parent::tearDown();
+    }
+
+    private function travelToDate(string $date): void
+    {
+        Carbon::setTestNow($date);
+        CarbonImmutable::setTestNow($date);
+    }
+
+    private function payload(array $overrides = []): array
+    {
+        return array_merge([
+            'name'             => 'Maracana de Ouaga',
+            'location'         => 'Stade municipal',
+            'start_date'       => '2026-11-01',
+            'max_teams'        => 8,
+            'players_per_team' => 4,
+            'matches_per_day'  => 2,
+            'days'             => [6, 0],
+            'time_slots'       => [
+                ['start_time' => '16:00', 'end_time' => '17:30'],
+                ['start_time' => '18:00', 'end_time' => '19:30'],
+            ],
+        ], $overrides);
+    }
+
+    private function createCompetition(array $overrides = []): string
+    {
+        return $this->actingAs($this->organizer, 'api')
+            ->postJson('/api/competitions', $this->payload($overrides))
+            ->assertCreated()
+            ->json('competition.id');
+    }
+
+    /** Inscrit et approuve $count équipes (chacune avec un gardien et un joueur de champ). */
+    private function registerAndApprove(string $competitionId, int $count, int $offset = 0): void
+    {
+        for ($i = $offset + 1; $i <= $offset + $count; $i++) {
+            $manager = User::forceCreate([
+                'name' => "Manager $i", 'email' => "manager$i@test.com",
+                'password' => Hash::make('password'), 'role' => 'team_manager',
+            ]);
+            $team = Team::create(['manager_id' => $manager->id, 'name' => "Équipe $i"]);
+            Player::create(['team_id' => $team->id, 'full_name' => "Gardien $i", 'birth_date' => '2000-01-01', 'is_goalkeeper' => true]);
+            Player::create(['team_id' => $team->id, 'full_name' => "Joueur $i", 'birth_date' => '2000-01-01', 'is_goalkeeper' => false]);
+            $registration = Registration::create(['competition_id' => $competitionId, 'team_id' => $team->id, 'status' => 'pending']);
+
+            $this->actingAs($this->organizer, 'api')
+                ->patchJson("/api/registrations/{$registration->id}/approve")
+                ->assertOk();
+        }
+    }
+
+    /** Clôture les matchs dans l'ordre du calendrier, l'équipe à domicile gagnant 1-0. */
+    private function closeMatches($matches): void
+    {
+        foreach ($matches->sortBy(fn ($m) => $m->match_date->toDateString() . $m->match_time) as $match) {
+            MatchResult::create(['match_id' => $match->id, 'home_score' => 1, 'away_score' => 0]);
+            $this->actingAs($this->organizer, 'api')->postJson("/api/matches/{$match->id}/close")->assertOk();
+        }
+    }
+
+    private function referenceCase(string $name): array
+    {
+        $cases = json_decode(file_get_contents(base_path('tests/Fixtures/schedule-cases.json')), true)['cases'];
+
+        return collect($cases)->firstWhere('name', $name)['expected'];
+    }
+
+    public function test_creation_calcule_la_date_de_fin_et_ignore_celle_envoyee(): void
+    {
+        $this->actingAs($this->organizer, 'api')
+            ->postJson('/api/competitions', $this->payload(['end_date' => '2027-06-30']))
+            ->assertCreated()
+            ->assertJsonPath('competition.end_date', fn ($date) => str_starts_with($date, '2026-12-05'));
+    }
+
+    public function test_validation_du_format(): void
+    {
+        $this->actingAs($this->organizer, 'api')
+            ->postJson('/api/competitions', $this->payload(['max_teams' => 6]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['max_teams' => 'Le nombre d\'équipes doit être 4, 8, 16 ou 32.']);
+
+        $this->postJson('/api/competitions', $this->payload(['matches_per_day' => 7]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['matches_per_day' => 'entre 1 et 6']);
+
+        $this->postJson('/api/competitions', $this->payload([
+            'matches_per_day' => 3,
+            'time_slots'      => [['start_time' => '16:00', 'end_time' => '17:30']],
+        ]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['time_slots' => 'au moins un créneau horaire par match du jour']);
+    }
+
+    public function test_maracana_complet_genere_les_matchs_aux_dates_estimees(): void
+    {
+        $id = $this->createCompetition();
+        $this->registerAndApprove($id, 8);
+
+        $competition = Competition::find($id);
+        $this->assertSame('ongoing', $competition->status);
+        $this->assertSame('2026-12-05', $competition->end_date->toDateString());
+
+        // Mêmes dates et heures que la simulation de référence (seules les équipes diffèrent)
+        $expected = collect($this->referenceCase('8 équipes, samedi + dimanche, 2 matchs/jour')['placements'])
+            ->where('phase', 'group')
+            ->map(fn ($p) => $p['date'] . ' ' . $p['time'])
+            ->values()->all();
+
+        $actual = GameMatch::where('competition_id', $id)->orderBy('match_date')->orderBy('match_time')->get()
+            ->map(fn ($m) => $m->match_date->toDateString() . ' ' . substr($m->match_time, 0, 5))
+            ->all();
+
+        $this->assertSame($expected, $actual);
+
+        $this->getJson("/api/competitions/$id/matches")
+            ->assertOk()
+            ->assertJsonPath('programme.1.matches.0.0.match_date', '2026-11-01');
+    }
+
+    public function test_maracana_complet_en_retard_decale_le_calendrier(): void
+    {
+        $id = $this->createCompetition();
+        $this->registerAndApprove($id, 7);
+
+        // La 8e équipe est approuvée le 3 novembre, après la date de début (1er novembre)
+        $this->travelToDate('2026-11-03 09:00:00');
+        $this->registerAndApprove($id, 1, offset: 7);
+
+        $this->assertSame('2026-11-07', GameMatch::where('competition_id', $id)->min('match_date'));
+        $this->assertSame('2026-11-07', Competition::find($id)->start_date->toDateString());
+    }
+
+    public function test_un_seul_groupe_le_premier_gagne_sans_phase_finale(): void
+    {
+        $id = $this->createCompetition(['max_teams' => 4]);
+        $this->registerAndApprove($id, 4);
+
+        $this->actingAs($this->organizer, 'api')
+            ->postJson("/api/competitions/$id/generate-knockout")
+            ->assertStatus(400);
+
+        $this->closeMatches(GameMatch::where('competition_id', $id)->get());
+
+        $leader = DB::table('group_team')->orderByDesc('points')->orderByDesc('goal_difference')->value('team_id');
+        $competition = Competition::find($id);
+
+        $this->assertSame('finished', $competition->status);
+        $this->assertSame($leader, $competition->winner_id);
+    }
+
+    public function test_phase_finale_enchainee_automatiquement_jusqua_la_finale(): void
+    {
+        $id = $this->createCompetition();
+        $this->registerAndApprove($id, 8);
+
+        // Aucun appel manuel : chaque tour est créé à la clôture du dernier match du tour précédent
+        $this->closeMatches(GameMatch::where('competition_id', $id)->where('round_type', 'group')->get());
+
+        // Demies : au plus tôt 2 jours après le dernier match de groupe (samedi 21) → samedi 28
+        $semis = GameMatch::where('competition_id', $id)->where('round_type', 'semi')->get();
+        $this->assertCount(2, $semis);
+        $this->assertSame(['2026-11-28'], $semis->map(fn ($m) => $m->match_date->toDateString())->unique()->values()->all());
+        $this->assertSame('2026-12-05', Competition::find($id)->end_date->toDateString());
+        $this->assertFalse(GameMatch::where('competition_id', $id)->where('round_type', 'final')->exists());
+
+        $this->closeMatches($semis);
+
+        $final = GameMatch::where('competition_id', $id)->where('round_type', 'final')->firstOrFail();
+        $this->assertSame('2026-12-05', $final->match_date->toDateString());
+
+        $this->closeMatches(collect([$final]));
+
+        $competition = Competition::find($id);
+        $this->assertSame('finished', $competition->status);
+        $this->assertSame($final->home_team_id, $competition->winner_id);
+        $this->assertNotNull($competition->best_goalkeeper_id);
+
+        // Statistiques de la compétition (passaient par teams.competition_id, colonne supprimée)
+        $this->getJson("/api/competitions/$id/statistics")
+            ->assertOk()
+            ->assertJsonPath('best_goalkeeper.goals_against', fn ($n) => is_numeric($n))
+            ->assertJsonPath('best_player.team', fn ($name) => str_starts_with($name, 'Équipe'));
+
+        // Les endpoints manuels restent disponibles mais n'ont plus rien à générer
+        $this->actingAs($this->organizer, 'api')
+            ->postJson("/api/competitions/$id/generate-knockout")
+            ->assertStatus(400);
+    }
+
+    public function test_match_nul_en_phase_finale_attend_les_tirs_au_but(): void
+    {
+        $id = $this->createCompetition();
+        $this->registerAndApprove($id, 8);
+        $this->closeMatches(GameMatch::where('competition_id', $id)->where('round_type', 'group')->get());
+
+        [$semi1, $semi2] = GameMatch::where('competition_id', $id)->where('round_type', 'semi')
+            ->orderBy('match_date')->orderBy('match_time')->get()->all();
+
+        // Demi 1 gagnée normalement, demi 2 nulle (2-2)
+        $this->closeMatches(collect([$semi1]));
+        MatchResult::create(['match_id' => $semi2->id, 'home_score' => 2, 'away_score' => 2]);
+        $this->actingAs($this->organizer, 'api')
+            ->postJson("/api/matches/{$semi2->id}/close")
+            ->assertOk()
+            ->assertJsonPath('next_step', 'awaiting_penalties');
+
+        $this->assertFalse(GameMatch::where('competition_id', $id)->where('round_type', 'final')->exists());
+
+        // Les tirs au but désignent le qualifié (l'équipe à l'extérieur) → la finale est créée
+        $this->postJson("/api/matches/{$semi2->id}/penalties", ['home_penalty' => 3, 'away_penalty' => 4])
+            ->assertOk()
+            ->assertJsonPath('next_step', 'final');
+
+        $final = GameMatch::where('competition_id', $id)->where('round_type', 'final')->firstOrFail();
+        $this->assertSame($semi1->home_team_id, $final->home_team_id);
+        $this->assertSame($semi2->away_team_id, $final->away_team_id);
+
+        // Finale nulle aussi : la compétition ne se termine qu'après les tirs au but
+        MatchResult::create(['match_id' => $final->id, 'home_score' => 0, 'away_score' => 0]);
+        $this->postJson("/api/matches/{$final->id}/close")->assertJsonPath('next_step', 'awaiting_penalties');
+        $this->assertSame('ongoing', Competition::find($id)->status);
+
+        $this->postJson("/api/matches/{$final->id}/penalties", ['home_penalty' => 5, 'away_penalty' => 4])
+            ->assertJsonPath('next_step', 'finished');
+
+        $competition = Competition::find($id);
+        $this->assertSame('finished', $competition->status);
+        $this->assertSame($final->home_team_id, $competition->winner_id);
+
+        // Saisie invalide → 422 (et non 500)
+        $this->postJson("/api/matches/{$final->id}/penalties", ['home_penalty' => -1, 'away_penalty' => 2])
+            ->assertStatus(422);
+    }
+}

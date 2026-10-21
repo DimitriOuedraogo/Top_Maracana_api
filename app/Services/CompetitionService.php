@@ -4,13 +4,17 @@ namespace App\Services;
 
 use App\Models\Competition;
 use App\Repositories\CompetitionRepository;
+use App\Services\Scheduling\CompetitionScheduler;
+use App\Support\PrizeDescription;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class CompetitionService
 {
     public function __construct(
-        protected CompetitionRepository $competitionRepository
+        protected CompetitionRepository $competitionRepository,
+        protected CompetitionScheduler $scheduler
     ) {
     }
 
@@ -41,27 +45,36 @@ class CompetitionService
     {
         $data['organizer_id'] = Auth::id();
         $data['status'] = 'draft';
+        $data = $this->resolvePrizes($data);
+        unset($data['end_date']); // calculée ci-dessous
 
         // Gestion de l'image poster
         if (isset($data['poster_image'])) {
             $data['poster_image'] = $this->uploadPoster($data['poster_image']);
         }
 
-        $competition = $this->competitionRepository->create($data);
+        // Tout ou rien : un calendrier impossible à planifier annule la création (422)
+        $competition = DB::transaction(function () use ($data) {
+            $competition = $this->competitionRepository->create($data);
 
-        // Sauvegarder les jours disponibles
-        if (!empty($data['days'])) {
-            foreach ($data['days'] as $day) {
-                $competition->days()->create(['day_of_week' => $day]);
+            // Sauvegarder les jours disponibles
+            if (!empty($data['days'])) {
+                foreach ($data['days'] as $day) {
+                    $competition->days()->create(['day_of_week' => $day]);
+                }
             }
-        }
 
-        // Sauvegarder les créneaux horaires
-        if (!empty($data['time_slots'])) {
-            foreach ($data['time_slots'] as $slot) {
-                $competition->timeSlots()->create($slot);
+            // Sauvegarder les créneaux horaires
+            if (!empty($data['time_slots'])) {
+                foreach ($data['time_slots'] as $slot) {
+                    $competition->timeSlots()->create($slot);
+                }
             }
-        }
+
+            $this->scheduler->refreshEndDate($competition);
+
+            return $competition;
+        });
 
         return ['competition' => $competition->load(['days', 'timeSlots'])];
     }
@@ -81,6 +94,9 @@ class CompetitionService
         // On empêche l'organisateur de changer le status manuellement
         unset($data['status']);
 
+        $data = $this->resolvePrizes($data);
+        unset($data['end_date']); // calculée ci-dessous
+
         if (isset($data['poster_image'])) {
             if ($competition->poster_image) {
                 Storage::disk('public')->delete($competition->poster_image);
@@ -88,21 +104,28 @@ class CompetitionService
             $data['poster_image'] = $this->uploadPoster($data['poster_image']);
         }
 
-        if (isset($data['days'])) {
-            $competition->days()->delete();
-            foreach ($data['days'] as $day) {
-                $competition->days()->create(['day_of_week' => $day]);
+        // Tout ou rien : un calendrier impossible à planifier annule la modification (422)
+        $competition = DB::transaction(function () use ($competition, $data) {
+            if (isset($data['days'])) {
+                $competition->days()->delete();
+                foreach ($data['days'] as $day) {
+                    $competition->days()->create(['day_of_week' => $day]);
+                }
             }
-        }
 
-        if (isset($data['time_slots'])) {
-            $competition->timeSlots()->delete();
-            foreach ($data['time_slots'] as $slot) {
-                $competition->timeSlots()->create($slot);
+            if (isset($data['time_slots'])) {
+                $competition->timeSlots()->delete();
+                foreach ($data['time_slots'] as $slot) {
+                    $competition->timeSlots()->create($slot);
+                }
             }
-        }
 
-        $competition = $this->competitionRepository->update($competition, $data);
+            $competition = $this->competitionRepository->update($competition, $data);
+            $this->scheduler->refreshEndDate($competition);
+
+            return $competition;
+        });
+
         return ['competition' => $competition];
     }
 
@@ -142,7 +165,13 @@ class CompetitionService
             throw new \Exception('Seules les compétitions en brouillon peuvent être publiées.', 400);
         }
 
+        // Sans jours ni créneaux, le programme ne pourra pas être généré une fois la compétition pleine
+        if (!$competition->days()->exists() || !$competition->timeSlots()->exists()) {
+            throw new \Exception('Ajoutez au moins un jour et un créneau horaire avant de publier la compétition.', 422);
+        }
+
         $competition = $this->competitionRepository->update($competition, ['status' => 'registration_open']);
+        $this->scheduler->refreshEndDate($competition);
 
         return ['competition' => $competition];
     }
@@ -168,6 +197,24 @@ class CompetitionService
         ]);
 
         return ['competition' => $competition];
+    }
+
+    /**
+     * `prizes` (nouvelle app) est prioritaire. Sinon, `prize_description` (ancienne app)
+     * est converti en prizes / prize_notes. La colonne prize_description est ensuite
+     * régénérée par le modèle.
+     */
+    private function resolvePrizes(array $data): array
+    {
+        if (array_key_exists('prizes', $data)) {
+            $data['prizes'] = PrizeDescription::normalize($data['prizes']);
+        } elseif (array_key_exists('prize_description', $data)) {
+            $data = array_merge($data, PrizeDescription::parse($data['prize_description']));
+        }
+
+        unset($data['prize_description']);
+
+        return $data;
     }
 
     private function uploadPoster($file): string
@@ -236,7 +283,7 @@ class CompetitionService
         $topScorer = \App\Models\MatchGoal::whereHas('match', function ($q) use ($id) {
             $q->where('competition_id', $id);
         })
-            ->select('player_id', \DB::raw('COUNT(*) as goals'))
+            ->select('player_id', DB::raw('COUNT(*) as goals'))
             ->groupBy('player_id')
             ->orderByDesc('goals')
             ->first();
@@ -251,10 +298,13 @@ class CompetitionService
             ];
         }
 
+        // Les équipes ne sont plus liées directement à une compétition : on passe par les inscriptions
+        $teamIds = \App\Models\Registration::where('competition_id', $id)
+            ->where('status', 'approved')
+            ->pluck('team_id');
+
         // ── 2. Meilleur joueur (buts × 3 - jaunes × 1 - rouges × 3) ──
-        $players = \App\Models\Player::whereHas('team', function ($q) use ($id) {
-            $q->where('competition_id', $id);
-        })->get();
+        $players = \App\Models\Player::with('team')->whereIn('team_id', $teamIds)->get();
 
         $bestPlayerData = null;
         $bestScore = null;
@@ -298,7 +348,7 @@ class CompetitionService
         // ── 3. Meilleur gardien ───────────────────────────────────
 // Compter les buts encaissés par équipe sur TOUTE la compétition
 
-        $teams = \App\Models\Team::where('competition_id', $id)->get();
+        $teams = \App\Models\Team::whereIn('id', $teamIds)->get();
 
         $bestGoalkeeperData = null;
         $minGoalsAgainst = null;

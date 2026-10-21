@@ -22,11 +22,16 @@ class GameMatch extends Model
         'group_id',
         'home_team_id',
         'away_team_id',
+        'match_date',
         'week_number',
         'day_of_week',
         'match_time',
         'round_type',
         'status',
+    ];
+
+    protected $casts = [
+        'match_date' => 'date:Y-m-d',
     ];
 
     public function competition(): BelongsTo

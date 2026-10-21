@@ -34,6 +34,7 @@ class MatchController extends Controller
      *                     @OA\Property(property="group_id", type="string", format="uuid", nullable=true, example=null, description="Null pour les matchs éliminatoires"),
      *                     @OA\Property(property="round_type", type="string", enum={"group","semi","final"}, example="group"),
      *                     @OA\Property(property="status", type="string", enum={"scheduled","played"}, example="scheduled"),
+     *                     @OA\Property(property="match_date", type="string", format="date", nullable=true, description="Date réelle du match", example="2026-11-07"),
      *                     @OA\Property(property="week_number", type="integer", nullable=true, example=1),
      *                     @OA\Property(property="day_of_week", type="integer", nullable=true, example=6, description="0=Dimanche, 6=Samedi"),
      *                     @OA\Property(property="match_time", type="string", nullable=true, example="10:00:00"),
@@ -70,7 +71,7 @@ class MatchController extends Controller
                 'group',
                 'homeTeam',
                 'awayTeam',
-            ])->orderBy('week_number')->orderBy('day_of_week')->get();
+            ])->orderBy('match_date')->orderBy('match_time')->get();
 
             return response()->json(['success' => true, 'matches' => $matches], 200);
         } catch (\Exception $e) {
@@ -99,6 +100,7 @@ class MatchController extends Controller
      *                 @OA\Property(property="group_id", type="string", format="uuid", nullable=true, example=null, description="Null pour les matchs éliminatoires"),
      *                 @OA\Property(property="round_type", type="string", enum={"group","semi","final"}, example="final"),
      *                 @OA\Property(property="status", type="string", enum={"scheduled","played"}, example="played"),
+     *                 @OA\Property(property="match_date", type="string", format="date", nullable=true, description="Date réelle du match", example="2026-11-07"),
      *                 @OA\Property(property="week_number", type="integer", nullable=true, example=5),
      *                 @OA\Property(property="day_of_week", type="integer", nullable=true, example=6, description="0=Dimanche, 6=Samedi"),
      *                 @OA\Property(property="match_time", type="string", nullable=true, example="10:00:00"),

@@ -9,6 +9,16 @@ use App\Services\CompetitionService;
 use Illuminate\Http\JsonResponse;
 
 /**
+ * @OA\Schema(
+ *     schema="Prize",
+ *     required={"type"},
+ *     description="Récompense d'une compétition. Au moins amount ou item doit être renseigné.",
+ *     @OA\Property(property="type", type="string", enum={"rank", "top_scorer", "best_player", "best_goalkeeper"}, example="rank"),
+ *     @OA\Property(property="rank", type="integer", nullable=true, minimum=1, maximum=3, description="Obligatoire si type = rank, sinon null", example=1),
+ *     @OA\Property(property="amount", type="integer", nullable=true, minimum=0, description="Montant en FCFA", example=500000),
+ *     @OA\Property(property="item", type="string", nullable=true, maxLength=100, description="Lot en texte libre", example="Trophée + médailles")
+ * )
+ *
  * @OA\Tag(name="Compétitions", description="Gestion des compétitions")
  */
 class CompetitionController extends Controller
@@ -36,11 +46,13 @@ class CompetitionController extends Controller
      *                         @OA\Property(property="location", type="string", example="Ouagadougou"),
      *                         @OA\Property(property="status", type="string", enum={"registration_open","full","ongoing","finished"}, example="registration_open"),
      *                         @OA\Property(property="start_date", type="string", format="date", example="2026-03-15"),
-     *                         @OA\Property(property="end_date", type="string", format="date", example="2026-03-25"),
-     *                         @OA\Property(property="max_teams", type="integer", example=8),
+     *                         @OA\Property(property="end_date", type="string", format="date", nullable=true, description="Calculée par le backend : estimée avant la génération des matchs, puis date du dernier match. Ignorée si elle est envoyée.", example="2026-12-05"),
+     *                         @OA\Property(property="max_teams", type="integer", enum={4, 8, 16, 32}, example=8),
      *                         @OA\Property(property="players_per_team", type="integer", example=11),
      *                         @OA\Property(property="registration_fee", type="number", example=5000),
-     *                         @OA\Property(property="prize_description", type="string", nullable=true, example="Trophée + 500 000 FCFA"),
+     *                         @OA\Property(property="prizes", type="array", @OA\Items(ref="#/components/schemas/Prize")),
+     *                         @OA\Property(property="prize_notes", type="string", nullable=true, maxLength=500, example="Trophée : offert par la mairie"),
+     *                         @OA\Property(property="prize_description", type="string", nullable=true, deprecated=true, description="Ancien format texte (anciennes versions de l'app). En réponse : généré à partir de prizes + prize_notes. En requête : converti en prizes / prize_notes si prizes est absent.", example="1er: 500 000 FCFA + Trophée | 2e: 250 000 FCFA"),
      *                         @OA\Property(property="age_min", type="integer", nullable=true, example=18),
      *                         @OA\Property(property="age_max", type="integer", nullable=true, example=40),
      *                         @OA\Property(property="poster_image", type="string", nullable=true, example="competitions/poster.jpg"),
@@ -83,11 +95,13 @@ class CompetitionController extends Controller
      *                     @OA\Property(property="location", type="string", example="Ouagadougou"),
      *                     @OA\Property(property="status", type="string", enum={"registration_open","full","ongoing","finished"}, example="ongoing"),
      *                     @OA\Property(property="start_date", type="string", format="date", example="2026-03-15"),
-     *                     @OA\Property(property="end_date", type="string", format="date", example="2026-03-25"),
-     *                     @OA\Property(property="max_teams", type="integer", example=8),
+     *                     @OA\Property(property="end_date", type="string", format="date", nullable=true, description="Calculée par le backend : estimée avant la génération des matchs, puis date du dernier match. Ignorée si elle est envoyée.", example="2026-12-05"),
+     *                     @OA\Property(property="max_teams", type="integer", enum={4, 8, 16, 32}, example=8),
      *                     @OA\Property(property="players_per_team", type="integer", example=11),
      *                     @OA\Property(property="registration_fee", type="number", example=5000),
-     *                     @OA\Property(property="prize_description", type="string", nullable=true, example=null),
+     *                     @OA\Property(property="prizes", type="array", @OA\Items(ref="#/components/schemas/Prize")),
+     *                     @OA\Property(property="prize_notes", type="string", nullable=true, example=null),
+     *                     @OA\Property(property="prize_description", type="string", nullable=true, deprecated=true, description="Ancien format texte, généré à partir de prizes + prize_notes", example=null),
      *                     @OA\Property(property="age_min", type="integer", nullable=true, example=null),
      *                     @OA\Property(property="age_max", type="integer", nullable=true, example=null),
      *                     @OA\Property(property="poster_image", type="string", nullable=true, example=null),
@@ -138,15 +152,17 @@ class CompetitionController extends Controller
      *                 @OA\Property(property="location", type="string", example="Ouagadougou"),
      *                 @OA\Property(property="status", type="string", enum={"registration_open","full","ongoing","finished"}, example="finished"),
      *                 @OA\Property(property="start_date", type="string", format="date", example="2026-03-15"),
-     *                 @OA\Property(property="end_date", type="string", format="date", example="2026-03-25"),
-     *                 @OA\Property(property="max_teams", type="integer", example=8),
+     *                 @OA\Property(property="end_date", type="string", format="date", nullable=true, description="Calculée par le backend : estimée avant la génération des matchs, puis date du dernier match. Ignorée si elle est envoyée.", example="2026-12-05"),
+     *                 @OA\Property(property="max_teams", type="integer", enum={4, 8, 16, 32}, example=8),
      *                 @OA\Property(property="players_per_team", type="integer", example=11),
      *                 @OA\Property(property="registration_fee", type="number", example=5000),
-     *                 @OA\Property(property="prize_description", type="string", nullable=true, example="Trophée + 500 000 FCFA"),
+     *                 @OA\Property(property="prizes", type="array", @OA\Items(ref="#/components/schemas/Prize")),
+     *                 @OA\Property(property="prize_notes", type="string", nullable=true, maxLength=500, example="Trophée : offert par la mairie"),
+     *                 @OA\Property(property="prize_description", type="string", nullable=true, deprecated=true, description="Ancien format texte (anciennes versions de l'app). En réponse : généré à partir de prizes + prize_notes. En requête : converti en prizes / prize_notes si prizes est absent.", example="1er: 500 000 FCFA + Trophée | 2e: 250 000 FCFA"),
      *                 @OA\Property(property="age_min", type="integer", nullable=true, example=18),
      *                 @OA\Property(property="age_max", type="integer", nullable=true, example=40),
      *                 @OA\Property(property="poster_image", type="string", nullable=true, example="competitions/poster.jpg"),
-     *                 @OA\Property(property="matches_per_day", type="integer", example=2),
+     *                 @OA\Property(property="matches_per_day", type="integer", minimum=1, maximum=6, description="Au moins autant de créneaux horaires que de matchs par jour", example=2),
      *                 @OA\Property(property="winner_id", type="string", format="uuid", nullable=true, example="550e8400-e29b-41d4-a716-446655440000"),
      *                 @OA\Property(property="top_scorer_id", type="string", format="uuid", nullable=true, example="550e8400-e29b-41d4-a716-446655440001"),
      *                 @OA\Property(property="best_player_id", type="string", format="uuid", nullable=true, example="550e8400-e29b-41d4-a716-446655440002"),
@@ -206,14 +222,14 @@ class CompetitionController extends Controller
      *     @OA\RequestBody(
      *         required=true,
      *         @OA\JsonContent(
-     *             required={"name","location","start_date","end_date","max_teams","players_per_team","days","time_slots","matches_per_day"},
+     *             required={"name","location","start_date","max_teams","players_per_team","days","time_slots","matches_per_day"},
      *             @OA\Property(property="name", type="string", example="Tournoi Maracana"),
      *             @OA\Property(property="location", type="string", example="Ouagadougou"),
      *             @OA\Property(property="start_date", type="string", format="date", example="2026-04-01"),
-     *             @OA\Property(property="end_date", type="string", format="date", example="2026-04-30"),
-     *             @OA\Property(property="max_teams", type="integer", example=8),
+     *             @OA\Property(property="end_date", type="string", format="date", nullable=true, description="Calculée par le backend : estimée avant la génération des matchs, puis date du dernier match. Ignorée si elle est envoyée.", example="2026-12-05"),
+     *             @OA\Property(property="max_teams", type="integer", enum={4, 8, 16, 32}, example=8),
      *             @OA\Property(property="players_per_team", type="integer", example=11),
-     *             @OA\Property(property="matches_per_day", type="integer", example=2),
+     *             @OA\Property(property="matches_per_day", type="integer", minimum=1, maximum=6, description="Au moins autant de créneaux horaires que de matchs par jour", example=2),
      *             @OA\Property(property="days", type="array", @OA\Items(type="integer"), example={6,0}),
      *             @OA\Property(
      *                 property="time_slots",
@@ -225,7 +241,9 @@ class CompetitionController extends Controller
      *                 )
      *             ),
      *             @OA\Property(property="registration_fee", type="number", nullable=true, example=5000),
-     *             @OA\Property(property="prize_description", type="string", nullable=true, example="Trophée + 500 000 FCFA"),
+     *             @OA\Property(property="prizes", type="array", @OA\Items(ref="#/components/schemas/Prize")),
+     *             @OA\Property(property="prize_notes", type="string", nullable=true, maxLength=500, example="Trophée : offert par la mairie"),
+     *             @OA\Property(property="prize_description", type="string", nullable=true, deprecated=true, description="Ancien format texte (anciennes versions de l'app). En réponse : généré à partir de prizes + prize_notes. En requête : converti en prizes / prize_notes si prizes est absent.", example="1er: 500 000 FCFA + Trophée | 2e: 250 000 FCFA"),
      *             @OA\Property(property="age_min", type="integer", nullable=true, example=18),
      *             @OA\Property(property="age_max", type="integer", nullable=true, example=40)
      *         )
@@ -269,11 +287,13 @@ class CompetitionController extends Controller
      *                 @OA\Property(property="name", type="string", nullable=true, example="Tournoi Maracana 2026"),
      *                 @OA\Property(property="location", type="string", nullable=true, example="Bobo-Dioulasso"),
      *                 @OA\Property(property="start_date", type="string", format="date", nullable=true, example="2026-04-01"),
-     *                 @OA\Property(property="end_date", type="string", format="date", nullable=true, example="2026-04-30"),
-     *                 @OA\Property(property="max_teams", type="integer", nullable=true, example=16),
+     *                 @OA\Property(property="end_date", type="string", format="date", nullable=true, description="Calculée par le backend : estimée avant la génération des matchs, puis date du dernier match. Ignorée si elle est envoyée.", example="2026-12-05"),
+     *                 @OA\Property(property="max_teams", type="integer", nullable=true, enum={4, 8, 16, 32}, example=16),
      *                 @OA\Property(property="players_per_team", type="integer", nullable=true, example=11),
      *                 @OA\Property(property="registration_fee", type="number", nullable=true, example=5000),
-     *                 @OA\Property(property="prize_description", type="string", nullable=true, example="Trophée + 1 000 000 FCFA"),
+     *                 @OA\Property(property="prizes", type="array", @OA\Items(ref="#/components/schemas/Prize")),
+     *                 @OA\Property(property="prize_notes", type="string", nullable=true, maxLength=500, example="Trophée : offert par la mairie"),
+     *                 @OA\Property(property="prize_description", type="string", nullable=true, deprecated=true, description="Ancien format texte (anciennes versions de l'app). En réponse : généré à partir de prizes + prize_notes. En requête : converti en prizes / prize_notes si prizes est absent.", example="1er: 500 000 FCFA + Trophée | 2e: 250 000 FCFA"),
      *                 @OA\Property(property="age_min", type="integer", nullable=true, example=18),
      *                 @OA\Property(property="age_max", type="integer", nullable=true, example=40),
      *                 @OA\Property(property="poster_image", type="string", format="binary", nullable=true)
@@ -475,6 +495,7 @@ class CompetitionController extends Controller
      *                                 @OA\Property(property="id", type="string", format="uuid", example="550e8400-e29b-41d4-a716-446655440000"),
      *                                 @OA\Property(property="round_type", type="string", enum={"group","semi","final"}, example="group"),
      *                                 @OA\Property(property="status", type="string", enum={"scheduled","played"}, example="scheduled"),
+     *                                 @OA\Property(property="match_date", type="string", format="date", description="Date réelle du match", example="2026-11-07"),
      *                                 @OA\Property(property="week_number", type="integer", example=1),
      *                                 @OA\Property(property="day_of_week", type="integer", example=6, description="0=Dimanche, 6=Samedi"),
      *                                 @OA\Property(property="match_time", type="string", example="10:00:00"),
@@ -512,6 +533,7 @@ class CompetitionController extends Controller
     {
         try {
             $competition = \App\Models\Competition::with([
+                'matches' => fn ($q) => $q->orderBy('match_date')->orderBy('match_time'),
                 'matches.homeTeam',
                 'matches.awayTeam',
                 'matches.group',
@@ -662,7 +684,7 @@ class CompetitionController extends Controller
      *             @OA\Property(property="competition", type="string", example="Tournoi Maracana"),
      *             @OA\Property(property="status", type="string", example="registration_open"),
      *             @OA\Property(property="approved_count", type="integer", example=5),
-     *             @OA\Property(property="max_teams", type="integer", example=8),
+     *             @OA\Property(property="max_teams", type="integer", enum={4, 8, 16, 32}, example=8),
      *             @OA\Property(property="teams", type="array", @OA\Items(type="object"))
      *         )
      *     ),

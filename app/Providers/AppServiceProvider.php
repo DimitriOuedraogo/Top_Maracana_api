@@ -3,9 +3,6 @@
 namespace App\Providers;
 
 use Illuminate\Support\ServiceProvider;
-use Illuminate\Support\Facades\Event;
-use App\Events\CompetitionFull;
-use App\Listeners\GenerateGroupsAndMatches;
 use Illuminate\Support\Facades\URL;
 
 
@@ -28,6 +25,7 @@ class AppServiceProvider extends ServiceProvider
             URL::forceScheme('https');
         }
 
-        Event::listen(CompetitionFull::class, GenerateGroupsAndMatches::class);
+        // Les listeners de app/Listeners sont découverts automatiquement par Laravel :
+        // ne pas les ré-enregistrer ici avec Event::listen, sinon ils s'exécutent deux fois.
     }
 }

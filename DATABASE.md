@@ -37,15 +37,17 @@ Représente un tournoi Maracana créé par un organisateur.
 | name | string | Nom du tournoi |
 | location | string | Lieu du tournoi |
 | start_date | date | Date de début |
-| end_date | date | Date de fin |
-| max_teams | integer | Nombre maximum d'équipes |
+| end_date | date nullable | Date de fin **calculée par le backend** : estimée tant que les matchs ne sont pas générés, puis date du dernier match (voir docs/planification.md) |
+| max_teams | integer | Nombre d'équipes : 4, 8, 16 ou 32 (groupes de 4) |
 | players_per_team | integer | Nombre de joueurs requis par sélection |
 | registration_fee | decimal nullable | Frais d'inscription |
-| prize_description | text nullable | Description du prix |
+| prize_description | text nullable | **Déprécié** : ancien format texte des récompenses (`1er: 500 000 FCFA \| 2e: …`), régénéré automatiquement à partir de `prizes` + `prize_notes` pour les anciennes versions de l'app. À supprimer quand toutes les apps seront à jour |
+| prizes | json nullable | Récompenses structurées : liste de `{type: rank\|top_scorer\|best_player\|best_goalkeeper, rank: 1-3\|null, amount: FCFA\|null, item: texte\|null}` (10 max) |
+| prize_notes | text nullable | Informations libres sur les récompenses (500 caractères max) |
 | age_min | integer nullable | Âge minimum des joueurs |
 | age_max | integer nullable | Âge maximum des joueurs |
 | poster_image | string nullable | Chemin du fichier affiche |
-| matches_per_day | integer | Matchs planifiés par jour |
+| matches_per_day | integer | Matchs planifiés par jour (1 à 6, au plus le nombre de créneaux) |
 | status | enum | `draft` / `registration_open` / `full` / `ongoing` / `finished` |
 | is_verified | boolean | Compétition vérifiée par admin |
 | winner_id | uuid FK nullable | Référence vers `teams.id` |
@@ -187,9 +189,10 @@ Matchs planifiés ou joués.
 | group_id | uuid FK nullable | Référence vers `groups.id` (null si knockout) |
 | home_team_id | uuid FK | Équipe domicile |
 | away_team_id | uuid FK | Équipe extérieur |
-| round_type | enum | `group` / `semi` / `final` |
-| week_number | integer | Numéro de la semaine |
-| day_of_week | integer | Jour du match (0–6) |
+| round_type | enum | `group` / `round_of_16` / `quarter` / `semi` / `final` |
+| match_date | date | Date réelle du match |
+| week_number | integer | Semaine (1 = les 7 premiers jours à partir de start_date) |
+| day_of_week | integer | Jour du match (0 = dimanche … 6 = samedi) |
 | match_time | time | Heure du match |
 | status | enum | `scheduled` / `played` |
 

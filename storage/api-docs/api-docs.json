@@ -890,12 +890,20 @@
                                                                 "example": "2026-03-15"
                                                             },
                                                             "end_date": {
+                                                                "description": "Calculée par le backend : estimée avant la génération des matchs, puis date du dernier match. Ignorée si elle est envoyée.",
                                                                 "type": "string",
                                                                 "format": "date",
-                                                                "example": "2026-03-25"
+                                                                "example": "2026-12-05",
+                                                                "nullable": true
                                                             },
                                                             "max_teams": {
                                                                 "type": "integer",
+                                                                "enum": [
+                                                                    4,
+                                                                    8,
+                                                                    16,
+                                                                    32
+                                                                ],
                                                                 "example": 8
                                                             },
                                                             "players_per_team": {
@@ -906,10 +914,24 @@
                                                                 "type": "number",
                                                                 "example": 5000
                                                             },
-                                                            "prize_description": {
+                                                            "prizes": {
+                                                                "type": "array",
+                                                                "items": {
+                                                                    "$ref": "#/components/schemas/Prize"
+                                                                }
+                                                            },
+                                                            "prize_notes": {
                                                                 "type": "string",
-                                                                "example": "Trophée + 500 000 FCFA",
+                                                                "maxLength": 500,
+                                                                "example": "Trophée : offert par la mairie",
                                                                 "nullable": true
+                                                            },
+                                                            "prize_description": {
+                                                                "description": "Ancien format texte (anciennes versions de l'app). En réponse : généré à partir de prizes + prize_notes. En requête : converti en prizes / prize_notes si prizes est absent.",
+                                                                "type": "string",
+                                                                "example": "1er: 500 000 FCFA + Trophée | 2e: 250 000 FCFA",
+                                                                "nullable": true,
+                                                                "deprecated": true
                                                             },
                                                             "age_min": {
                                                                 "type": "integer",
@@ -980,7 +1002,6 @@
                                     "name",
                                     "location",
                                     "start_date",
-                                    "end_date",
                                     "max_teams",
                                     "players_per_team",
                                     "days",
@@ -1002,12 +1023,20 @@
                                         "example": "2026-04-01"
                                     },
                                     "end_date": {
+                                        "description": "Calculée par le backend : estimée avant la génération des matchs, puis date du dernier match. Ignorée si elle est envoyée.",
                                         "type": "string",
                                         "format": "date",
-                                        "example": "2026-04-30"
+                                        "example": "2026-12-05",
+                                        "nullable": true
                                     },
                                     "max_teams": {
                                         "type": "integer",
+                                        "enum": [
+                                            4,
+                                            8,
+                                            16,
+                                            32
+                                        ],
                                         "example": 8
                                     },
                                     "players_per_team": {
@@ -1015,7 +1044,10 @@
                                         "example": 11
                                     },
                                     "matches_per_day": {
+                                        "description": "Au moins autant de créneaux horaires que de matchs par jour",
                                         "type": "integer",
+                                        "maximum": 6,
+                                        "minimum": 1,
                                         "example": 2
                                     },
                                     "days": {
@@ -1049,10 +1081,24 @@
                                         "example": 5000,
                                         "nullable": true
                                     },
-                                    "prize_description": {
+                                    "prizes": {
+                                        "type": "array",
+                                        "items": {
+                                            "$ref": "#/components/schemas/Prize"
+                                        }
+                                    },
+                                    "prize_notes": {
                                         "type": "string",
-                                        "example": "Trophée + 500 000 FCFA",
+                                        "maxLength": 500,
+                                        "example": "Trophée : offert par la mairie",
                                         "nullable": true
+                                    },
+                                    "prize_description": {
+                                        "description": "Ancien format texte (anciennes versions de l'app). En réponse : généré à partir de prizes + prize_notes. En requête : converti en prizes / prize_notes si prizes est absent.",
+                                        "type": "string",
+                                        "example": "1er: 500 000 FCFA + Trophée | 2e: 250 000 FCFA",
+                                        "nullable": true,
+                                        "deprecated": true
                                     },
                                     "age_min": {
                                         "type": "integer",
@@ -1152,12 +1198,20 @@
                                                         "example": "2026-03-15"
                                                     },
                                                     "end_date": {
+                                                        "description": "Calculée par le backend : estimée avant la génération des matchs, puis date du dernier match. Ignorée si elle est envoyée.",
                                                         "type": "string",
                                                         "format": "date",
-                                                        "example": "2026-03-25"
+                                                        "example": "2026-12-05",
+                                                        "nullable": true
                                                     },
                                                     "max_teams": {
                                                         "type": "integer",
+                                                        "enum": [
+                                                            4,
+                                                            8,
+                                                            16,
+                                                            32
+                                                        ],
                                                         "example": 8
                                                     },
                                                     "players_per_team": {
@@ -1168,10 +1222,23 @@
                                                         "type": "number",
                                                         "example": 5000
                                                     },
-                                                    "prize_description": {
+                                                    "prizes": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "$ref": "#/components/schemas/Prize"
+                                                        }
+                                                    },
+                                                    "prize_notes": {
                                                         "type": "string",
                                                         "example": null,
                                                         "nullable": true
+                                                    },
+                                                    "prize_description": {
+                                                        "description": "Ancien format texte, généré à partir de prizes + prize_notes",
+                                                        "type": "string",
+                                                        "example": null,
+                                                        "nullable": true,
+                                                        "deprecated": true
                                                     },
                                                     "age_min": {
                                                         "type": "integer",
@@ -1312,12 +1379,20 @@
                                                     "example": "2026-03-15"
                                                 },
                                                 "end_date": {
+                                                    "description": "Calculée par le backend : estimée avant la génération des matchs, puis date du dernier match. Ignorée si elle est envoyée.",
                                                     "type": "string",
                                                     "format": "date",
-                                                    "example": "2026-03-25"
+                                                    "example": "2026-12-05",
+                                                    "nullable": true
                                                 },
                                                 "max_teams": {
                                                     "type": "integer",
+                                                    "enum": [
+                                                        4,
+                                                        8,
+                                                        16,
+                                                        32
+                                                    ],
                                                     "example": 8
                                                 },
                                                 "players_per_team": {
@@ -1328,10 +1403,24 @@
                                                     "type": "number",
                                                     "example": 5000
                                                 },
-                                                "prize_description": {
+                                                "prizes": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/Prize"
+                                                    }
+                                                },
+                                                "prize_notes": {
                                                     "type": "string",
-                                                    "example": "Trophée + 500 000 FCFA",
+                                                    "maxLength": 500,
+                                                    "example": "Trophée : offert par la mairie",
                                                     "nullable": true
+                                                },
+                                                "prize_description": {
+                                                    "description": "Ancien format texte (anciennes versions de l'app). En réponse : généré à partir de prizes + prize_notes. En requête : converti en prizes / prize_notes si prizes est absent.",
+                                                    "type": "string",
+                                                    "example": "1er: 500 000 FCFA + Trophée | 2e: 250 000 FCFA",
+                                                    "nullable": true,
+                                                    "deprecated": true
                                                 },
                                                 "age_min": {
                                                     "type": "integer",
@@ -1349,7 +1438,10 @@
                                                     "nullable": true
                                                 },
                                                 "matches_per_day": {
+                                                    "description": "Au moins autant de créneaux horaires que de matchs par jour",
                                                     "type": "integer",
+                                                    "maximum": 6,
+                                                    "minimum": 1,
                                                     "example": 2
                                                 },
                                                 "winner_id": {
@@ -1535,13 +1627,20 @@
                                         "nullable": true
                                     },
                                     "end_date": {
+                                        "description": "Calculée par le backend : estimée avant la génération des matchs, puis date du dernier match. Ignorée si elle est envoyée.",
                                         "type": "string",
                                         "format": "date",
-                                        "example": "2026-04-30",
+                                        "example": "2026-12-05",
                                         "nullable": true
                                     },
                                     "max_teams": {
                                         "type": "integer",
+                                        "enum": [
+                                            4,
+                                            8,
+                                            16,
+                                            32
+                                        ],
                                         "example": 16,
                                         "nullable": true
                                     },
@@ -1555,10 +1654,24 @@
                                         "example": 5000,
                                         "nullable": true
                                     },
-                                    "prize_description": {
+                                    "prizes": {
+                                        "type": "array",
+                                        "items": {
+                                            "$ref": "#/components/schemas/Prize"
+                                        }
+                                    },
+                                    "prize_notes": {
                                         "type": "string",
-                                        "example": "Trophée + 1 000 000 FCFA",
+                                        "maxLength": 500,
+                                        "example": "Trophée : offert par la mairie",
                                         "nullable": true
+                                    },
+                                    "prize_description": {
+                                        "description": "Ancien format texte (anciennes versions de l'app). En réponse : généré à partir de prizes + prize_notes. En requête : converti en prizes / prize_notes si prizes est absent.",
+                                        "type": "string",
+                                        "example": "1er: 500 000 FCFA + Trophée | 2e: 250 000 FCFA",
+                                        "nullable": true,
+                                        "deprecated": true
                                     },
                                     "age_min": {
                                         "type": "integer",
@@ -2034,6 +2147,12 @@
                                                                                 ],
                                                                                 "example": "scheduled"
                                                                             },
+                                                                            "match_date": {
+                                                                                "description": "Date réelle du match",
+                                                                                "type": "string",
+                                                                                "format": "date",
+                                                                                "example": "2026-11-07"
+                                                                            },
                                                                             "week_number": {
                                                                                 "type": "integer",
                                                                                 "example": 1
@@ -2348,6 +2467,12 @@
                                         },
                                         "max_teams": {
                                             "type": "integer",
+                                            "enum": [
+                                                4,
+                                                8,
+                                                16,
+                                                32
+                                            ],
                                             "example": 8
                                         },
                                         "teams": {
@@ -2918,6 +3043,12 @@
                                                         ],
                                                         "example": "scheduled"
                                                     },
+                                                    "match_date": {
+                                                        "description": "Date réelle du match",
+                                                        "type": "string",
+                                                        "format": "date",
+                                                        "example": "2026-11-07"
+                                                    },
                                                     "week_number": {
                                                         "type": "integer",
                                                         "example": 1
@@ -3068,6 +3199,12 @@
                                                     "status": {
                                                         "type": "string",
                                                         "example": "scheduled"
+                                                    },
+                                                    "match_date": {
+                                                        "description": "Date réelle du match",
+                                                        "type": "string",
+                                                        "format": "date",
+                                                        "example": "2026-11-07"
                                                     },
                                                     "week_number": {
                                                         "type": "integer",
@@ -3283,6 +3420,12 @@
                                                     "status": {
                                                         "type": "string",
                                                         "example": "scheduled"
+                                                    },
+                                                    "match_date": {
+                                                        "description": "Date réelle du match",
+                                                        "type": "string",
+                                                        "format": "date",
+                                                        "example": "2026-11-07"
                                                     },
                                                     "week_number": {
                                                         "type": "integer",
@@ -3664,6 +3807,13 @@
                                                         ],
                                                         "example": "scheduled"
                                                     },
+                                                    "match_date": {
+                                                        "description": "Date réelle du match",
+                                                        "type": "string",
+                                                        "format": "date",
+                                                        "example": "2026-11-07",
+                                                        "nullable": true
+                                                    },
                                                     "week_number": {
                                                         "type": "integer",
                                                         "example": 1,
@@ -3830,6 +3980,13 @@
                                                         "played"
                                                     ],
                                                     "example": "played"
+                                                },
+                                                "match_date": {
+                                                    "description": "Date réelle du match",
+                                                    "type": "string",
+                                                    "format": "date",
+                                                    "example": "2026-11-07",
+                                                    "nullable": true
                                                 },
                                                 "week_number": {
                                                     "type": "integer",
@@ -5554,6 +5711,49 @@
         }
     },
     "components": {
+        "schemas": {
+            "Prize": {
+                "description": "Récompense d'une compétition. Au moins amount ou item doit être renseigné.",
+                "required": [
+                    "type"
+                ],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "rank",
+                            "top_scorer",
+                            "best_player",
+                            "best_goalkeeper"
+                        ],
+                        "example": "rank"
+                    },
+                    "rank": {
+                        "description": "Obligatoire si type = rank, sinon null",
+                        "type": "integer",
+                        "maximum": 3,
+                        "minimum": 1,
+                        "example": 1,
+                        "nullable": true
+                    },
+                    "amount": {
+                        "description": "Montant en FCFA",
+                        "type": "integer",
+                        "minimum": 0,
+                        "example": 500000,
+                        "nullable": true
+                    },
+                    "item": {
+                        "description": "Lot en texte libre",
+                        "type": "string",
+                        "maxLength": 100,
+                        "example": "Trophée + médailles",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            }
+        },
         "securitySchemes": {
             "bearerAuth": {
                 "type": "http",

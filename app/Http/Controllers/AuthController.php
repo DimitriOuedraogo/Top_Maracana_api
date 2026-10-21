@@ -9,9 +9,11 @@ use App\Http\Requests\ResendVerificationRequest;
 use App\Http\Requests\ForgotPasswordRequest;
 use App\Http\Requests\VerifyResetCodeRequest;
 use App\Http\Requests\ResetPasswordRequest;
+use App\Models\User;
 use App\Services\AuthService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @OA\Info(
@@ -442,7 +444,18 @@ class AuthController extends Controller
     public function updateDeviceToken(Request $request): JsonResponse
     {
         $request->validate(['fcm_token' => 'required|string']);
-        $request->user()->update(['fcm_token' => $request->fcm_token]);
+
+        // Un token FCM identifie un téléphone : s'il était enregistré sur un autre compte
+        // (autre utilisateur connecté avant sur ce téléphone), on l'en retire pour qu'il
+        // ne reçoive plus les push de cet ancien compte.
+        DB::transaction(function () use ($request) {
+            User::where('fcm_token', $request->fcm_token)
+                ->where('id', '!=', $request->user()->id)
+                ->update(['fcm_token' => null]);
+
+            $request->user()->update(['fcm_token' => $request->fcm_token]);
+        });
+
         return response()->json(['success' => true, 'message' => 'Token enregistré.']);
     }
 

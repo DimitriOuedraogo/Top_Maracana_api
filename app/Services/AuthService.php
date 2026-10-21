@@ -79,6 +79,9 @@ class AuthService
      */
     public function logout(): array
     {
+        // Le téléphone déconnecté ne doit plus recevoir les push de ce compte
+        auth('api')->user()?->update(['fcm_token' => null]);
+
         JWTAuth::invalidate(JWTAuth::getToken());
 
         return ['message' => 'Déconnexion réussie.'];

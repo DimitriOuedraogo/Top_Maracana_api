@@ -23,14 +23,36 @@ class NotificationService
         return $notification;
     }
 
-    public function listForUser(): array
+    /**
+     * Notifications de l'utilisateur, les plus récentes d'abord.
+     * `notifications` reste un tableau (compatible avec les anciennes versions de l'app),
+     * la pagination est décrite dans `meta`.
+     */
+    public function listForUser(int $page = 1, int $perPage = 30, bool $unreadOnly = false): array
     {
-        $notifications = AppNotification::where('user_id', Auth::id())
+        $paginator = AppNotification::where('user_id', Auth::id())
+            ->when($unreadOnly, fn ($query) => $query->unread())
             ->orderByDesc('created_at')
-            ->limit(30)
-            ->get();
+            ->orderByDesc('id')
+            ->paginate($perPage, ['*'], 'page', $page);
 
-        return ['notifications' => $notifications];
+        return [
+            'notifications' => $paginator->items(),
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'per_page'     => $paginator->perPage(),
+                'total'        => $paginator->total(),
+                'last_page'    => $paginator->lastPage(),
+                'has_more'     => $paginator->hasMorePages(),
+            ],
+        ];
+    }
+
+    public function delete(string $id): array
+    {
+        AppNotification::where('user_id', Auth::id())->findOrFail($id)->delete();
+
+        return ['message' => 'Notification supprimée.'];
     }
 
     public function unreadCount(): array

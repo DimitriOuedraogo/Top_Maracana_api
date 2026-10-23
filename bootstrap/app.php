@@ -4,6 +4,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -29,6 +30,19 @@ return Application::configure(basePath: dirname(__DIR__))
                     'success' => false,
                     'message' => 'Non authentifié.',
                 ], 401);
+            }
+        });
+
+        // Limite de requêtes atteinte : message en français + délai d'attente pour l'app
+        $exceptions->render(function (ThrottleRequestsException $e, Request $request) {
+            if ($request->is('api/*')) {
+                $retryAfter = (int) ($e->getHeaders()['Retry-After'] ?? 60);
+
+                return response()->json([
+                    'success'     => false,
+                    'message'     => "Trop de tentatives. Réessayez dans $retryAfter secondes.",
+                    'retry_after' => $retryAfter,
+                ], 429, $e->getHeaders());
             }
         });
     })->create();

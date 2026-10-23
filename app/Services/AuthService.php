@@ -8,6 +8,7 @@ use App\Mail\VerifyEmailMail;
 use App\Mail\ResetPasswordMail;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Tymon\JWTAuth\Facades\JWTAuth;
 
 class AuthService
@@ -24,6 +25,57 @@ class AuthService
         return str_pad(random_int(0, 999999), 6, '0', STR_PAD_LEFT);
     }
 
+    /** Nombre de codes incorrects tolérés avant l'invalidation du code (contre la force brute). */
+    private const MAX_CODE_ATTEMPTS = 5;
+
+    private function codeFailuresKey(User $user, string $purpose): string
+    {
+        return "code-failures:$purpose:{$user->id}";
+    }
+
+    /** Nouveau code envoyé ou code accepté : le compteur d'erreurs repart de zéro. */
+    private function resetCodeFailures(User $user, string $purpose): void
+    {
+        RateLimiter::clear($this->codeFailuresKey($user, $purpose));
+    }
+
+    /** Code incorrect : au 5e échec, le code est invalidé et il faut en demander un nouveau. */
+    private function failCodeAttempt(User $user, string $purpose): never
+    {
+        $failures = RateLimiter::hit($this->codeFailuresKey($user, $purpose), 600);
+
+        if ($failures >= self::MAX_CODE_ATTEMPTS) {
+            $user->update($purpose === 'email'
+                ? ['email_verification_code' => null, 'email_verification_expires_at' => null]
+                : ['password_reset_code' => null, 'password_reset_expires_at' => null]);
+            $this->resetCodeFailures($user, $purpose);
+
+            throw new \Exception('Trop de codes incorrects : ce code a été invalidé. Demandez-en un nouveau.', 400);
+        }
+
+        $remaining = self::MAX_CODE_ATTEMPTS - $failures;
+        throw new \Exception("Code incorrect. Il vous reste $remaining essai(s).", 400);
+    }
+
+    private function checkResetCode(?User $user, string $code): void
+    {
+        if (!$user) {
+            throw new \Exception('Code incorrect.', 400);
+        }
+
+        if ($user->password_reset_code === null) {
+            throw new \Exception('Aucun code valide. Veuillez refaire une demande.', 400);
+        }
+
+        if (!hash_equals($user->password_reset_code, $code)) {
+            $this->failCodeAttempt($user, 'reset');
+        }
+
+        if (now()->isAfter($user->password_reset_expires_at)) {
+            throw new \Exception('Code expiré. Veuillez refaire une demande.', 400);
+        }
+    }
+
     /**
      * Inscription d'un nouvel utilisateur
      */
@@ -35,6 +87,7 @@ class AuthService
         // Générer OTP et l'envoyer par email
         $code = $this->generateOTP();
         $this->authRepository->setEmailVerificationCode($user, $code);
+        $this->resetCodeFailures($user, 'email');
         Mail::to($user->email)->send(new VerifyEmailMail($user, $code));
 
         return [
@@ -58,6 +111,7 @@ class AuthService
             // Renvoyer un nouveau code automatiquement
             $code = $this->generateOTP();
             $this->authRepository->setEmailVerificationCode($user, $code);
+        $this->resetCodeFailures($user, 'email');
             Mail::to($user->email)->send(new VerifyEmailMail($user, $code));
 
             throw new \Exception('Email non vérifié. Un nouveau code a été envoyé à ' . $user->email, 403);
@@ -116,8 +170,12 @@ class AuthService
             return ['message' => 'Email déjà vérifié. Vous pouvez vous connecter.'];
         }
 
-        if ($user->email_verification_code !== $code) {
-            throw new \Exception('Code incorrect.', 400);
+        if ($user->email_verification_code === null) {
+            throw new \Exception('Aucun code valide. Demandez un nouveau code.', 400);
+        }
+
+        if (!hash_equals($user->email_verification_code, $code)) {
+            $this->failCodeAttempt($user, 'email');
         }
 
         if (now()->isAfter($user->email_verification_expires_at)) {
@@ -125,6 +183,7 @@ class AuthService
         }
 
         $this->authRepository->markEmailAsVerified($user);
+        $this->resetCodeFailures($user, 'email');
 
         return ['message' => 'Email vérifié avec succès. Vous pouvez maintenant vous connecter.'];
     }
@@ -146,6 +205,7 @@ class AuthService
 
         $code = $this->generateOTP();
         $this->authRepository->setEmailVerificationCode($user, $code);
+        $this->resetCodeFailures($user, 'email');
         Mail::to($user->email)->send(new VerifyEmailMail($user, $code));
 
         return ['message' => 'Un nouveau code a été envoyé à ' . $email];
@@ -165,6 +225,7 @@ class AuthService
 
         $code = $this->generateOTP();
         $this->authRepository->setPasswordResetCode($user, $code);
+        $this->resetCodeFailures($user, 'reset');
         Mail::to($user->email)->send(new ResetPasswordMail($user, $code));
 
         return ['message' => 'Un code de réinitialisation a été envoyé à ' . $email];
@@ -175,15 +236,7 @@ class AuthService
      */
     public function verifyResetCode(string $email, string $code): array
     {
-        $user = $this->authRepository->findByEmail($email);
-
-        if (!$user || $user->password_reset_code !== $code) {
-            throw new \Exception('Code incorrect.', 400);
-        }
-
-        if (now()->isAfter($user->password_reset_expires_at)) {
-            throw new \Exception('Code expiré. Veuillez refaire une demande.', 400);
-        }
+        $this->checkResetCode($this->authRepository->findByEmail($email), $code);
 
         return ['message' => 'Code valide. Vous pouvez maintenant choisir un nouveau mot de passe.'];
     }
@@ -194,16 +247,10 @@ class AuthService
     public function resetPassword(array $data): array
     {
         $user = $this->authRepository->findByEmail($data['email']);
-
-        if (!$user || $user->password_reset_code !== $data['code']) {
-            throw new \Exception('Code incorrect.', 400);
-        }
-
-        if (now()->isAfter($user->password_reset_expires_at)) {
-            throw new \Exception('Code expiré. Veuillez refaire une demande.', 400);
-        }
+        $this->checkResetCode($user, $data['code']);
 
         $this->authRepository->resetPassword($user, $data['password']);
+        $this->resetCodeFailures($user, 'reset');
 
         return ['message' => 'Mot de passe réinitialisé avec succès. Vous pouvez maintenant vous connecter.'];
     }

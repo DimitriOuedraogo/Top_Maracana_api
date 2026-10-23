@@ -12,13 +12,14 @@ use App\Http\Controllers\KnockoutController;
 // ── Auth ──────────────────────────────────────────────────────
 Route::prefix('auth')->group(function () {
 
-    Route::post('/register', [AuthController::class, 'register']);
-    Route::post('/login', [AuthController::class, 'login']);
-    Route::post('/verify-email', [AuthController::class, 'verifyEmail']);
-    Route::post('/resend-verification', [AuthController::class, 'resendVerification']);
-    Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
-    Route::post('/verify-reset-code', [AuthController::class, 'verifyResetCode']);
-    Route::post('/reset-password', [AuthController::class, 'resetPassword']);
+    // Limites définies dans AppServiceProvider::configureAuthRateLimits (réponse 429 au-delà)
+    Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:auth-mail');
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:auth-login');
+    Route::post('/verify-email', [AuthController::class, 'verifyEmail'])->middleware('throttle:auth-code');
+    Route::post('/resend-verification', [AuthController::class, 'resendVerification'])->middleware('throttle:auth-mail');
+    Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:auth-mail');
+    Route::post('/verify-reset-code', [AuthController::class, 'verifyResetCode'])->middleware('throttle:auth-code');
+    Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:auth-code');
 
     Route::middleware('auth:api')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);

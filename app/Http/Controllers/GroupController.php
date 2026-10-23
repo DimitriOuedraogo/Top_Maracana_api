@@ -50,9 +50,7 @@ class GroupController extends Controller
      *                                     @OA\Property(property="id", type="string", format="uuid", example="550e8400-e29b-41d4-a716-446655440003"),
      *                                     @OA\Property(property="full_name", type="string", example="Joueur 1"),
      *                                     @OA\Property(property="birth_date", type="string", format="date", example="2000-01-01"),
-     *                                     @OA\Property(property="is_goalkeeper", type="boolean", example=false),
-     *                                     @OA\Property(property="national_id_number", type="string", nullable=true, example=null),
-     *                                     @OA\Property(property="national_id_photo", type="string", nullable=true, example=null)
+     *                                     @OA\Property(property="is_goalkeeper", type="boolean", example=false)
      *                                 )
      *                             )
      *                         )
@@ -117,9 +115,7 @@ class GroupController extends Controller
      *                                 @OA\Property(property="id", type="string", format="uuid", example="550e8400-e29b-41d4-a716-446655440003"),
      *                                 @OA\Property(property="full_name", type="string", example="Joueur 1"),
      *                                 @OA\Property(property="birth_date", type="string", format="date", example="2000-01-01"),
-     *                                 @OA\Property(property="is_goalkeeper", type="boolean", example=false),
-     *                                 @OA\Property(property="national_id_number", type="string", nullable=true, example=null),
-     *                                 @OA\Property(property="national_id_photo", type="string", nullable=true, example=null)
+     *                                 @OA\Property(property="is_goalkeeper", type="boolean", example=false)
      *                             )
      *                         )
      *                     )

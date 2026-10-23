@@ -78,19 +78,18 @@ class MaracanaTestSeeder extends Seeder
 
             // 1 gardien + 3 joueurs de champ
             $playersData = [
-                ['full_name' => "Gardien {$num}",  'is_goalkeeper' => true,  'birth_date' => '2000-01-15', 'national_id_number' => "GK{$num}000"],
-                ['full_name' => "Joueur {$num}A",  'is_goalkeeper' => false, 'birth_date' => '1998-03-20', 'national_id_number' => "P{$num}A000"],
-                ['full_name' => "Joueur {$num}B",  'is_goalkeeper' => false, 'birth_date' => '2001-07-10', 'national_id_number' => "P{$num}B000"],
-                ['full_name' => "Joueur {$num}C",  'is_goalkeeper' => false, 'birth_date' => '1999-11-05', 'national_id_number' => null],
+                ['full_name' => "Gardien {$num}",  'is_goalkeeper' => true,  'birth_date' => '2000-01-15'],
+                ['full_name' => "Joueur {$num}A",  'is_goalkeeper' => false, 'birth_date' => '1998-03-20'],
+                ['full_name' => "Joueur {$num}B",  'is_goalkeeper' => false, 'birth_date' => '2001-07-10'],
+                ['full_name' => "Joueur {$num}C",  'is_goalkeeper' => false, 'birth_date' => '1999-11-05'],
             ];
 
             foreach ($playersData as $playerData) {
                 Player::create([
-                    'team_id'            => $team->id,
-                    'full_name'          => $playerData['full_name'],
-                    'is_goalkeeper'      => $playerData['is_goalkeeper'],
-                    'birth_date'         => $playerData['birth_date'],
-                    'national_id_number' => $playerData['national_id_number'],
+                    'team_id'       => $team->id,
+                    'full_name'     => $playerData['full_name'],
+                    'is_goalkeeper' => $playerData['is_goalkeeper'],
+                    'birth_date'    => $playerData['birth_date'],
                 ]);
             }
 

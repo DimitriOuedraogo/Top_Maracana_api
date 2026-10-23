@@ -141,9 +141,7 @@ class MatchController extends Controller
      *                         @OA\Property(property="player", type="object",
      *                             @OA\Property(property="id", type="string", format="uuid", example="550e8400-e29b-41d4-a716-446655440008"),
      *                             @OA\Property(property="full_name", type="string", example="Joueur 1"),
-     *                             @OA\Property(property="is_goalkeeper", type="boolean", example=false),
-     *                             @OA\Property(property="national_id_number", type="string", nullable=true, example=null),
-     *                             @OA\Property(property="national_id_photo", type="string", nullable=true, example=null)
+     *                             @OA\Property(property="is_goalkeeper", type="boolean", example=false)
      *                         )
      *                     )
      *                 ),
@@ -155,9 +153,7 @@ class MatchController extends Controller
      *                         @OA\Property(property="player", type="object",
      *                             @OA\Property(property="id", type="string", format="uuid", example="550e8400-e29b-41d4-a716-446655440010"),
      *                             @OA\Property(property="full_name", type="string", example="Joueur 2"),
-     *                             @OA\Property(property="is_goalkeeper", type="boolean", example=false),
-     *                             @OA\Property(property="national_id_number", type="string", nullable=true, example=null),
-     *                             @OA\Property(property="national_id_photo", type="string", nullable=true, example=null)
+     *                             @OA\Property(property="is_goalkeeper", type="boolean", example=false)
      *                         )
      *                     )
      *                 )

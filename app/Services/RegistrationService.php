@@ -181,9 +181,6 @@ class RegistrationService
                     'full_name'           => $p->full_name,
                     'birth_date'          => $p->birth_date,
                     'is_goalkeeper'       => $p->is_goalkeeper,
-                    'has_national_id'     => !is_null($p->national_id_number),
-                    'national_id_number'  => $p->national_id_number,
-                    'national_id_photo'   => $p->national_id_photo,
                 ]),
             ]);
 

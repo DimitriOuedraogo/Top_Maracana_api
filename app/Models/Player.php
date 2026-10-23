@@ -18,8 +18,6 @@ class Player extends Model
     protected $fillable = [
         'team_id',
         'full_name',
-        'national_id_number',
-        'national_id_photo',
         'birth_date',
         'is_goalkeeper',
     ];

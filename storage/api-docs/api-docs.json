@@ -2024,16 +2024,6 @@
                                                                             "is_goalkeeper": {
                                                                                 "type": "boolean",
                                                                                 "example": false
-                                                                            },
-                                                                            "national_id_number": {
-                                                                                "type": "string",
-                                                                                "example": null,
-                                                                                "nullable": true
-                                                                            },
-                                                                            "national_id_photo": {
-                                                                                "type": "string",
-                                                                                "example": null,
-                                                                                "nullable": true
                                                                             }
                                                                         },
                                                                         "type": "object"
@@ -2758,16 +2748,6 @@
                                                                             "is_goalkeeper": {
                                                                                 "type": "boolean",
                                                                                 "example": false
-                                                                            },
-                                                                            "national_id_number": {
-                                                                                "type": "string",
-                                                                                "example": null,
-                                                                                "nullable": true
-                                                                            },
-                                                                            "national_id_photo": {
-                                                                                "type": "string",
-                                                                                "example": null,
-                                                                                "nullable": true
                                                                             }
                                                                         },
                                                                         "type": "object"
@@ -2931,16 +2911,6 @@
                                                                         "is_goalkeeper": {
                                                                             "type": "boolean",
                                                                             "example": false
-                                                                        },
-                                                                        "national_id_number": {
-                                                                            "type": "string",
-                                                                            "example": null,
-                                                                            "nullable": true
-                                                                        },
-                                                                        "national_id_photo": {
-                                                                            "type": "string",
-                                                                            "example": null,
-                                                                            "nullable": true
                                                                         }
                                                                     },
                                                                     "type": "object"
@@ -4157,16 +4127,6 @@
                                                                     "is_goalkeeper": {
                                                                         "type": "boolean",
                                                                         "example": false
-                                                                    },
-                                                                    "national_id_number": {
-                                                                        "type": "string",
-                                                                        "example": null,
-                                                                        "nullable": true
-                                                                    },
-                                                                    "national_id_photo": {
-                                                                        "type": "string",
-                                                                        "example": null,
-                                                                        "nullable": true
                                                                     }
                                                                 },
                                                                 "type": "object"
@@ -4210,16 +4170,6 @@
                                                                     "is_goalkeeper": {
                                                                         "type": "boolean",
                                                                         "example": false
-                                                                    },
-                                                                    "national_id_number": {
-                                                                        "type": "string",
-                                                                        "example": null,
-                                                                        "nullable": true
-                                                                    },
-                                                                    "national_id_photo": {
-                                                                        "type": "string",
-                                                                        "example": null,
-                                                                        "nullable": true
                                                                     }
                                                                 },
                                                                 "type": "object"
@@ -5189,11 +5139,6 @@
                                                 "is_goalkeeper": {
                                                     "type": "boolean",
                                                     "example": false
-                                                },
-                                                "national_id_number": {
-                                                    "type": "string",
-                                                    "example": null,
-                                                    "nullable": true
                                                 }
                                             },
                                             "type": "object"
@@ -5325,16 +5270,6 @@
                                                                 "is_goalkeeper": {
                                                                     "type": "boolean",
                                                                     "example": false
-                                                                },
-                                                                "national_id_number": {
-                                                                    "type": "string",
-                                                                    "example": null,
-                                                                    "nullable": true
-                                                                },
-                                                                "national_id_photo": {
-                                                                    "type": "string",
-                                                                    "example": null,
-                                                                    "nullable": true
                                                                 }
                                                             },
                                                             "type": "object"
@@ -5457,17 +5392,6 @@
                                                                 "description": "True si le joueur est gardien de but",
                                                                 "type": "boolean",
                                                                 "example": false
-                                                            },
-                                                            "national_id_number": {
-                                                                "type": "string",
-                                                                "example": null,
-                                                                "nullable": true
-                                                            },
-                                                            "national_id_photo": {
-                                                                "description": "Chemin vers la photo de la CNI",
-                                                                "type": "string",
-                                                                "example": null,
-                                                                "nullable": true
                                                             }
                                                         },
                                                         "type": "object"
@@ -5550,11 +5474,6 @@
                                                 "is_goalkeeper": {
                                                     "type": "boolean",
                                                     "example": false
-                                                },
-                                                "national_id_number": {
-                                                    "type": "string",
-                                                    "example": null,
-                                                    "nullable": true
                                                 }
                                             },
                                             "type": "object"

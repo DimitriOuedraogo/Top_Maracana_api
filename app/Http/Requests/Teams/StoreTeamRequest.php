@@ -28,8 +28,6 @@ class StoreTeamRequest extends FormRequest
             'players.*.full_name'              => 'required|string|max:255',
             'players.*.birth_date'             => 'required|date',
             'players.*.is_goalkeeper'          => 'required|boolean',
-            'players.*.national_id_number'     => 'sometimes|string|unique:players,national_id_number',
-            'players.*.national_id_photo'      => 'sometimes|image|mimes:jpeg,png,jpg|max:2048',
         ];
     }
 
@@ -49,7 +47,6 @@ class StoreTeamRequest extends FormRequest
             'players.*.birth_date.date'            => 'La date de naissance du joueur est invalide.',
             'players.*.is_goalkeeper.required'     => 'Vous devez préciser si le joueur est gardien ou non.',
             'players.*.is_goalkeeper.boolean'      => 'Le champ gardien doit être vrai ou faux.',
-            'players.*.national_id_number.unique'  => 'Ce numéro de CNI est déjà utilisé.',
         ];
     }
 }

@@ -109,8 +109,6 @@ Effectif général d'une équipe. Tous les joueurs enregistrés, indépendamment
 | full_name | string | Nom complet |
 | birth_date | date | Date de naissance (YYYY-MM-DD) |
 | is_goalkeeper | boolean | Est gardien de but |
-| national_id_number | string nullable unique | Numéro CNIB |
-| national_id_photo | string nullable | Chemin photo CNIB |
 | created_at / updated_at | timestamp | |
 
 ---

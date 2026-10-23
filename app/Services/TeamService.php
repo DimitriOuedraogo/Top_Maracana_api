@@ -68,14 +68,7 @@ class TeamService
     public function create(array $data): array
     {
         $players = $data['players'] ?? [];
-
-        $goalkeeperCount = collect($players)->where('is_goalkeeper', true)->count();
-        if ($goalkeeperCount === 0) {
-            throw new \Exception('Vous devez avoir au moins 1 gardien de but.', 400);
-        }
-        if ($goalkeeperCount > 1) {
-            throw new \Exception('Vous ne pouvez avoir qu\'un seul gardien de but.', 400);
-        }
+        $this->checkGoalkeepers($players);
 
         $data['manager_id'] = Auth::id();
 
@@ -106,6 +99,8 @@ class TeamService
         }
 
         if (!empty($data['players'])) {
+            $this->checkGoalkeepers($data['players']);
+
             $team->players()->delete();
             foreach ($data['players'] as $player) {
                 $team->players()->create($player);
@@ -145,6 +140,14 @@ class TeamService
     }
 
     // ── Upload logo ───────────────────────────────────────────
+    // Effectif d'une équipe : au moins 1 gardien, sans maximum (création et modification)
+    private function checkGoalkeepers(array $players): void
+    {
+        if (collect($players)->where('is_goalkeeper', true)->isEmpty()) {
+            throw new \Exception('Vous devez avoir au moins 1 gardien de but.', 400);
+        }
+    }
+
     private function uploadLogo($file): string
     {
         return $file->store('teams/logos', 'public');

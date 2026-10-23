@@ -158,7 +158,7 @@ class TeamController extends Controller
      * @OA\Post(
      *     path="/teams",
      *     summary="Créer une équipe et s'inscrire à une compétition",
-     *     description="Crée une équipe avec ses joueurs et l'inscrit automatiquement à la compétition. L'équipe doit avoir exactement 1 gardien de but.",
+     *     description="Crée une équipe avec ses joueurs et l'inscrit automatiquement à la compétition. L'équipe doit avoir au moins 1 gardien de but (pas de maximum).",
      *     tags={"Équipes"},
      *     security={{"bearerAuth":{}}},
      *     @OA\RequestBody(

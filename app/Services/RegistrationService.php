@@ -70,12 +70,9 @@ class RegistrationService
         // Valider gardien et âge sur la sélection uniquement
         $selectedPlayers = $team->players->whereIn('id', $playerIds);
 
-        $goalkeeperCount = $selectedPlayers->where('is_goalkeeper', true)->count();
-        if ($goalkeeperCount === 0) {
+        // Au moins 1 gardien, sans maximum (un gardien remplaçant peut être inscrit)
+        if ($selectedPlayers->where('is_goalkeeper', true)->isEmpty()) {
             throw new \Exception('La sélection doit inclure au moins 1 gardien de but.', 400);
-        }
-        if ($goalkeeperCount > 1) {
-            throw new \Exception('La sélection ne peut contenir qu\'un seul gardien de but.', 400);
         }
 
         foreach ($selectedPlayers as $player) {

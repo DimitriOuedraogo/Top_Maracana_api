@@ -133,13 +133,19 @@ class NotificationsAndPushTest extends TestCase
             $notification = AppNotification::where('user_id', $recipient->id)->where('type', $type)
                 ->where('data->registration_id', $registrationId)->firstOrFail();
 
-            $this->assertSame([
+            $expectedData = [
                 'type'            => $type,
                 'notification_id' => $notification->id,
                 'competition_id'  => $competition->id,
                 'team_id'         => $team->id,
                 'registration_id' => $registrationId,
-            ], $data, $key);
+            ];
+            // Refus sans corps (ancienne app) : motif vide dans le push (détails dans RegistrationRejectionTest)
+            if ($type === 'team_rejected') {
+                $expectedData += ['rejection_reason' => '', 'rejection_reason_label' => ''];
+            }
+
+            $this->assertSame($expectedData, $data, $key);
         }
     }
 

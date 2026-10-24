@@ -4984,6 +4984,40 @@
                         }
                     }
                 ],
+                "requestBody": {
+                    "description": "Motif du refus. Corps vide accepté temporairement (anciennes versions de l'app) : reason = null.",
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "reason"
+                                ],
+                                "properties": {
+                                    "reason": {
+                                        "type": "string",
+                                        "enum": [
+                                            "incomplete_team",
+                                            "missing_goalkeeper",
+                                            "age_not_compliant",
+                                            "competition_full",
+                                            "other"
+                                        ],
+                                        "example": "missing_goalkeeper"
+                                    },
+                                    "message": {
+                                        "description": "Obligatoire si reason = other",
+                                        "type": "string",
+                                        "maxLength": 500,
+                                        "example": "Aucun gardien dans la sélection.",
+                                        "nullable": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
                         "description": "Inscription refusée",
@@ -4998,6 +5032,41 @@
                                         "message": {
                                             "type": "string",
                                             "example": "Inscription refusée."
+                                        },
+                                        "registration": {
+                                            "properties": {
+                                                "status": {
+                                                    "type": "string",
+                                                    "example": "rejected"
+                                                },
+                                                "rejection": {
+                                                    "properties": {
+                                                        "reason": {
+                                                            "type": "string",
+                                                            "example": "missing_goalkeeper",
+                                                            "nullable": true
+                                                        },
+                                                        "reason_label": {
+                                                            "type": "string",
+                                                            "example": "Gardien manquant",
+                                                            "nullable": true
+                                                        },
+                                                        "message": {
+                                                            "type": "string",
+                                                            "example": "Aucun gardien dans la sélection.",
+                                                            "nullable": true
+                                                        },
+                                                        "rejected_at": {
+                                                            "type": "string",
+                                                            "format": "date-time",
+                                                            "example": "2026-10-24T14:02:11.000000Z"
+                                                        }
+                                                    },
+                                                    "type": "object",
+                                                    "nullable": true
+                                                }
+                                            },
+                                            "type": "object"
                                         }
                                     },
                                     "type": "object"
@@ -5013,6 +5082,9 @@
                     },
                     "404": {
                         "description": "Inscription introuvable"
+                    },
+                    "422": {
+                        "description": "Motif absent, inconnu, ou précisions manquantes / trop longues"
                     }
                 },
                 "security": [
@@ -5096,7 +5168,7 @@
                     "Équipes"
                 ],
                 "summary": "Créer une équipe et s'inscrire à une compétition",
-                "description": "Crée une équipe avec ses joueurs et l'inscrit automatiquement à la compétition. L'équipe doit avoir exactement 1 gardien de but.",
+                "description": "Crée une équipe avec ses joueurs et l'inscrit automatiquement à la compétition. L'équipe doit avoir au moins 1 gardien de but (pas de maximum).",
                 "operationId": "b86cd7af54a3695d92ddfbd0c2747e71",
                 "requestBody": {
                     "required": true,

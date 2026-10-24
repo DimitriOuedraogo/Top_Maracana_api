@@ -97,7 +97,13 @@ class RegistrationService
             ->first();
 
         if ($rejected) {
-            $rejected->update(['status' => 'pending']);
+            // Le motif ne concerne que le refus en cours : effacé à la réinscription
+            $rejected->update([
+                'status'            => 'pending',
+                'rejection_reason'  => null,
+                'rejection_message' => null,
+                'rejected_at'       => null,
+            ]);
             $rejected->players()->sync($playerIds);
             $registration = $rejected->fresh();
         } else {
@@ -162,6 +168,7 @@ class RegistrationService
             ->map(fn ($r) => [
                 'id'         => $r->id,
                 'status'     => $r->status,
+                'rejection'  => $r->rejection,
                 'created_at' => $r->created_at,
                 'team'       => [
                     'id'      => $r->team->id,
@@ -244,7 +251,11 @@ class RegistrationService
         return ['message' => 'Inscription approuvée avec succès.', 'registration' => $registration->fresh()];
     }
 
-    public function reject(string $registrationId): array
+    /**
+     * @param string|null $reason code de Registration::REJECTION_REASONS
+     *                            (null : ancienne version de l'app, refus sans motif)
+     */
+    public function reject(string $registrationId, ?string $reason = null, ?string $message = null): array
     {
         $registration = Registration::with('competition')->find($registrationId);
 
@@ -260,31 +271,52 @@ class RegistrationService
             throw new \Exception('Seules les inscriptions en attente peuvent être refusées.', 400);
         }
 
-        $registration->update(['status' => 'rejected']);
+        $registration->update([
+            'status'            => 'rejected',
+            'rejection_reason'  => $reason,
+            'rejection_message' => $message,
+            'rejected_at'       => now(),
+        ]);
 
         broadcast(new TeamRejected($registration->load('competition')))->toOthers();
 
         $manager = $registration->team->manager;
+        $reasonLabel = Registration::REJECTION_REASONS[$reason] ?? null;
+
+        $body = "Votre inscription à {$registration->competition->name} a été refusée.";
+        if ($reasonLabel) {
+            $body .= " Motif : $reasonLabel.";
+        }
 
         $notification = $this->notifications->create(
             $manager->id,
             'team_rejected',
             'Inscription refusée',
-            "Votre inscription à {$registration->competition->name} a été refusée.",
-            ['competition_id' => $registration->competition_id, 'team_id' => $registration->team_id, 'registration_id' => $registration->id],
+            $body,
+            [
+                'competition_id'         => $registration->competition_id,
+                'team_id'                => $registration->team_id,
+                'registration_id'        => $registration->id,
+                'rejection_reason'       => $reason,
+                'rejection_reason_label' => $reasonLabel,
+                'rejection_message'      => $message,
+            ],
             'team.' . $registration->team_id
         );
 
+        // FCM : valeurs en chaînes uniquement (chaîne vide si refus sans motif)
         $this->fcm->send(
             $manager->fcm_token ?? '',
             'Inscription refusée',
-            "Votre inscription à {$registration->competition->name} a été refusée.",
+            $body,
             [
-                'type'            => 'team_rejected',
-                'notification_id' => $notification->id,
-                'competition_id'  => $registration->competition_id,
-                'team_id'         => $registration->team_id,
-                'registration_id' => $registration->id,
+                'type'                   => 'team_rejected',
+                'notification_id'        => $notification->id,
+                'competition_id'         => $registration->competition_id,
+                'team_id'                => $registration->team_id,
+                'registration_id'        => $registration->id,
+                'rejection_reason'       => $reason ?? '',
+                'rejection_reason_label' => $reasonLabel ?? '',
             ]
         );
 

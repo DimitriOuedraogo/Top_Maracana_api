@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Registrations\RejectRegistrationRequest;
 use App\Services\RegistrationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -152,23 +153,46 @@ class RegistrationController extends Controller
      *         name="id", in="path", required=true,
      *         @OA\Schema(type="string", format="uuid")
      *     ),
+     *     @OA\RequestBody(
+     *         required=false,
+     *         description="Motif du refus. Corps vide accepté temporairement (anciennes versions de l'app) : reason = null.",
+     *         @OA\JsonContent(
+     *             required={"reason"},
+     *             @OA\Property(property="reason", type="string", enum={"incomplete_team", "missing_goalkeeper", "age_not_compliant", "competition_full", "other"}, example="missing_goalkeeper"),
+     *             @OA\Property(property="message", type="string", maxLength=500, nullable=true, description="Obligatoire si reason = other", example="Aucun gardien dans la sélection.")
+     *         )
+     *     ),
      *     @OA\Response(
      *         response=200,
      *         description="Inscription refusée",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=true),
-     *             @OA\Property(property="message", type="string", example="Inscription refusée.")
+     *             @OA\Property(property="message", type="string", example="Inscription refusée."),
+     *             @OA\Property(property="registration", type="object",
+     *                 @OA\Property(property="status", type="string", example="rejected"),
+     *                 @OA\Property(property="rejection", type="object", nullable=true,
+     *                     @OA\Property(property="reason", type="string", nullable=true, example="missing_goalkeeper"),
+     *                     @OA\Property(property="reason_label", type="string", nullable=true, example="Gardien manquant"),
+     *                     @OA\Property(property="message", type="string", nullable=true, example="Aucun gardien dans la sélection."),
+     *                     @OA\Property(property="rejected_at", type="string", format="date-time", example="2026-10-24T14:02:11.000000Z")
+     *                 )
+     *             )
      *         )
      *     ),
      *     @OA\Response(response=400, description="Statut invalide"),
      *     @OA\Response(response=403, description="Action non autorisée"),
-     *     @OA\Response(response=404, description="Inscription introuvable")
+     *     @OA\Response(response=404, description="Inscription introuvable"),
+     *     @OA\Response(response=422, description="Motif absent, inconnu, ou précisions manquantes / trop longues")
      * )
      */
-    public function reject(string $id): JsonResponse
+    public function reject(RejectRegistrationRequest $request, string $id): JsonResponse
     {
         try {
-            $result = $this->registrationService->reject($id);
+            $result = $this->registrationService->reject(
+                $id,
+                $request->validated('reason'),
+                $request->validated('message')
+            );
             return response()->json(['success' => true, ...$result], 200);
         } catch (\Exception $e) {
             return $this->handleException($e);

@@ -122,6 +122,9 @@ Représente l'inscription d'une équipe à une compétition.
 | competition_id | uuid FK | Référence vers `competitions.id` |
 | team_id | uuid FK | Référence vers `teams.id` |
 | status | enum | `pending` / `approved` / `rejected` |
+| rejection_reason | string nullable | Motif du refus en cours : `incomplete_team` / `missing_goalkeeper` / `age_not_compliant` / `competition_full` / `other` (null : refus sans motif d'une ancienne app). Vidé à la réinscription |
+| rejection_message | text nullable | Précisions de l'organisateur (500 caractères max, obligatoires si `other`) |
+| rejected_at | timestamp nullable | Date du refus |
 | payment_status | string nullable | Statut du paiement |
 | receipt_file | string nullable | Justificatif de paiement |
 | created_at / updated_at | timestamp | |

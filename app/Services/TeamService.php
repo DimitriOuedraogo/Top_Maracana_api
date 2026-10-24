@@ -36,6 +36,7 @@ class TeamService
                 'registrations'  => $team->registrations->map(fn ($reg) => [
                     'id'           => $reg->id,
                     'status'       => $reg->status,
+                    'rejection'    => $reg->rejection,
                     'created_at'   => $reg->created_at,
                     'competition'  => [
                         'id'     => $reg->competition->id,

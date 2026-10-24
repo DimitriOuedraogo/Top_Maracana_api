@@ -27,6 +27,7 @@ class TeamRejected implements ShouldBroadcast
             'competition_name' => $this->registration->competition->name,
             'team_id'          => $this->registration->team_id,
             'status'           => 'rejected',
+            'rejection'        => $this->registration->rejection,
         ];
     }
 

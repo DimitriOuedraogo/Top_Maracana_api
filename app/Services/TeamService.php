@@ -108,8 +108,9 @@ class TeamService
         }
 
         if (isset($data['logo'])) {
-            if ($team->logo) {
-                Storage::disk('public')->delete($team->logo);
+            // Chemin stocké en base (l'attribut logo renvoie l'URL complète)
+            if ($oldLogo = $team->getRawOriginal('logo')) {
+                Storage::disk('public')->delete($oldLogo);
             }
             $data['logo'] = $this->uploadLogo($data['logo']);
         }
@@ -131,8 +132,8 @@ class TeamService
             throw new \Exception('Action non autorisée.', 403);
         }
 
-        if ($team->logo) {
-            Storage::disk('public')->delete($team->logo);
+        if ($logo = $team->getRawOriginal('logo')) {
+            Storage::disk('public')->delete($logo);
         }
 
         $this->teamRepository->delete($team);

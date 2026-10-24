@@ -58,7 +58,13 @@ php artisan migrate
 
 # 8. (Optionnel) Peupler la base de données
 php artisan db:seed
+
+# 9. Rendre les fichiers publics accessibles (logos d'équipe, affiches)
+php artisan storage:link
 ```
+
+> Sous Windows, `storage:link` crée une jonction (pas besoin de terminal administrateur).
+> Sans ce lien, `GET /storage/...` ne trouve pas les fichiers.
 
 ---
 
@@ -73,6 +79,32 @@ php artisan serve
 ```
 
 L'API est disponible sur `http://localhost:8000/api`.
+
+### Tester depuis un téléphone avec ngrok
+
+Deux tunnels : l'API (port 8000) et Reverb (port 8080).
+
+```bash
+ngrok http 8000   # API      → https://xxxx.ngrok-free.app
+ngrok http 8080   # Reverb   → https://yyyy.ngrok-free.app (wss, port 443)
+```
+
+- **Fichiers publics (logos, affiches)** : les URL renvoyées par l'API suivent automatiquement
+  l'adresse par laquelle la requête arrive (`https://xxxx.ngrok-free.app/storage/...`).
+  Rien à configurer, même quand l'URL ngrok change.
+- **Événements temps réel et autres traitements en file d'attente** : ils n'ont pas de requête
+  HTTP et utilisent `APP_URL`. Pour que les logos qu'ils contiennent soient accessibles depuis
+  le téléphone, mettre l'URL ngrok de l'API dans `.env`, puis relancer le worker :
+
+  ```bash
+  # .env
+  APP_URL=https://xxxx.ngrok-free.app
+
+  php artisan config:clear
+  php artisan queue:work   # à relancer après chaque changement de .env
+  ```
+
+- Côté app, ajouter l'en-tête `ngrok-skip-browser-warning: true` aux requêtes.
 
 ---
 

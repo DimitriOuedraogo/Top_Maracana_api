@@ -23,4 +23,5 @@ EXPOSE 10000
 CMD php artisan optimize:clear && \
     php artisan l5-swagger:generate && \
     php artisan migrate --force && \
+    { php artisan storage:link --force || true; } && \
     php artisan serve --host=0.0.0.0 --port=$PORT

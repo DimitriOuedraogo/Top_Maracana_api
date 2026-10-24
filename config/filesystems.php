@@ -33,7 +33,9 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // Désactivé : cette route GET /storage/{path} (fichiers privés, URL signées, inutilisée)
+            // masquait le disque public et répondait 403 au lieu de 404 sur un fichier absent
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],

@@ -21,7 +21,12 @@ return Application::configure(basePath: dirname(__DIR__))
         ['prefix' => 'api', 'middleware' => ['api', 'auth:api']],
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        // Derrière un proxy (ngrok en local, Render en production) : respecter
+        // X-Forwarded-Proto / X-Forwarded-Host pour générer des URL en https sur le bon domaine
+        $middleware->trustProxies(at: '*');
+
+        // URL des logos et affiches basées sur l'adresse de la requête (après TrustProxies)
+        $middleware->append(\App\Http\Middleware\UseRequestRootForPublicFiles::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
           $exceptions->render(function (AuthenticationException $e, Request $request) {

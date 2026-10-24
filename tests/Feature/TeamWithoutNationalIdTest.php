@@ -107,7 +107,9 @@ class TeamWithoutNationalIdTest extends TestCase
             'logo'    => UploadedFile::fake()->image('logo.png'),
         ], $this->bearer($this->manager))->assertCreated();
 
-        $logo = $response->json('team.logo');
+        // L'API renvoie l'URL complète ; la base et le disque gardent le chemin relatif
+        $this->assertStringStartsWith('http://localhost/storage/teams/logos/', $response->json('team.logo'));
+        $logo = Team::find($response->json('team.id'))->getRawOriginal('logo');
         $this->assertStringStartsWith('teams/logos/', $logo);
         Storage::disk('public')->assertExists($logo);
         $this->assertSame([$logo], Storage::disk('public')->allFiles());

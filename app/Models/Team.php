@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\PublicFile;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -20,6 +22,15 @@ class Team extends Model
         'name',
         'logo',
     ];
+
+    /**
+     * URL complète du logo dans toutes les réponses (null si aucun logo).
+     * La base garde le chemin relatif au disque public : le lire avec getRawOriginal('logo').
+     */
+    protected function logo(): Attribute
+    {
+        return Attribute::get(fn (?string $path) => PublicFile::url($path));
+    }
 
     public function manager(): BelongsTo
     {

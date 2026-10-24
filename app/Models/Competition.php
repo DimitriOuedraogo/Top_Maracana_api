@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\PrizeDescription;
+use App\Support\PublicFile;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -89,13 +90,7 @@ class Competition extends Model
 
     public function getPosterUrlAttribute(): ?string
     {
-        if (!$this->poster_image) {
-            return null;
-        }
-        $base = app()->runningInConsole()
-            ? rtrim(config('app.url'), '/')
-            : rtrim(request()->getSchemeAndHttpHost(), '/');
-        return $base . '/storage/' . $this->poster_image;
+        return PublicFile::url($this->poster_image);
     }
 
     public function organizer(): BelongsTo

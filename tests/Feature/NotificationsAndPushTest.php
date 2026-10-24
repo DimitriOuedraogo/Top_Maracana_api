@@ -140,7 +140,7 @@ class NotificationsAndPushTest extends TestCase
                 'team_id'         => $team->id,
                 'registration_id' => $registrationId,
             ];
-            // Refus sans corps (ancienne app) : motif vide dans le push (détails dans RegistrationRejectionTest)
+            // Refus sans motif (corps vide) : champs du motif vides dans le push (détails dans RegistrationRejectionTest)
             if ($type === 'team_rejected') {
                 $expectedData += ['rejection_reason' => '', 'rejection_reason_label' => ''];
             }

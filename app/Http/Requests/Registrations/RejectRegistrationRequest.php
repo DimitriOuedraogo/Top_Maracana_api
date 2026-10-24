@@ -15,10 +15,9 @@ class RejectRegistrationRequest extends FormRequest
 
     public function rules(): array
     {
-        // TODO: compatibilité avec les anciennes versions de l'app, qui refusent sans corps
-        // (refus accepté avec reason = null). À retirer quand toutes les apps envoient un motif.
-        // Seul un corps réellement vide est concerné : un corps illisible (JSON invalide,
-        // encodage incorrect) est validé normalement et donne 422, au lieu d'un refus sans motif.
+        // Le motif est facultatif : un corps vide refuse l'inscription sans motif (reason = null).
+        // Un corps présent doit contenir un motif valide : un corps illisible (JSON invalide,
+        // encodage incorrect) ou des précisions sans motif donnent 422, pas un refus sans motif.
         if ($this->isEmptyBody()) {
             return [];
         }

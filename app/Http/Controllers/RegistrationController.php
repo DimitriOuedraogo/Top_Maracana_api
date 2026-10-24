@@ -155,7 +155,7 @@ class RegistrationController extends Controller
      *     ),
      *     @OA\RequestBody(
      *         required=false,
-     *         description="Motif du refus. Corps vide accepté temporairement (anciennes versions de l'app) : reason = null.",
+     *         description="Motif du refus, facultatif. Corps vide : refus sans motif (rejection.reason = null). Sinon, reason est obligatoire (ex. { reason: other, message: ... }).",
      *         @OA\JsonContent(
      *             required={"reason"},
      *             @OA\Property(property="reason", type="string", enum={"incomplete_team", "missing_goalkeeper", "age_not_compliant", "competition_full", "other"}, example="missing_goalkeeper"),

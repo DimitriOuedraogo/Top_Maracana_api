@@ -253,7 +253,7 @@ class RegistrationService
 
     /**
      * @param string|null $reason code de Registration::REJECTION_REASONS
-     *                            (null : ancienne version de l'app, refus sans motif)
+     *                            (null : refus sans motif)
      */
     public function reject(string $registrationId, ?string $reason = null, ?string $message = null): array
     {

@@ -148,7 +148,8 @@ class RegistrationRejectionTest extends TestCase
             ->assertJsonPath('registration.rejection.reason_label', 'Autre motif');
     }
 
-    public function test_corps_vide_accepte_pour_les_anciennes_versions(): void
+    // Le motif est facultatif : corps vide = refus sans motif
+    public function test_refus_sans_motif_avec_corps_vide(): void
     {
         $this->reject([])
             ->assertOk()

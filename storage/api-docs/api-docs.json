@@ -4985,7 +4985,7 @@
                     }
                 ],
                 "requestBody": {
-                    "description": "Motif du refus. Corps vide accepté temporairement (anciennes versions de l'app) : reason = null.",
+                    "description": "Motif du refus, facultatif. Corps vide : refus sans motif (rejection.reason = null). Sinon, reason est obligatoire (ex. { reason: other, message: ... }).",
                     "required": false,
                     "content": {
                         "application/json": {

@@ -6,6 +6,8 @@ use App\Models\GameMatch;
 use Illuminate\Http\JsonResponse;
 use App\Http\Requests\Matches\AddCardRequest;
 use App\Http\Requests\Matches\AddGoalRequest;
+use App\Http\Requests\Matches\StoreMatchEventRequest;
+use App\Services\MatchCenterService;
 use App\Services\MatchService;
 
 /**
@@ -14,7 +16,8 @@ use App\Services\MatchService;
 class MatchController extends Controller
 {
     public function __construct(
-        protected MatchService $matchService
+        protected MatchService $matchService,
+        protected MatchCenterService $center
     ) {}
 
     /**
@@ -171,21 +174,7 @@ class MatchController extends Controller
     public function show(string $id): JsonResponse
     {
         try {
-            $match = GameMatch::with([
-                'competition',
-                'group',
-                'homeTeam',
-                'awayTeam',
-                'result',
-                'goals.player',
-                'cards.player',
-            ])->find($id);
-
-            if (!$match) {
-                throw new \Exception('Match introuvable.', 404);
-            }
-
-            return response()->json(['success' => true, 'match' => $match], 200);
+            return response()->json(['success' => true, ...$this->center->show($id)], 200);
         } catch (\Exception $e) {
             return $this->handleException($e);
         }
@@ -387,6 +376,98 @@ class MatchController extends Controller
         try {
             $result = $this->matchService->closeMatch($id);
             return response()->json(['success' => true, ...$result], 200);
+        } catch (\Exception $e) {
+            return $this->handleException($e);
+        }
+    }
+
+    /**
+     * @OA\Post(
+     *     path="/matches/{id}/start",
+     *     summary="Démarrer un match (chronomètre continu)",
+     *     description="scheduled → ongoing, started_at = maintenant. Compétition ongoing obligatoire. Renvoie le match complet.",
+     *     tags={"Centre de match"},
+     *     security={{"bearerAuth":{}}},
+     *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string", format="uuid")),
+     *     @OA\Response(response=200, description="Match démarré"),
+     *     @OA\Response(response=403, description="Pas l'organisateur"),
+     *     @OA\Response(response=422, description="Compétition non démarrée, match déjà commencé ou terminé")
+     * )
+     */
+    public function start(string $id): JsonResponse
+    {
+        try {
+            return response()->json(['success' => true, ...$this->center->start($id)], 200);
+        } catch (\Exception $e) {
+            return $this->handleException($e);
+        }
+    }
+
+    /**
+     * @OA\Post(
+     *     path="/matches/{id}/events",
+     *     summary="Ajouter un but ou un carton (en direct, ou correction d'un match terminé)",
+     *     description="player_id (joueur inscrit pour ce Maracana) ou team_id seul pour un but non attribué ; minute calculée depuis started_at si absente ; own_goal : le but compte pour l'adversaire du joueur. Sur un match terminé : correction (règles, traçabilité, notification result_corrected).",
+     *     tags={"Centre de match"},
+     *     security={{"bearerAuth":{}}},
+     *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string", format="uuid")),
+     *     @OA\RequestBody(required=true, @OA\JsonContent(
+     *         required={"type"},
+     *         @OA\Property(property="type", type="string", enum={"goal", "yellow_card", "red_card"}),
+     *         @OA\Property(property="player_id", type="string", format="uuid", nullable=true),
+     *         @OA\Property(property="team_id", type="string", format="uuid", nullable=true),
+     *         @OA\Property(property="minute", type="integer", nullable=true, example=23),
+     *         @OA\Property(property="own_goal", type="boolean", example=false)
+     *     )),
+     *     @OA\Response(response=201, description="Événement ajouté : { message, event, match }"),
+     *     @OA\Response(response=403, description="Pas l'organisateur"),
+     *     @OA\Response(response=422, description="Match pas commencé, joueur non inscrit, correction refusée…")
+     * )
+     */
+    public function storeEvent(StoreMatchEventRequest $request, string $id): JsonResponse
+    {
+        try {
+            return response()->json(['success' => true, ...$this->center->addEvent($id, $request->validated())], 201);
+        } catch (\Exception $e) {
+            return $this->handleException($e);
+        }
+    }
+
+    /**
+     * @OA\Delete(
+     *     path="/matches/{id}/events/{eventId}",
+     *     summary="Supprimer un but ou un carton (erreur de saisie, ou correction d'un match terminé)",
+     *     tags={"Centre de match"},
+     *     security={{"bearerAuth":{}}},
+     *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string", format="uuid")),
+     *     @OA\Parameter(name="eventId", in="path", required=true, @OA\Schema(type="string", format="uuid")),
+     *     @OA\Response(response=200, description="Événement supprimé : { message, event, match }"),
+     *     @OA\Response(response=404, description="Événement introuvable pour ce match"),
+     *     @OA\Response(response=422, description="Correction refusée")
+     * )
+     */
+    public function destroyEvent(string $id, string $eventId): JsonResponse
+    {
+        try {
+            return response()->json(['success' => true, ...$this->center->removeEvent($id, $eventId)], 200);
+        } catch (\Exception $e) {
+            return $this->handleException($e);
+        }
+    }
+
+    /**
+     * @OA\Get(
+     *     path="/organizer/matches/today",
+     *     summary="Matchs du jour de l'organisateur (tous ses Maracanas), en cours d'abord puis par heure",
+     *     tags={"Centre de match"},
+     *     security={{"bearerAuth":{}}},
+     *     @OA\Response(response=200, description="{ date, matches: [...] }")
+     * )
+     */
+    public function today(): JsonResponse
+    {
+        try {
+            return response()->json(['success' => true, ...$this->center->todayForOrganizer()], 200);
         } catch (\Exception $e) {
             return $this->handleException($e);
         }

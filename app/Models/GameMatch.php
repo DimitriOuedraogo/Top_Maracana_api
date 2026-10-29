@@ -28,11 +28,23 @@ class GameMatch extends Model
         'match_time',
         'round_type',
         'status',
+        'started_at',
     ];
 
     protected $casts = [
         'match_date' => 'date:Y-m-d',
+        'started_at' => 'datetime',
     ];
+
+    /** Minute en cours (chronomètre continu depuis started_at), null si le match n'est pas en cours. */
+    public function currentMinute(): ?int
+    {
+        if ($this->status !== 'ongoing' || $this->started_at === null) {
+            return null;
+        }
+
+        return intdiv(max(0, (int) $this->started_at->diffInSeconds(now())), 60) + 1;
+    }
 
     public function competition(): BelongsTo
     {

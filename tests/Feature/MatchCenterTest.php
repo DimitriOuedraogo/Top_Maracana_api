@@ -1,0 +1,450 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AppNotification;
+use App\Models\Competition;
+use App\Models\GameMatch;
+use App\Models\MatchCorrection;
+use App\Models\Player;
+use App\Models\Registration;
+use App\Models\Team;
+use App\Models\User;
+use App\Services\FcmService;
+use Carbon\Carbon;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Tymon\JWTAuth\Facades\JWTAuth;
+use Tests\TestCase;
+
+class MatchCenterTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $organizer;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->at('2026-10-17 10:00:00');
+        $this->mock(FcmService::class, fn ($m) => $m->shouldReceive('send')->andReturnNull());
+        $this->organizer = $this->user('orga@test.com', 'organizer');
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        CarbonImmutable::setTestNow();
+        parent::tearDown();
+    }
+
+    // ── Outils ───────────────────────────────────────────────
+
+    private function at(string $datetime): void
+    {
+        Carbon::setTestNow($datetime);
+        CarbonImmutable::setTestNow($datetime);
+    }
+
+    private function user(string $email, string $role): User
+    {
+        return User::forceCreate(['name' => $email, 'email' => $email, 'password' => Hash::make('password'), 'role' => $role]);
+    }
+
+    private function as(User $user): array
+    {
+        // Les requêtes d'un test partagent l'application : repartir d'un guard JWT vierge
+        $this->app['auth']->forgetGuards();
+        $this->app['tymon.jwt']->unsetToken();
+
+        return ['Authorization' => 'Bearer ' . JWTAuth::fromUser($user)];
+    }
+
+    /** Maracana lancé : équipes de 3 inscrits (1 gardien + 2 joueurs), sam + dim, 16h et 18h, dès le 1er novembre */
+    private function launched(int $teamCount): Competition
+    {
+        $competition = Competition::create([
+            'organizer_id' => $this->organizer->id, 'name' => 'Maracana de Ouaga', 'location' => 'Ouaga',
+            'start_date' => '2026-11-01', 'max_teams' => $teamCount, 'players_per_team' => 3,
+            'matches_per_day' => 2, 'status' => 'registration_open',
+        ]);
+        $competition->days()->create(['day_of_week' => 6]);
+        $competition->days()->create(['day_of_week' => 0]);
+        $competition->timeSlots()->create(['start_time' => '16:00', 'end_time' => '17:30']);
+        $competition->timeSlots()->create(['start_time' => '18:00', 'end_time' => '19:30']);
+
+        for ($i = 1; $i <= $teamCount; $i++) {
+            $team = Team::create(['manager_id' => $this->user("manager$i@test.com", 'team_manager')->id, 'name' => "Équipe $i"]);
+            $team->players()->create(['full_name' => "Gardien $i", 'birth_date' => '2000-01-01', 'is_goalkeeper' => true]);
+            $team->players()->create(['full_name' => "Avant $i", 'birth_date' => '2000-01-01', 'is_goalkeeper' => false]);
+            $team->players()->create(['full_name' => "Milieu $i", 'birth_date' => '2000-01-01', 'is_goalkeeper' => false]);
+            $registration = Registration::create(['competition_id' => $competition->id, 'team_id' => $team->id, 'status' => 'pending']);
+            $registration->players()->attach($team->players()->pluck('id'));
+            $this->patchJson("/api/registrations/{$registration->id}/approve", [], $this->as($this->organizer))->assertOk();
+        }
+
+        return $competition->fresh();
+    }
+
+    private function matchesOf(Competition $competition, string $round = 'group')
+    {
+        return GameMatch::where('competition_id', $competition->id)->where('round_type', $round)
+            ->orderBy('match_date')->orderBy('match_time')->get();
+    }
+
+    private function player(string $teamId, string $prefix): Player
+    {
+        return Player::where('team_id', $teamId)->where('full_name', 'like', "$prefix%")->firstOrFail();
+    }
+
+    private function start(GameMatch $match)
+    {
+        return $this->postJson("/api/matches/{$match->id}/start", [], $this->as($this->organizer));
+    }
+
+    private function event(GameMatch $match, array $body)
+    {
+        return $this->postJson("/api/matches/{$match->id}/events", $body, $this->as($this->organizer));
+    }
+
+    private function close(GameMatch $match)
+    {
+        return $this->postJson("/api/matches/{$match->id}/close", [], $this->as($this->organizer));
+    }
+
+    /** Démarre, marque (buts non attribués) et clôture : renvoie la réponse de clôture */
+    private function play(GameMatch $match, int $home, int $away)
+    {
+        $this->start($match)->assertOk();
+        foreach ([[$match->home_team_id, $home], [$match->away_team_id, $away]] as [$teamId, $count]) {
+            for ($i = 0; $i < $count; $i++) {
+                $this->event($match, ['type' => 'goal', 'team_id' => $teamId, 'minute' => 10 + $i])->assertCreated();
+            }
+        }
+
+        return $this->close($match)->assertOk();
+    }
+
+    // ── Démarrage, minute, événements ─────────────────────────
+
+    public function test_demarrage_minute_calculee_et_format_des_evenements(): void
+    {
+        $match = $this->matchesOf($this->launched(4))->first();
+        $this->at('2026-11-01 16:00:00');
+
+        $this->start($match)->assertOk()
+            ->assertJsonPath('message', 'Match démarré.')
+            ->assertJsonPath('match.status', 'ongoing')
+            ->assertJsonPath('match.started_at', '2026-11-01T16:00:00.000000Z')
+            ->assertJsonPath('match.current_minute', 1);
+
+        $this->at('2026-11-01 16:10:30');
+        $scorer = $this->player($match->home_team_id, 'Avant');
+        $response = $this->event($match, ['type' => 'goal', 'player_id' => $scorer->id])->assertCreated()
+            ->assertJsonPath('message', 'But enregistré.')
+            ->assertJsonPath('event.minute', 11)
+            ->assertJsonPath('event.player', ['id' => $scorer->id, 'full_name' => $scorer->full_name])
+            ->assertJsonPath('match.score', ['home' => 1, 'away' => 0])
+            ->assertJsonPath('match.result.home_score', 1)
+            ->assertJsonPath('match.current_minute', 11);
+
+        $this->assertSame(['id', 'type', 'minute', 'player', 'team_id', 'own_goal'], array_keys($response->json('event')));
+        $this->assertSame($response->json('event'), $response->json('match.events.0'));
+
+        // Lecture publique : sélectionnés de chaque équipe (3 chacun, gardien en premier)
+        $this->getJson("/api/matches/{$match->id}")->assertOk()
+            ->assertJsonCount(3, 'match.selected_players.home')
+            ->assertJsonPath('match.selected_players.home.0.is_goalkeeper', true)
+            ->assertJsonPath('match.events.0.type', 'goal');
+    }
+
+    public function test_but_non_attribue_et_contre_son_camp(): void
+    {
+        $match = $this->matchesOf($this->launched(4))->first();
+        $this->start($match)->assertOk();
+
+        $this->event($match, ['type' => 'goal', 'team_id' => $match->away_team_id, 'minute' => 5])->assertCreated()
+            ->assertJsonPath('event.player', null)
+            ->assertJsonPath('event.team_id', $match->away_team_id);
+
+        // Contre son camp d'un joueur de l'équipe à domicile : le but compte pour l'extérieur
+        $defender = $this->player($match->home_team_id, 'Milieu');
+        $this->event($match, ['type' => 'goal', 'player_id' => $defender->id, 'own_goal' => true, 'minute' => 30])->assertCreated()
+            ->assertJsonPath('event.own_goal', true)
+            ->assertJsonPath('event.team_id', $match->away_team_id)
+            ->assertJsonPath('event.player.id', $defender->id)
+            ->assertJsonPath('match.score', ['home' => 0, 'away' => 2]);
+
+        $this->event($match, ['type' => 'goal', 'team_id' => $match->home_team_id, 'own_goal' => true])->assertStatus(422)
+            ->assertJsonPath('message', 'Un but contre son camp doit préciser le joueur.');
+        $this->event($match, ['type' => 'goal'])->assertStatus(422)
+            ->assertJsonPath('message', 'Indiquez le buteur, ou l\'équipe pour un but non attribué.');
+    }
+
+    public function test_cartons_joueur_non_inscrit_et_suppression(): void
+    {
+        $match = $this->matchesOf($this->launched(4))->first();
+        $this->start($match)->assertOk();
+        $player = $this->player($match->home_team_id, 'Avant');
+
+        $this->event($match, ['type' => 'yellow_card', 'player_id' => $player->id, 'minute' => 20])->assertCreated()
+            ->assertJsonPath('event.type', 'yellow_card')->assertJsonPath('event.team_id', $match->home_team_id);
+        $this->event($match, ['type' => 'red_card', 'player_id' => $player->id, 'minute' => 25])->assertCreated();
+        $this->event($match, ['type' => 'red_card', 'player_id' => $player->id, 'minute' => 26])->assertStatus(422)
+            ->assertJsonPath('message', 'Ce joueur a déjà reçu un carton rouge.');
+
+        $notSelected = Player::create(['team_id' => $match->home_team_id, 'full_name' => 'Remplaçant', 'birth_date' => '2000-01-01', 'is_goalkeeper' => false]);
+        $this->event($match, ['type' => 'goal', 'player_id' => $notSelected->id, 'minute' => 30])->assertStatus(422)
+            ->assertJsonPath('message', 'Ce joueur ne fait pas partie des joueurs inscrits pour ce match.');
+
+        $goal = $this->event($match, ['type' => 'goal', 'player_id' => $player->id, 'minute' => 40])->json('event');
+        $this->deleteJson("/api/matches/{$match->id}/events/{$goal['id']}", [], $this->as($this->organizer))->assertOk()
+            ->assertJsonPath('message', 'Événement supprimé.')
+            ->assertJsonPath('event.id', $goal['id'])
+            ->assertJsonPath('match.score', ['home' => 0, 'away' => 0])
+            ->assertJsonCount(2, 'match.events');
+
+        $this->deleteJson("/api/matches/{$match->id}/events/{$goal['id']}", [], $this->as($this->organizer))->assertNotFound();
+        $this->assertSame(0, MatchCorrection::count()); // pas une correction : le match est en cours
+    }
+
+    public function test_regles_de_demarrage_anciennes_routes_et_autorisation(): void
+    {
+        $competition = $this->launched(4);
+        [$first, $second, $third] = $this->matchesOf($competition)->all();
+        $player = $this->player($first->home_team_id, 'Avant');
+
+        $this->event($first, ['type' => 'goal', 'player_id' => $player->id, 'minute' => 3])->assertStatus(422)
+            ->assertJsonPath('message', 'Ce match n\'a pas encore commencé : démarrez-le avant d\'enregistrer un événement.');
+
+        // Ancienne route : démarre automatiquement le match
+        $this->postJson("/api/matches/{$first->id}/goals", ['player_id' => $player->id, 'minute' => 3], $this->as($this->organizer))
+            ->assertOk()->assertJsonPath('scorer', $player->full_name)->assertJsonPath('match.status', 'ongoing');
+        $this->start($first)->assertStatus(422)->assertJsonPath('message', 'Ce match a déjà commencé.');
+
+        // Ancienne clôture d'un match jamais démarré : acceptée
+        $this->close($second)->assertOk()->assertJsonPath('match.status', 'played');
+
+        // Un autre organisateur : 403 partout
+        $intruder = $this->user('intrus@test.com', 'organizer');
+        foreach ([
+            fn () => $this->postJson("/api/matches/{$third->id}/start", [], $this->as($intruder)),
+            fn () => $this->postJson("/api/matches/{$first->id}/events", ['type' => 'goal', 'team_id' => $first->home_team_id], $this->as($intruder)),
+            fn () => $this->deleteJson("/api/matches/{$first->id}/events/x", [], $this->as($intruder)),
+            fn () => $this->postJson("/api/matches/{$first->id}/close", [], $this->as($intruder)),
+        ] as $request) {
+            $request()->assertForbidden()->assertJsonPath('message', 'Seul l\'organisateur peut gérer ce match.');
+        }
+
+        // Compétition plus en cours : démarrage refusé
+        $competition->update(['status' => 'registration_open']);
+        $this->start($third)->assertStatus(422);
+    }
+
+    public function test_messages_de_validation_en_francais(): void
+    {
+        $match = $this->matchesOf($this->launched(4))->first();
+
+        $this->event($match, ['minute' => 'abc'])->assertStatus(422)
+            ->assertJsonValidationErrors(['type' => 'Le type d\'événement est obligatoire.', 'minute' => 'La minute doit être un nombre entier.']);
+        $this->postJson("/api/matches/{$match->id}/goals", ['player_id' => $this->player($match->home_team_id, 'Avant')->id], $this->as($this->organizer))
+            ->assertStatus(422)->assertJsonValidationErrors(['minute' => 'La minute est obligatoire.']);
+        $this->postJson("/api/matches/{$match->id}/penalties", ['home_penalty' => -1], $this->as($this->organizer))
+            ->assertStatus(422)->assertJsonValidationErrors(['away_penalty' => 'obligatoire', 'home_penalty' => 'négatifs']);
+    }
+
+    // ── Clôture, classement, phase finale ─────────────────────
+
+    public function test_cloture_classement_et_resultat_aux_capitaines(): void
+    {
+        $match = $this->matchesOf($this->launched(4))->first();
+
+        $this->play($match, 2, 1)->assertJsonPath('next_step', null)
+            ->assertJsonPath('home_score', 2)->assertJsonPath('match.status', 'played');
+
+        $standing = fn ($team) => DB::table('group_team')->where('team_id', $team)->first();
+        $this->assertSame(3, $standing($match->home_team_id)->points);
+        $this->assertSame(-1, $standing($match->away_team_id)->goal_difference);
+
+        $home = $match->homeTeam->name;
+        $away = $match->awayTeam->name;
+        $results = AppNotification::where('type', 'match_result')->get();
+        $this->assertCount(2, $results);
+        $this->assertSame("Victoire 2 – 1 contre $away.", $results->firstWhere('user_id', $match->homeTeam->manager_id)->body);
+        $this->assertSame("Défaite 1 – 2 contre $home.", $results->firstWhere('user_id', $match->awayTeam->manager_id)->body);
+        $this->assertSame('Maracana de Ouaga', $results->first()->title);
+    }
+
+    public function test_phase_finale_next_step_et_tirs_au_but(): void
+    {
+        $competition = $this->launched(8);
+        $groupMatches = $this->matchesOf($competition);
+
+        foreach ($groupMatches->slice(0, -1) as $match) {
+            $this->play($match, 1, 0)->assertJsonPath('next_step', null);
+        }
+        $this->play($groupMatches->last(), 1, 0)->assertJsonPath('next_step', 'semi');
+
+        [$semi1, $semi2] = $this->matchesOf($competition, 'semi')->all();
+        $this->play($semi1, 2, 0)->assertJsonPath('next_step', null);
+        $notificationsBefore = AppNotification::where('type', 'match_result')->count();
+        $this->play($semi2, 1, 1)->assertJsonPath('next_step', 'awaiting_penalties');
+        $this->assertSame($notificationsBefore, AppNotification::where('type', 'match_result')->count()); // pas encore départagé
+
+        $this->postJson("/api/matches/{$semi2->id}/penalties", ['home_penalty' => 4, 'away_penalty' => 3], $this->as($this->organizer))
+            ->assertOk()
+            ->assertJsonPath('next_step', 'final')
+            ->assertJsonPath('match.penalties', ['home' => 4, 'away' => 3]);
+        $this->assertStringContainsString('victoire aux tirs au but (4 – 3)',
+            AppNotification::where('type', 'match_result')->where('user_id', $semi2->homeTeam->manager_id)
+                ->where('data->match_id', $semi2->id)->firstOrFail()->body);
+
+        $final = $this->matchesOf($competition, 'final')->first();
+        $this->play($final, 3, 1)->assertJsonPath('next_step', 'finished');
+        $this->assertSame('finished', $competition->fresh()->status);
+        $this->assertSame($final->home_team_id, $competition->fresh()->winner_id);
+    }
+
+    // ── Corrections ───────────────────────────────────────────
+
+    public function test_correction_d_un_match_de_poule_tracee_et_notifiee(): void
+    {
+        $match = $this->matchesOf($this->launched(4))->first();
+        $this->play($match, 2, 1);
+
+        // 2-1 → 2-2 : classement recalculé
+        $this->event($match, ['type' => 'goal', 'team_id' => $match->away_team_id, 'minute' => 80])->assertCreated()
+            ->assertJsonPath('message', 'Résultat corrigé.')
+            ->assertJsonPath('match.score', ['home' => 2, 'away' => 2]);
+        $this->assertSame(1, DB::table('group_team')->where('team_id', $match->home_team_id)->value('points'));
+        $this->assertSame(1, DB::table('group_team')->where('team_id', $match->away_team_id)->value('points'));
+
+        $correction = MatchCorrection::firstOrFail();
+        $this->assertSame($this->organizer->id, $correction->user_id);
+        $this->assertSame('event_added', $correction->action);
+        $this->assertSame(['home' => 2, 'away' => 1], $correction->score_before);
+        $this->assertSame(['home' => 2, 'away' => 2], $correction->score_after);
+
+        $corrected = AppNotification::where('type', 'result_corrected')->get();
+        $this->assertCount(2, $corrected);
+        $this->assertSame("Résultat corrigé : {$match->homeTeam->name} 2 – 2 {$match->awayTeam->name}", $corrected->first()->body);
+
+        // Carton corrigé : tracé, mais pas de nouvelle notification (résultat inchangé)
+        $this->event($match, ['type' => 'yellow_card', 'player_id' => $this->player($match->home_team_id, 'Avant')->id, 'minute' => 85])->assertCreated();
+        $this->assertSame(2, MatchCorrection::count());
+        $this->assertSame(2, AppNotification::where('type', 'result_corrected')->count());
+    }
+
+    public function test_correction_de_poule_refusee_une_fois_la_phase_finale_programmee(): void
+    {
+        $competition = $this->launched(8);
+        $this->matchesOf($competition)->each(fn ($m) => $this->play($m, 1, 0));
+        $match = $this->matchesOf($competition)->first();
+
+        $this->event($match, ['type' => 'goal', 'team_id' => $match->away_team_id, 'minute' => 70])->assertStatus(422)
+            ->assertJsonPath('message', 'La phase finale est déjà programmée : les résultats des poules ne peuvent plus être corrigés.');
+        $this->assertSame(0, MatchCorrection::count());
+        $this->assertSame(['home' => 1, 'away' => 0], $this->getJson("/api/matches/{$match->id}")->json('match.score'));
+    }
+
+    public function test_correction_en_phase_finale_selon_le_tour_suivant(): void
+    {
+        $competition = $this->launched(8);
+        $this->matchesOf($competition)->each(fn ($m) => $this->play($m, 1, 0));
+        [$semi1, $semi2] = $this->matchesOf($competition, 'semi')->all();
+
+        // Demi 1 jouée 1-0, finale pas encore créée : changement de vainqueur autorisé
+        $this->play($semi1, 1, 0);
+        $homeGoal = collect($this->getJson("/api/matches/{$semi1->id}")->json('match.events'))->firstWhere('type', 'goal');
+        $this->deleteJson("/api/matches/{$semi1->id}/events/{$homeGoal['id']}", [], $this->as($this->organizer))->assertOk();
+        $this->event($semi1, ['type' => 'goal', 'team_id' => $semi1->away_team_id, 'minute' => 60])->assertCreated()
+            ->assertJsonPath('match.score', ['home' => 0, 'away' => 1]);
+
+        // Demi 2 jouée : la finale est créée avec le nouveau vainqueur de la demi 1
+        $this->play($semi2, 2, 0)->assertJsonPath('next_step', 'final');
+        $this->assertSame($semi1->away_team_id, $this->matchesOf($competition, 'final')->first()->home_team_id);
+
+        // Finale programmée : changer le vainqueur de la demi 1 (0-1 → 1-1) est refusé…
+        $this->event($semi1, ['type' => 'goal', 'team_id' => $semi1->home_team_id, 'minute' => 70])->assertStatus(422)
+            ->assertJsonPath('message', 'Le tour suivant est déjà programmé avec ce vainqueur.');
+        // … mais une correction qui garde le même vainqueur (0-1 → 0-2) est acceptée
+        $this->event($semi1, ['type' => 'goal', 'team_id' => $semi1->away_team_id, 'minute' => 75])->assertCreated()
+            ->assertJsonPath('match.score', ['home' => 0, 'away' => 2]);
+    }
+
+    // ── Prix ──────────────────────────────────────────────────
+
+    public function test_prix_par_defaut_et_designation_par_l_organisateur(): void
+    {
+        $competition = $this->launched(4);
+        $matches = $this->matchesOf($competition);
+        $first = $matches->first();
+        $striker = $this->player($first->home_team_id, 'Avant');
+        $clumsy = $this->player($first->away_team_id, 'Milieu');
+
+        // Match 1 : 2 buts de l'avant, 3 contre son camp d'un adversaire (ne comptent pas pour lui)
+        $this->start($first)->assertOk();
+        $this->event($first, ['type' => 'goal', 'player_id' => $striker->id, 'minute' => 5])->assertCreated();
+        $this->event($first, ['type' => 'goal', 'player_id' => $striker->id, 'minute' => 6])->assertCreated();
+        foreach ([7, 8, 9] as $minute) {
+            $this->event($first, ['type' => 'goal', 'player_id' => $clumsy->id, 'own_goal' => true, 'minute' => $minute])->assertCreated();
+        }
+        $this->close($first)->assertOk();
+
+        $this->patchJson("/api/competitions/{$competition->id}/awards", ['best_player_id' => $striker->id], $this->as($this->organizer))
+            ->assertStatus(422)->assertJsonPath('message', 'Les prix se désignent une fois le tournoi terminé.');
+
+        $matches->slice(1)->each(fn ($m) => $this->play($m, 0, 0));
+        $competition->refresh();
+        $this->assertSame('finished', $competition->status);
+        $this->assertSame($striker->id, $competition->top_scorer_id);
+
+        // Gardien par défaut : gardien inscrit de l'équipe qui a encaissé le moins (égalité : ordre alphabétique)
+        $minConceded = DB::table('group_team')->min('goals_against');
+        $expected = DB::table('group_team')->where('goals_against', $minConceded)->pluck('team_id')
+            ->map(fn ($team) => $this->player($team, 'Gardien'))
+            ->sortBy('full_name')->first();
+        $this->assertSame($expected->id, $competition->best_goalkeeper_id);
+        $this->assertNotSame($this->player($first->away_team_id, 'Gardien')->id, $competition->best_goalkeeper_id); // 5 buts encaissés
+
+        // Désignation par l'organisateur
+        $goalkeeper = $this->player($first->away_team_id, 'Gardien');
+        $this->patchJson("/api/competitions/{$competition->id}/awards", ['best_player_id' => $clumsy->id, 'best_goalkeeper_id' => $goalkeeper->id], $this->as($this->organizer))
+            ->assertOk()
+            ->assertJsonPath('awards.best_player.id', $clumsy->id)
+            ->assertJsonPath('awards.best_goalkeeper.id', $goalkeeper->id)
+            ->assertJsonPath('awards.top_scorer.goals', 2);
+
+        $this->patchJson("/api/competitions/{$competition->id}/awards", ['best_goalkeeper_id' => $striker->id], $this->as($this->organizer))
+            ->assertStatus(422)->assertJsonPath('message', 'Le meilleur gardien doit être un gardien de but.');
+        $outsider = Player::create(['team_id' => $first->home_team_id, 'full_name' => 'Non inscrit', 'birth_date' => '2000-01-01', 'is_goalkeeper' => false]);
+        $this->patchJson("/api/competitions/{$competition->id}/awards", ['best_player_id' => $outsider->id], $this->as($this->organizer))
+            ->assertStatus(422)->assertJsonPath('message', 'Le meilleur joueur doit faire partie des joueurs inscrits à ce Maracana.');
+        $this->patchJson("/api/competitions/{$competition->id}/awards", ['best_player_id' => $striker->id], $this->as($this->user('x@test.com', 'organizer')))
+            ->assertForbidden();
+    }
+
+    // ── Matchs du jour ────────────────────────────────────────
+
+    public function test_matchs_du_jour_en_cours_d_abord(): void
+    {
+        $competition = $this->launched(4);
+        $this->at('2026-11-01 17:00:00');
+        [$at16, $at18] = $this->matchesOf($competition)->filter(fn ($m) => $m->match_date->toDateString() === '2026-11-01')->values()->all();
+        $this->start($at18)->assertOk();
+
+        $response = $this->getJson('/api/organizer/matches/today', $this->as($this->organizer))->assertOk()
+            ->assertJsonPath('date', '2026-11-01')
+            ->assertJsonCount(2, 'matches')
+            ->assertJsonPath('matches.0.id', $at18->id)
+            ->assertJsonPath('matches.0.status', 'ongoing')
+            ->assertJsonPath('matches.0.started_at', '2026-11-01T17:00:00.000000Z')
+            ->assertJsonPath('matches.0.competition', ['id' => $competition->id, 'name' => 'Maracana de Ouaga'])
+            ->assertJsonPath('matches.1.id', $at16->id)
+            ->assertJsonPath('matches.1.score', ['home' => 0, 'away' => 0]);
+
+        $this->assertSame([], $this->getJson('/api/organizer/matches/today', $this->as($this->user('autre@test.com', 'organizer')))->json('matches'));
+    }
+}

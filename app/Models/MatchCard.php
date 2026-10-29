@@ -15,6 +15,7 @@ class MatchCard extends Model
 
     protected $fillable = [
         'match_id',
+        'team_id',
         'player_id',
         'card_type',
         'minute',

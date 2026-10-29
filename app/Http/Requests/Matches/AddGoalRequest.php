@@ -15,4 +15,17 @@ class AddGoalRequest extends FormRequest
              'minute'    => 'required|integer|min:1|max:120',
         ];
     }
+
+    public function messages(): array
+    {
+        return [
+            'player_id.required' => 'Le joueur est obligatoire.',
+            'player_id.uuid'     => 'Le joueur est invalide.',
+            'player_id.exists'   => 'Ce joueur n\'existe pas.',
+            'minute.required'    => 'La minute est obligatoire.',
+            'minute.integer'     => 'La minute doit être un nombre entier.',
+            'minute.min'         => 'La minute doit être au moins 1.',
+            'minute.max'         => 'La minute ne peut pas dépasser 120.',
+        ];
+    }
 }

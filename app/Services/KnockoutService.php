@@ -8,6 +8,10 @@ use App\Models\Group;
 use App\Services\Scheduling\CompetitionFormat;
 use App\Services\Scheduling\CompetitionScheduler;
 use App\Services\Scheduling\SchedulePlanner;
+use App\Events\MatchClosed;
+use App\Events\ScoreUpdated;
+use App\Jobs\NotifyMatchCaptains;
+use App\Support\MatchPresenter;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -170,7 +174,7 @@ class KnockoutService
     }
 
     // Vainqueur d'un match de phase finale, ou null si nul sans tirs au but décisifs
-    private function winnerOf(GameMatch $match): ?string
+    public function winnerOf(GameMatch $match): ?string
     {
         $result = $match->result;
 
@@ -421,7 +425,16 @@ class KnockoutService
                 'away_penalty_score' => $data['away_penalty'],
             ]);
 
-            return $this->advance($match);
+            $nextStep = $this->advance($match);
+
+            $fresh = $match->fresh(MatchPresenter::RELATIONS);
+            broadcast(new ScoreUpdated($fresh))->toOthers();
+            broadcast(new MatchClosed($fresh, ['next_step' => $nextStep]))->toOthers();
+
+            // Résultat envoyé aux capitaines une fois le match départagé (pas à la clôture d'un nul)
+            NotifyMatchCaptains::dispatch($match->id, NotifyMatchCaptains::MATCH_RESULT)->afterCommit();
+
+            return $nextStep;
         });
 
         $winner = $data['home_penalty'] > $data['away_penalty']
@@ -434,6 +447,7 @@ class KnockoutService
             'away_penalty' => $data['away_penalty'],
             'winner' => $winner,
             'next_step' => $nextStep,
+            'match' => MatchPresenter::detail($match->fresh(MatchPresenter::RELATIONS)),
         ];
     }
 }

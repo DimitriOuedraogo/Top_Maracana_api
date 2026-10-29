@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Competition;
 use App\Models\GameMatch;
-use App\Models\MatchResult;
+use App\Models\MatchGoal;
 use App\Models\Player;
 use App\Models\Registration;
 use App\Models\Team;
@@ -86,6 +86,7 @@ class CompetitionSchedulingTest extends TestCase
             Player::create(['team_id' => $team->id, 'full_name' => "Gardien $i", 'birth_date' => '2000-01-01', 'is_goalkeeper' => true]);
             Player::create(['team_id' => $team->id, 'full_name' => "Joueur $i", 'birth_date' => '2000-01-01', 'is_goalkeeper' => false]);
             $registration = Registration::create(['competition_id' => $competitionId, 'team_id' => $team->id, 'status' => 'pending']);
+            $registration->players()->attach($team->players()->pluck('id')); // sélection pour ce Maracana
 
             $this->actingAs($this->organizer, 'api')
                 ->patchJson("/api/registrations/{$registration->id}/approve")
@@ -97,8 +98,18 @@ class CompetitionSchedulingTest extends TestCase
     private function closeMatches($matches): void
     {
         foreach ($matches->sortBy(fn ($m) => $m->match_date->toDateString() . $m->match_time) as $match) {
-            MatchResult::create(['match_id' => $match->id, 'home_score' => 1, 'away_score' => 0]);
+            $this->goals($match, 1, 0);
             $this->actingAs($this->organizer, 'api')->postJson("/api/matches/{$match->id}/close")->assertOk();
+        }
+    }
+
+    /** Le score se calcule à partir des buts : buts non attribués pour chaque équipe */
+    private function goals(GameMatch $match, int $home, int $away): void
+    {
+        foreach ([[$match->home_team_id, $home], [$match->away_team_id, $away]] as [$teamId, $count]) {
+            for ($i = 0; $i < $count; $i++) {
+                MatchGoal::create(['match_id' => $match->id, 'team_id' => $teamId, 'player_id' => null, 'minute' => 10 + $i]);
+            }
         }
     }
 
@@ -243,7 +254,7 @@ class CompetitionSchedulingTest extends TestCase
 
         // Demi 1 gagnée normalement, demi 2 nulle (2-2)
         $this->closeMatches(collect([$semi1]));
-        MatchResult::create(['match_id' => $semi2->id, 'home_score' => 2, 'away_score' => 2]);
+        $this->goals($semi2, 2, 2);
         $this->actingAs($this->organizer, 'api')
             ->postJson("/api/matches/{$semi2->id}/close")
             ->assertOk()
@@ -261,7 +272,7 @@ class CompetitionSchedulingTest extends TestCase
         $this->assertSame($semi2->away_team_id, $final->away_team_id);
 
         // Finale nulle aussi : la compétition ne se termine qu'après les tirs au but
-        MatchResult::create(['match_id' => $final->id, 'home_score' => 0, 'away_score' => 0]);
+        // Finale 0-0 : aucun but
         $this->postJson("/api/matches/{$final->id}/close")->assertJsonPath('next_step', 'awaiting_penalties');
         $this->assertSame('ongoing', Competition::find($id)->status);
 

@@ -2483,6 +2483,65 @@
                 }
             }
         },
+        "/competitions/{id}/awards": {
+            "patch": {
+                "tags": [
+                    "Centre de match"
+                ],
+                "summary": "Désigner le meilleur joueur et / ou le meilleur gardien (tournoi terminé)",
+                "description": "Remplace les valeurs calculées automatiquement à la fin du tournoi. Joueurs inscrits pour ce Maracana ; le meilleur gardien doit être gardien. Le meilleur buteur reste automatique.",
+                "operationId": "95d004bcf6bdb336eeb0d39c2a37aea1",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "best_player_id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "nullable": true
+                                    },
+                                    "best_goalkeeper_id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "nullable": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "{ message, awards: { winner, top_scorer, best_player, best_goalkeeper } }"
+                    },
+                    "403": {
+                        "description": "Pas l'organisateur"
+                    },
+                    "422": {
+                        "description": "Tournoi non terminé, joueur non inscrit, gardien invalide"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/competitions/{id}/publish": {
             "post": {
                 "tags": [
@@ -4736,6 +4795,186 @@
                 ]
             }
         },
+        "/matches/{id}/start": {
+            "post": {
+                "tags": [
+                    "Centre de match"
+                ],
+                "summary": "Démarrer un match (chronomètre continu)",
+                "description": "scheduled → ongoing, started_at = maintenant. Compétition ongoing obligatoire. Renvoie le match complet.",
+                "operationId": "c45d6484c6ba51fd450491a85809257c",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Match démarré"
+                    },
+                    "403": {
+                        "description": "Pas l'organisateur"
+                    },
+                    "422": {
+                        "description": "Compétition non démarrée, match déjà commencé ou terminé"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/matches/{id}/events": {
+            "post": {
+                "tags": [
+                    "Centre de match"
+                ],
+                "summary": "Ajouter un but ou un carton (en direct, ou correction d'un match terminé)",
+                "description": "player_id (joueur inscrit pour ce Maracana) ou team_id seul pour un but non attribué ; minute calculée depuis started_at si absente ; own_goal : le but compte pour l'adversaire du joueur. Sur un match terminé : correction (règles, traçabilité, notification result_corrected).",
+                "operationId": "1b9918740c2dbca9d413ec68ea39e90e",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "type"
+                                ],
+                                "properties": {
+                                    "type": {
+                                        "type": "string",
+                                        "enum": [
+                                            "goal",
+                                            "yellow_card",
+                                            "red_card"
+                                        ]
+                                    },
+                                    "player_id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "nullable": true
+                                    },
+                                    "team_id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "nullable": true
+                                    },
+                                    "minute": {
+                                        "type": "integer",
+                                        "example": 23,
+                                        "nullable": true
+                                    },
+                                    "own_goal": {
+                                        "type": "boolean",
+                                        "example": false
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Événement ajouté : { message, event, match }"
+                    },
+                    "403": {
+                        "description": "Pas l'organisateur"
+                    },
+                    "422": {
+                        "description": "Match pas commencé, joueur non inscrit, correction refusée…"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/matches/{id}/events/{eventId}": {
+            "delete": {
+                "tags": [
+                    "Centre de match"
+                ],
+                "summary": "Supprimer un but ou un carton (erreur de saisie, ou correction d'un match terminé)",
+                "operationId": "cb5236fbf783b6fc235c61dadda9dba5",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "eventId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Événement supprimé : { message, event, match }"
+                    },
+                    "404": {
+                        "description": "Événement introuvable pour ce match"
+                    },
+                    "422": {
+                        "description": "Correction refusée"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/organizer/matches/today": {
+            "get": {
+                "tags": [
+                    "Centre de match"
+                ],
+                "summary": "Matchs du jour de l'organisateur (tous ses Maracanas), en cours d'abord puis par heure",
+                "operationId": "03b7afb4baf15b81928c977fa50b83d8",
+                "responses": {
+                    "200": {
+                        "description": "{ date, matches: [...] }"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/competitions/{id}/register": {
             "post": {
                 "tags": [
@@ -5781,6 +6020,10 @@
         {
             "name": "Équipes",
             "description": "Gestion des équipes"
+        },
+        {
+            "name": "Centre de match",
+            "description": "Centre de match"
         }
     ]
 }

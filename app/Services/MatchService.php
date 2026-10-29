@@ -2,15 +2,16 @@
 
 namespace App\Services;
 
-use App\Events\MatchEventAdded;
+use App\Events\MatchClosed;
 use App\Events\ScoreUpdated;
+use App\Jobs\NotifyMatchCaptains;
 use App\Models\Competition;
 use App\Models\GameMatch;
-use App\Models\MatchResult;
 use App\Models\MatchCard;
-use App\Models\MatchGoal;
+use App\Models\MatchResult;
 use App\Services\Scheduling\CompetitionScheduler;
 use App\Services\Scheduling\SchedulePlanner;
+use App\Support\MatchPresenter;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +20,9 @@ class MatchService
 {
     public function __construct(
         protected CompetitionScheduler $scheduler,
-        protected KnockoutService $knockout
+        protected KnockoutService $knockout,
+        protected MatchCenterService $center,
+        protected GroupStandings $standings
     ) {
     }
 
@@ -55,272 +58,102 @@ class MatchService
         $this->scheduler->refreshEndDate($competition);
     }
 
-    // ── Ajouter un but ────────────────────────────────────────
+    // ── Ancienne route : ajouter un but (démarre le match s'il est encore programmé) ──
     public function addGoal(string $matchId, array $data): array
     {
-        $match = GameMatch::with(['homeTeam', 'awayTeam', 'result', 'competition'])->find($matchId);
+        $this->rejectIfPlayed($matchId);
 
-        if (!$match) {
-            throw new \Exception('Match introuvable.', 404);
-        }
-
-        if ($match->status === 'played') {
-            throw new \Exception('Ce match est déjà clôturé.', 400);
-        }
-
-
-        // ← Vérifier que c'est bien l'organisateur
-        $this->checkOrganizer($match);
-
-        // Vérifier que le joueur appartient à une des deux équipes
-        $player = \App\Models\Player::find($data['player_id']);
-
-        if (!$player) {
-            throw new \Exception('Joueur introuvable.', 404);
-        }
-
-        if (!in_array($player->team_id, [$match->home_team_id, $match->away_team_id])) {
-            throw new \Exception('Ce joueur n\'appartient pas à ce match.', 400);
-        }
-
-        // Créer ou récupérer le résultat du match
-        $result = $match->result ?? MatchResult::create([
-            'match_id' => $match->id,
-            'home_score' => 0,
-            'away_score' => 0,
-        ]);
-        // Stocker le but
-        MatchGoal::create([
-            'match_id' => $matchId,
-            'player_id' => $data['player_id'],
-            'minute' => $data['minute'],
-        ]);
-        // Incrémenter le score de la bonne équipe
-        if ($player->team_id === $match->home_team_id) {
-            $result->increment('home_score');
-        } else {
-            $result->increment('away_score');
-        }
-
-        broadcast(new MatchEventAdded($matchId, $match->competition_id, 'goal', [
-            'player_id' => $data['player_id'],
-            'player_name' => $player->full_name,
-            'minute' => $data['minute'],
-        ]))->toOthers();
+        $result = $this->center->addEvent($matchId, [
+            'type' => 'goal', 'player_id' => $data['player_id'], 'minute' => $data['minute'],
+        ], autoStart: true);
 
         return [
             'message' => 'But ajouté avec succès.',
-            'scorer' => $player->full_name,
-            'minute' => $data['minute'],
-            'result' => $result->fresh(),
+            'scorer'  => $result['event']['player']['full_name'] ?? null,
+            'minute'  => $data['minute'],
+            'result'  => MatchResult::where('match_id', $matchId)->first(),
+            'match'   => $result['match'],
         ];
     }
 
-    // ── Ajouter un carton ─────────────────────────────────────
+    // ── Ancienne route : ajouter un carton (démarre le match s'il est encore programmé) ──
     public function addCard(string $matchId, array $data): array
     {
-        $match = GameMatch::with(['homeTeam', 'awayTeam'])->find($matchId);
+        $this->rejectIfPlayed($matchId);
 
-        if (!$match) {
-            throw new \Exception('Match introuvable.', 404);
-        }
-
-        if ($match->status === 'played') {
-            throw new \Exception('Ce match est déjà clôturé.', 400);
-        }
-
-        // ← Vérifier que c'est bien l'organisateur
-        $this->checkOrganizer($match);
-
-        // Vérifier que le joueur appartient à une des deux équipes
-        $player = \App\Models\Player::find($data['player_id']);
-
-        if (!$player) {
-            throw new \Exception('Joueur introuvable.', 404);
-        }
-
-        if (!in_array($player->team_id, [$match->home_team_id, $match->away_team_id])) {
-            throw new \Exception('Ce joueur n\'appartient pas à ce match.', 400);
-        }
-
-        // Vérifier si le joueur a déjà un carton rouge
-        $hasRedCard = MatchCard::where('match_id', $matchId)
-            ->where('player_id', $data['player_id'])
-            ->where('card_type', 'red')
-            ->exists();
-
-        if ($hasRedCard) {
-            throw new \Exception('Ce joueur a déjà reçu un carton rouge.', 400);
-        }
-
-        // Créer le carton
-        $card = MatchCard::create([
-            'match_id' => $matchId,
+        $result = $this->center->addEvent($matchId, [
+            'type'      => $data['card_type'] === 'red' ? 'red_card' : 'yellow_card',
             'player_id' => $data['player_id'],
-            'card_type' => $data['card_type'],
-            'minute' => $data['minute'],
-        ]);
-
-        broadcast(new MatchEventAdded($matchId, $match->competition_id, 'card', [
-            'player_id' => $data['player_id'],
-            'player_name' => $player->full_name,
-            'card_type' => $data['card_type'],
-            'minute' => $data['minute'],
-        ]))->toOthers();
+            'minute'    => $data['minute'],
+        ], autoStart: true);
 
         return [
             'message' => 'Carton ajouté avec succès.',
-            'card' => $card->load('player'),
+            'card'    => MatchCard::with('player')->find($result['event']['id']),
+            'match'   => $result['match'],
         ];
     }
 
     // ── Clôturer le match ─────────────────────────────────────
     public function closeMatch(string $matchId): array
     {
-        $match = GameMatch::with(['homeTeam', 'awayTeam', 'result', 'competition'])->find($matchId);
-
-        if (!$match) {
-            throw new \Exception('Match introuvable.', 404);
-        }
+        $match = $this->center->findForOrganizer($matchId);
 
         if ($match->status === 'played') {
             throw new \Exception('Ce match est déjà clôturé.', 400);
         }
+        if ($match->status === 'postponed') {
+            throw new \Exception('Ce match est reporté.', 422);
+        }
 
-        // ← 1. Vérifier que c'est bien l'organisateur
-        $this->checkOrganizer($match);
-
-        // ← 2. Vérifier que la semaine précédente est complète
-        $this->checkPreviousWeekCompleted($match);
-
-        // Tout ou rien : classement, statut et éventuelle fin de compétition
+        // Tout ou rien : score, classement, statut et éventuel tour suivant ou fin de compétition
         return DB::transaction(function () use ($match) {
-            // Récupérer ou créer le résultat (0-0 si aucun but)
-            $result = $match->result ?? MatchResult::create([
-                'match_id' => $match->id,
-                'home_score' => 0,
-                'away_score' => 0,
-            ]);
+            // Ancienne app : clôture d'un match jamais démarré
+            if ($match->status === 'scheduled') {
+                $this->center->startMatch($match);
+            }
 
-            $homeScore = $result->home_score;
-            $awayScore = $result->away_score;
-
-            // Mettre à jour le classement des deux équipes
-            $this->updateStandings($match, $homeScore, $awayScore);
-
-            // Passer le match à "played"
+            $match = $this->center->refreshScore($match);
             $match->update(['status' => 'played']);
-            broadcast(new ScoreUpdated($match->load('result')))->toOthers();
+
+            if ($match->group_id) {
+                $this->standings->recompute($match->group_id);
+            }
 
             // Tour suivant créé automatiquement dès que ses équipes sont connues, ou fin de compétition
             $nextStep = $this->knockout->advance($match);
 
+            $match = $match->fresh(MatchPresenter::RELATIONS);
+            broadcast(new ScoreUpdated($match))->toOthers();
+            broadcast(new MatchClosed($match, ['next_step' => $nextStep]))->toOthers();
+
+            // Match nul de phase finale : le résultat sera envoyé après les tirs au but
+            if ($nextStep !== 'awaiting_penalties') {
+                NotifyMatchCaptains::dispatch($match->id, NotifyMatchCaptains::MATCH_RESULT)->afterCommit();
+            }
+
+            $score = MatchPresenter::score($match);
+
             return [
-                'next_step' => $nextStep,
-                'message' => 'Match clôturé avec succès.',
-                'home_team' => $match->homeTeam->name,
-                'away_team' => $match->awayTeam->name,
-                'home_score' => $homeScore,
-                'away_score' => $awayScore,
-                'result' => $homeScore > $awayScore
+                'next_step'  => $nextStep,
+                'message'    => 'Match clôturé avec succès.',
+                'home_team'  => $match->homeTeam->name,
+                'away_team'  => $match->awayTeam->name,
+                'home_score' => $score['home'],
+                'away_score' => $score['away'],
+                'result'     => $score['home'] > $score['away']
                     ? $match->homeTeam->name . ' gagne'
-                    : ($homeScore < $awayScore
-                        ? $match->awayTeam->name . ' gagne'
-                        : 'Match nul'),
+                    : ($score['home'] < $score['away'] ? $match->awayTeam->name . ' gagne' : 'Match nul'),
+                'match'      => MatchPresenter::detail($match),
             ];
         });
     }
 
-    private function checkOrganizer(GameMatch $match): void
+    // Anciennes routes : un match terminé ne se modifie pas par /goals ou /cards (corrections : /events)
+    private function rejectIfPlayed(string $matchId): void
     {
-        $competition = $match->competition;
-
-        if ($competition->organizer_id !== \Illuminate\Support\Facades\Auth::id()) {
-            throw new \Exception('Seul l\'organisateur peut gérer ce match.', 403);
+        if ($this->center->findForOrganizer($matchId)->status === 'played') {
+            throw new \Exception('Ce match est déjà clôturé.', 400);
         }
-    }
-
-    private function checkPreviousWeekCompleted(GameMatch $match): void
-    {
-        // Semaine 1 → pas de semaine précédente → OK
-        if ($match->week_number === 1) {
-            return;
-        }
-
-        $previousWeek = $match->week_number - 1;
-
-        $unplayedMatches = GameMatch::where('group_id', $match->group_id)
-            ->where('week_number', $previousWeek)
-            ->where('status', '!=', 'played')
-            ->count();
-
-        if ($unplayedMatches > 0) {
-            throw new \Exception(
-                "Impossible de clôturer ce match. Il reste $unplayedMatches match(s) non clôturé(s) de la semaine $previousWeek.",
-                400
-            );
-        }
-    }
-
-
-
-    // ── Mettre à jour le classement ───────────────────────────
-    private function updateStandings(GameMatch $match, int $homeScore, int $awayScore): void
-    {
-        // ← Les matchs éliminatoires n'ont pas de groupe → pas de classement à mettre à jour
-        if ($match->group_id === null) {
-            return;
-        }
-
-        $groupId = $match->group_id;
-        $homeTeamId = $match->home_team_id;
-        $awayTeamId = $match->away_team_id;
-
-        if ($homeScore > $awayScore) {
-            // Home team gagne
-            $this->updateTeamStats($groupId, $homeTeamId, 'win', $homeScore, $awayScore);
-            $this->updateTeamStats($groupId, $awayTeamId, 'loss', $awayScore, $homeScore);
-        } elseif ($homeScore < $awayScore) {
-            // Away team gagne
-            $this->updateTeamStats($groupId, $awayTeamId, 'win', $awayScore, $homeScore);
-            $this->updateTeamStats($groupId, $homeTeamId, 'loss', $homeScore, $awayScore);
-        } else {
-            // Nul
-            $this->updateTeamStats($groupId, $homeTeamId, 'draw', $homeScore, $awayScore);
-            $this->updateTeamStats($groupId, $awayTeamId, 'draw', $awayScore, $homeScore);
-        }
-    }
-
-    // ── Mettre à jour les stats d'une équipe ──────────────────
-    private function updateTeamStats(
-        string $groupId,
-        string $teamId,
-        string $result,
-        int $goalsFor,
-        int $goalsAgainst
-    ): void {
-        $points = match ($result) {
-            'win' => 3,
-            'draw' => 1,
-            'loss' => 0,
-        };
-
-        $wins = $result === 'win' ? 1 : 0;
-        $draws = $result === 'draw' ? 1 : 0;
-        $losses = $result === 'loss' ? 1 : 0;
-
-        DB::table('group_team')
-            ->where('group_id', $groupId)
-            ->where('team_id', $teamId)
-            ->update([
-                'played' => DB::raw('played + 1'),
-                'win' => DB::raw("win + $wins"),
-                'draws' => DB::raw("draws + $draws"),
-                'losses' => DB::raw("losses + $losses"),
-                'goals_for' => DB::raw("goals_for + $goalsFor"),
-                'goals_against' => DB::raw("goals_against + $goalsAgainst"),
-                'goal_difference' => DB::raw("goal_difference + " . ($goalsFor - $goalsAgainst)),
-                'points' => DB::raw("points + $points"),
-            ]);
     }
 }

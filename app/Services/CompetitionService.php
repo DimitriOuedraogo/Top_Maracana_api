@@ -279,10 +279,12 @@ class CompetitionService
             throw new \Exception('Compétition introuvable.', 404);
         }
 
-        // ── 1. Meilleur buteur ────────────────────────────────────
+        // ── 1. Meilleur buteur (sans les contre son camp ni les buts non attribués) ──
         $topScorer = \App\Models\MatchGoal::whereHas('match', function ($q) use ($id) {
             $q->where('competition_id', $id);
         })
+            ->where('own_goal', false)
+            ->whereNotNull('player_id')
             ->select('player_id', DB::raw('COUNT(*) as goals'))
             ->groupBy('player_id')
             ->orderByDesc('goals')
@@ -314,6 +316,7 @@ class CompetitionService
                 $q->where('competition_id', $id);
             })
                 ->where('player_id', $player->id)
+                ->where('own_goal', false)
                 ->count();
 
             $yellowCards = \App\Models\MatchCard::whereHas('match', function ($q) use ($id) {

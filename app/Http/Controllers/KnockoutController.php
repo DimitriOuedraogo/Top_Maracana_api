@@ -236,6 +236,11 @@ class KnockoutController extends Controller
         $data = $request->validate([
             'home_penalty' => 'required|integer|min:0',
             'away_penalty' => 'required|integer|min:0',
+        ], [
+            'home_penalty.required' => 'Le score des tirs au but de l\'équipe à domicile est obligatoire.',
+            'away_penalty.required' => 'Le score des tirs au but de l\'équipe à l\'extérieur est obligatoire.',
+            'integer'               => 'Les scores des tirs au but doivent être des nombres entiers.',
+            'min'                   => 'Les scores des tirs au but ne peuvent pas être négatifs.',
         ]);
 
         try {

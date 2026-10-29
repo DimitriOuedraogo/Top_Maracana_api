@@ -195,12 +195,13 @@ Matchs planifiés ou joués.
 | week_number | integer | Semaine (1 = les 7 premiers jours à partir de start_date) |
 | day_of_week | integer | Jour du match (0 = dimanche … 6 = samedi) |
 | match_time | time | Heure du match |
-| status | enum | `scheduled` / `played` |
+| status | enum | `scheduled` / `ongoing` (démarré) / `played` (clôturé) / `postponed` |
+| started_at | timestamp nullable | Coup d'envoi (chronomètre continu : la minute en cours en découle) |
 
 ---
 
 ### `match_results`
-Résultat d'un match.
+Score d'un match, **recalculé à partir des buts** à chaque ajout ou suppression (pas de saisie libre), et tirs au but.
 
 | Colonne | Type | Description |
 |---|---|---|
@@ -221,9 +222,10 @@ Buts marqués dans un match.
 |---|---|---|
 | id | uuid | Clé primaire |
 | match_id | uuid FK | Référence vers `game_matches.id` |
-| player_id | uuid FK | Joueur buteur |
-| team_id | uuid FK | Équipe du buteur |
-| minute | integer nullable | Minute du but |
+| team_id | uuid FK | Équipe **à qui le but compte** (pour un contre son camp : l'adversaire du joueur) |
+| player_id | uuid FK nullable | Buteur (null : but non attribué) ; pour un contre son camp, le joueur qui l'a marqué |
+| own_goal | boolean | But contre son camp (exclu du classement des buteurs) |
+| minute | integer | Minute du but |
 
 ---
 
@@ -237,7 +239,22 @@ Cartons distribués dans un match.
 | player_id | uuid FK | Joueur sanctionné |
 | team_id | uuid FK | Équipe du joueur |
 | card_type | enum | `yellow` / `red` |
-| minute | integer nullable | Minute du carton |
+| minute | integer | Minute du carton |
+
+---
+
+### `match_corrections`
+Trace des corrections faites sur un match déjà clôturé.
+
+| Colonne | Type | Description |
+|---|---|---|
+| id | uuid | Clé primaire |
+| match_id | uuid FK | Référence vers `game_matches.id` |
+| user_id | uuid FK nullable | Organisateur qui a corrigé |
+| action | string | `event_added` / `event_removed` |
+| event | json | L'événement ajouté ou supprimé (`id`, `type`, `minute`, `player`, `team_id`, `own_goal`) |
+| score_before / score_after | json | `{ home, away }` avant et après |
+| created_at | timestamp | Date de la correction |
 
 ---
 

@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Http\Requests\Competitions\StoreCompetitionRequest;
 use App\Http\Requests\Competitions\UpdateCompetitionRequest;
 use App\Http\Requests\Competitions\UploadPosterRequest;
+use App\Http\Requests\Competitions\UpdateAwardsRequest;
+use App\Services\CompetitionFinisher;
 use App\Services\CompetitionService;
 use Illuminate\Http\JsonResponse;
 
@@ -704,6 +706,32 @@ class CompetitionController extends Controller
         try {
             $result = $this->competitionService->getStatistics($id);
             return response()->json(['success' => true, ...$result], 200);
+        } catch (\Exception $e) {
+            return $this->handleException($e);
+        }
+    }
+
+    /**
+     * @OA\Patch(
+     *     path="/competitions/{id}/awards",
+     *     summary="Désigner le meilleur joueur et / ou le meilleur gardien (tournoi terminé)",
+     *     description="Remplace les valeurs calculées automatiquement à la fin du tournoi. Joueurs inscrits pour ce Maracana ; le meilleur gardien doit être gardien. Le meilleur buteur reste automatique.",
+     *     tags={"Centre de match"},
+     *     security={{"bearerAuth":{}}},
+     *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string", format="uuid")),
+     *     @OA\RequestBody(required=true, @OA\JsonContent(
+     *         @OA\Property(property="best_player_id", type="string", format="uuid", nullable=true),
+     *         @OA\Property(property="best_goalkeeper_id", type="string", format="uuid", nullable=true)
+     *     )),
+     *     @OA\Response(response=200, description="{ message, awards: { winner, top_scorer, best_player, best_goalkeeper } }"),
+     *     @OA\Response(response=403, description="Pas l'organisateur"),
+     *     @OA\Response(response=422, description="Tournoi non terminé, joueur non inscrit, gardien invalide")
+     * )
+     */
+    public function updateAwards(UpdateAwardsRequest $request, string $id, CompetitionFinisher $finisher): JsonResponse
+    {
+        try {
+            return response()->json(['success' => true, ...$finisher->designateAwards($id, $request->validated())], 200);
         } catch (\Exception $e) {
             return $this->handleException($e);
         }

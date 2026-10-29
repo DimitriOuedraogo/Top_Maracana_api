@@ -3,40 +3,24 @@
 namespace App\Events;
 
 use App\Models\GameMatch;
-use Illuminate\Broadcasting\Channel;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
-use Illuminate\Foundation\Events\Dispatchable;
-use Illuminate\Queue\SerializesModels;
+use App\Support\MatchPresenter;
 
-class ScoreUpdated implements ShouldBroadcast
+/**
+ * Score modifié (but ajouté ou supprimé, clôture, tirs au but).
+ * Payload : état du match + clés historiques home_team_id, away_team_id, home_score, away_score.
+ * Canaux publics match.{id} et competition.{id} (voir MatchBroadcast).
+ */
+class ScoreUpdated extends MatchBroadcast
 {
-    use Dispatchable, SerializesModels;
-
-    public function __construct(public GameMatch $match) {}
-
-    public function broadcastOn(): array
+    public function __construct(GameMatch $match)
     {
-        return [
-            new Channel('competition.' . $this->match->competition_id),
-            new Channel('match.' . $this->match->id),
-        ];
-    }
+        $score = MatchPresenter::score($match);
 
-    public function broadcastWith(): array
-    {
-        return [
-            'match_id'       => $this->match->id,
-            'competition_id' => $this->match->competition_id,
-            'home_team_id'   => $this->match->home_team_id,
-            'away_team_id'   => $this->match->away_team_id,
-            'home_score'     => $this->match->result->home_score ?? 0,
-            'away_score'     => $this->match->result->away_score ?? 0,
-            'status'         => $this->match->status,
-        ];
-    }
-
-    public function broadcastAs(): string
-    {
-        return 'ScoreUpdated';
+        parent::__construct($match, [
+            'home_team_id' => $match->home_team_id,
+            'away_team_id' => $match->away_team_id,
+            'home_score'   => $score['home'],
+            'away_score'   => $score['away'],
+        ]);
     }
 }

@@ -299,7 +299,12 @@ class MatchCenterTest extends TestCase
         $this->play($groupMatches->last(), 1, 0)->assertJsonPath('next_step', 'semi');
 
         [$semi1, $semi2] = $this->matchesOf($competition, 'semi')->all();
-        $this->play($semi1, 2, 0)->assertJsonPath('next_step', null);
+        $notificationsBefore = AppNotification::where('type', 'match_result')->count();
+        // Nul clôturé alors que l'autre demi n'est pas jouée : attend quand même ses tirs au but
+        $this->play($semi1, 0, 0)->assertJsonPath('next_step', 'awaiting_penalties');
+        $this->assertSame($notificationsBefore, AppNotification::where('type', 'match_result')->count());
+        $this->postJson("/api/matches/{$semi1->id}/penalties", ['home_penalty' => 5, 'away_penalty' => 4], $this->as($this->organizer))
+            ->assertOk()->assertJsonPath('next_step', null); // l'autre demi n'est pas encore jouée
         $notificationsBefore = AppNotification::where('type', 'match_result')->count();
         // Nul clôturé en attente des tirs au but : statut "played", tirs au but encore null
         $this->play($semi2, 1, 1)->assertJsonPath('next_step', 'awaiting_penalties')

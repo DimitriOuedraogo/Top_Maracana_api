@@ -107,7 +107,12 @@ class KnockoutService
             return CompetitionFormat::firstKnockoutRound($competition->groups()->count());
         }
 
-        // ── Phase finale : le tour doit être entièrement joué et départagé ──
+        // ── Phase finale : ce match doit être départagé, même si le reste du tour n'est pas joué ──
+        if ($this->winnerOf($match->fresh('result')) === null) {
+            return 'awaiting_penalties';
+        }
+
+        // Puis le tour doit être entièrement joué et départagé
         $roundMatches = $this->roundMatches($competition->id, $match->round_type);
 
         if ($roundMatches->contains(fn (GameMatch $m) => $m->status !== 'played')) {
@@ -117,7 +122,7 @@ class KnockoutService
         $winners = $roundMatches->map(fn (GameMatch $m) => $this->winnerOf($m));
 
         if ($winners->contains(null)) {
-            return 'awaiting_penalties';
+            return null; // un autre match du tour attend ses tirs au but
         }
 
         if ($match->round_type === 'final') {

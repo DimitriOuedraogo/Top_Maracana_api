@@ -1444,6 +1444,78 @@
                                                     "minimum": 1,
                                                     "example": 2
                                                 },
+                                                "awards": {
+                                                    "description": "Récompenses, null tant que le tournoi n'est pas terminé",
+                                                    "properties": {
+                                                        "winner": {
+                                                            "properties": {
+                                                                "id": {
+                                                                    "type": "string"
+                                                                },
+                                                                "name": {
+                                                                    "type": "string"
+                                                                },
+                                                                "logo": {
+                                                                    "type": "string",
+                                                                    "nullable": true
+                                                                }
+                                                            },
+                                                            "type": "object",
+                                                            "nullable": true
+                                                        },
+                                                        "top_scorer": {
+                                                            "properties": {
+                                                                "id": {
+                                                                    "type": "string"
+                                                                },
+                                                                "full_name": {
+                                                                    "type": "string"
+                                                                },
+                                                                "team": {
+                                                                    "type": "object"
+                                                                },
+                                                                "goals": {
+                                                                    "type": "integer",
+                                                                    "example": 5
+                                                                }
+                                                            },
+                                                            "type": "object",
+                                                            "nullable": true
+                                                        },
+                                                        "best_player": {
+                                                            "properties": {
+                                                                "id": {
+                                                                    "type": "string"
+                                                                },
+                                                                "full_name": {
+                                                                    "type": "string"
+                                                                },
+                                                                "team": {
+                                                                    "type": "object"
+                                                                }
+                                                            },
+                                                            "type": "object",
+                                                            "nullable": true
+                                                        },
+                                                        "best_goalkeeper": {
+                                                            "properties": {
+                                                                "id": {
+                                                                    "type": "string"
+                                                                },
+                                                                "full_name": {
+                                                                    "type": "string"
+                                                                },
+                                                                "team": {
+                                                                    "type": "object"
+                                                                }
+                                                            },
+                                                            "type": "object",
+                                                            "nullable": true
+                                                        }
+                                                    },
+                                                    "type": "object",
+                                                    "nullable": true
+                                                },
                                                 "winner_id": {
                                                     "type": "string",
                                                     "format": "uuid",

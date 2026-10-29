@@ -14,7 +14,8 @@ class CompetitionService
 {
     public function __construct(
         protected CompetitionRepository $competitionRepository,
-        protected CompetitionScheduler $scheduler
+        protected CompetitionScheduler $scheduler,
+        protected CompetitionFinisher $finisher
     ) {
     }
 
@@ -38,7 +39,10 @@ class CompetitionService
             throw new \Exception('Compétition introuvable.', 404);
         }
 
-        return ['competition' => $competition];
+        // Récompenses : null tant que le tournoi n'est pas terminé
+        return ['competition' => $competition->toArray() + [
+            'awards' => $competition->status === 'finished' ? $this->finisher->awards($competition) : null,
+        ]];
     }
 
     public function create(array $data): array

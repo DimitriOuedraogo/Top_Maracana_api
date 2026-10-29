@@ -25,11 +25,16 @@ class MatchCenterTest extends TestCase
 
     private User $organizer;
 
+    /** Push envoyés : [token, titre, corps, data] */
+    private array $pushes = [];
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->at('2026-10-17 10:00:00');
-        $this->mock(FcmService::class, fn ($m) => $m->shouldReceive('send')->andReturnNull());
+        $this->mock(FcmService::class, fn ($m) => $m->shouldReceive('send')->andReturnUsing(function (...$args) {
+            $this->pushes[] = $args;
+        }));
         $this->organizer = $this->user('orga@test.com', 'organizer');
     }
 
@@ -275,6 +280,12 @@ class MatchCenterTest extends TestCase
         $this->assertSame("Victoire 2 – 1 contre $away.", $results->firstWhere('user_id', $match->homeTeam->manager_id)->body);
         $this->assertSame("Défaite 1 – 2 contre $home.", $results->firstWhere('user_id', $match->awayTeam->manager_id)->body);
         $this->assertSame('Maracana de Ouaga', $results->first()->title);
+
+        // Push : match_id (chaîne) pour ouvrir directement le match
+        $push = collect($this->pushes)->first(fn ($p) => $p[3]['type'] === 'match_result');
+        $this->assertSame($match->id, $push[3]['match_id']);
+        $this->assertSame($match->competition_id, $push[3]['competition_id']);
+        $this->assertIsString($push[3]['match_id']);
     }
 
     public function test_phase_finale_next_step_et_tirs_au_but(): void
@@ -290,7 +301,10 @@ class MatchCenterTest extends TestCase
         [$semi1, $semi2] = $this->matchesOf($competition, 'semi')->all();
         $this->play($semi1, 2, 0)->assertJsonPath('next_step', null);
         $notificationsBefore = AppNotification::where('type', 'match_result')->count();
-        $this->play($semi2, 1, 1)->assertJsonPath('next_step', 'awaiting_penalties');
+        // Nul clôturé en attente des tirs au but : statut "played", tirs au but encore null
+        $this->play($semi2, 1, 1)->assertJsonPath('next_step', 'awaiting_penalties')
+            ->assertJsonPath('match.status', 'played')
+            ->assertJsonPath('match.penalties', null);
         $this->assertSame($notificationsBefore, AppNotification::where('type', 'match_result')->count()); // pas encore départagé
 
         $this->postJson("/api/matches/{$semi2->id}/penalties", ['home_penalty' => 4, 'away_penalty' => 3], $this->as($this->organizer))
@@ -330,6 +344,8 @@ class MatchCenterTest extends TestCase
         $corrected = AppNotification::where('type', 'result_corrected')->get();
         $this->assertCount(2, $corrected);
         $this->assertSame("Résultat corrigé : {$match->homeTeam->name} 2 – 2 {$match->awayTeam->name}", $corrected->first()->body);
+        $push = collect($this->pushes)->first(fn ($p) => $p[3]['type'] === 'result_corrected');
+        $this->assertSame([$match->id, $match->competition_id], [$push[3]['match_id'], $push[3]['competition_id']]);
 
         // Carton corrigé : tracé, mais pas de nouvelle notification (résultat inchangé)
         $this->event($match, ['type' => 'yellow_card', 'player_id' => $this->player($match->home_team_id, 'Avant')->id, 'minute' => 85])->assertCreated();
@@ -395,11 +411,20 @@ class MatchCenterTest extends TestCase
 
         $this->patchJson("/api/competitions/{$competition->id}/awards", ['best_player_id' => $striker->id], $this->as($this->organizer))
             ->assertStatus(422)->assertJsonPath('message', 'Les prix se désignent une fois le tournoi terminé.');
+        $this->getJson("/api/competitions/{$competition->id}")->assertOk()->assertJsonPath('competition.awards', null);
 
         $matches->slice(1)->each(fn ($m) => $this->play($m, 0, 0));
         $competition->refresh();
         $this->assertSame('finished', $competition->status);
         $this->assertSame($striker->id, $competition->top_scorer_id);
+
+        // Récompenses lisibles dans le détail de la compétition une fois le tournoi terminé
+        $this->getJson("/api/competitions/{$competition->id}")->assertOk()
+            ->assertJsonPath('competition.awards.winner.id', $competition->winner_id)
+            ->assertJsonPath('competition.awards.top_scorer.id', $striker->id)
+            ->assertJsonPath('competition.awards.top_scorer.goals', 2)
+            ->assertJsonPath('competition.awards.best_goalkeeper.id', $competition->best_goalkeeper_id)
+            ->assertJsonPath('competition.awards.best_player.id', $competition->best_player_id);
 
         // Gardien par défaut : gardien inscrit de l'équipe qui a encaissé le moins (égalité : ordre alphabétique)
         $minConceded = DB::table('group_team')->min('goals_against');

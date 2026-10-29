@@ -165,6 +165,12 @@ class CompetitionController extends Controller
      *                 @OA\Property(property="age_max", type="integer", nullable=true, example=40),
      *                 @OA\Property(property="poster_image", type="string", nullable=true, example="competitions/poster.jpg"),
      *                 @OA\Property(property="matches_per_day", type="integer", minimum=1, maximum=6, description="Au moins autant de créneaux horaires que de matchs par jour", example=2),
+     *                 @OA\Property(property="awards", type="object", nullable=true, description="Récompenses, null tant que le tournoi n'est pas terminé",
+     *                     @OA\Property(property="winner", type="object", nullable=true, @OA\Property(property="id", type="string"), @OA\Property(property="name", type="string"), @OA\Property(property="logo", type="string", nullable=true)),
+     *                     @OA\Property(property="top_scorer", type="object", nullable=true, @OA\Property(property="id", type="string"), @OA\Property(property="full_name", type="string"), @OA\Property(property="team", type="object"), @OA\Property(property="goals", type="integer", example=5)),
+     *                     @OA\Property(property="best_player", type="object", nullable=true, @OA\Property(property="id", type="string"), @OA\Property(property="full_name", type="string"), @OA\Property(property="team", type="object")),
+     *                     @OA\Property(property="best_goalkeeper", type="object", nullable=true, @OA\Property(property="id", type="string"), @OA\Property(property="full_name", type="string"), @OA\Property(property="team", type="object"))
+     *                 ),
      *                 @OA\Property(property="winner_id", type="string", format="uuid", nullable=true, example="550e8400-e29b-41d4-a716-446655440000"),
      *                 @OA\Property(property="top_scorer_id", type="string", format="uuid", nullable=true, example="550e8400-e29b-41d4-a716-446655440001"),
      *                 @OA\Property(property="best_player_id", type="string", format="uuid", nullable=true, example="550e8400-e29b-41d4-a716-446655440002"),

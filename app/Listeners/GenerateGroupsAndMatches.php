@@ -4,6 +4,7 @@ namespace App\Listeners;
 
 use App\Events\CompetitionFull;
 use App\Events\CompetitionLaunched;
+use App\Jobs\NotifyCompetitionLaunched;
 use App\Models\Group;
 use App\Services\GroupService;
 use App\Services\MatchService;
@@ -39,5 +40,8 @@ class GenerateGroupsAndMatches
         });
 
         broadcast(new CompetitionLaunched($competition->fresh()))->toOthers();
+
+        // Notifications « tournoi lancé » : seulement une fois l'approbation validée (commit)
+        NotifyCompetitionLaunched::dispatch($competition->id)->afterCommit();
     }
 }

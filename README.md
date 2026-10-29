@@ -80,6 +80,49 @@ php artisan serve
 
 L'API est disponible sur `http://localhost:8000/api`.
 
+### Processus indispensables
+
+En local **comme sur Render**, trois processus doivent tourner en même temps :
+
+| Processus | Commande | Sans lui |
+|---|---|---|
+| API | `php artisan serve` | rien ne fonctionne |
+| Worker de file d'attente | `php artisan queue:work` | **aucune notification de lancement** d'un Maracana, **aucun événement temps réel** (Reverb) ; les tâches s'accumulent dans la table `jobs` |
+| Temps réel | `php artisan reverb:start` | pas de mise à jour en direct dans l'app |
+
+- `queue:work` garde le code en mémoire : le relancer après chaque modification du code ou du `.env`
+  (en développement, `php artisan queue:listen` recharge le code à chaque tâche).
+- Sur Render, le worker est un service à part (*Background Worker*) avec la même image et la
+  commande `php artisan queue:work --tries=3` : le Dockerfile ne lance que l'API.
+
+### Notifications push (Firebase Cloud Messaging)
+
+Sans configuration Firebase, **aucun push n'est envoyé** (les notifications restent visibles dans
+l'app via `GET /api/notifications`). Pour les activer, en local comme en production :
+
+1. [Console Firebase](https://console.firebase.google.com) → le projet de l'app mobile →
+   ⚙️ **Paramètres du projet** → onglet **Comptes de service** → **Générer une nouvelle clé privée**.
+   Un fichier JSON est téléchargé : c'est une **clé secrète**, ne jamais la commiter ni la partager.
+2. Le copier dans `storage/app/firebase-credentials.json` (ce dossier est ignoré par git).
+3. Dans `.env` : l'identifiant du projet (« ID du projet » dans les paramètres, aussi présent
+   dans le JSON sous `project_id`) :
+
+   ```env
+   FIREBASE_PROJECT_ID=mon-projet-firebase
+   FIREBASE_CREDENTIALS=firebase-credentials.json   # relatif à storage/app, ou chemin absolu
+   FIREBASE_ANDROID_CHANNEL=maracana_channel        # canal déclaré par l'app Android
+   ```
+
+4. `php artisan config:clear`, puis relancer `php artisan queue:work`.
+
+Chaque push contient un bloc `notification`, `android.priority = high` et le canal
+`maracana_channel` : il s'affiche même **app fermée**. Les envois et les erreurs sont journalisés
+dans `storage/logs/laravel.log` (`FCM envoyé` / `FCM send failed` / `FCM error`).
+
+Sur Render : ajouter le fichier JSON comme *Secret File* nommé `firebase-credentials.json`, puis
+`FIREBASE_CREDENTIALS=/etc/secrets/firebase-credentials.json` et `FIREBASE_PROJECT_ID` dans les
+variables d'environnement, **sur l'API et sur le worker**.
+
 ### Tester depuis un téléphone avec ngrok
 
 Deux tunnels : l'API (port 8000) et Reverb (port 8080).

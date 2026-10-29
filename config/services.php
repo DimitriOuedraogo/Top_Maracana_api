@@ -38,6 +38,8 @@ return [
     'firebase' => [
         'credentials' => env('FIREBASE_CREDENTIALS', 'firebase-credentials.json'),
         'project_id'  => env('FIREBASE_PROJECT_ID', ''),
+        // Canal de notification déclaré par l'app Android (affichage app fermée)
+        'android_channel' => env('FIREBASE_ANDROID_CHANNEL', 'maracana_channel'),
     ],
 
 ];

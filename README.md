@@ -123,6 +123,25 @@ Sur Render : ajouter le fichier JSON comme *Secret File* nommé `firebase-creden
 `FIREBASE_CREDENTIALS=/etc/secrets/firebase-credentials.json` et `FIREBASE_PROJECT_ID` dans les
 variables d'environnement, **sur l'API et sur le worker**.
 
+### Mise à jour de la production : commandes à lancer une fois
+
+Le conteneur lance `php artisan migrate --force` à son démarrage. Juste après le déploiement
+(shell Render), **avant que les organisateurs utilisent le centre de match** :
+
+```bash
+# 1. Scores saisis sans buteurs : le score se calcule désormais à partir des buts.
+php artisan matches:backfill-goals            # diagnostic seulement, ne modifie rien
+php artisan matches:backfill-goals --apply    # crée les buts « non attribués » manquants
+#    Les matchs signalés « à examiner » (plus de buts que le score) ne sont jamais modifiés :
+#    les corriger à la main dans le centre de match.
+
+# 2. Dates de fin calculées par le planificateur
+php artisan competitions:refresh-end-dates
+```
+
+Faire une **sauvegarde de la base** avant (snapshot Render). Les deux commandes peuvent être
+relancées sans risque : elles ne refont rien si tout est déjà à jour.
+
 ### Tester depuis un téléphone avec ngrok
 
 Deux tunnels : l'API (port 8000) et Reverb (port 8080).

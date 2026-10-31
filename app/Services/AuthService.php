@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Repositories\AuthRepository;
 use App\Support\UserPresenter;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Tymon\JWTAuth\Facades\JWTAuth;
 
@@ -153,11 +154,16 @@ class AuthService
      */
     public function login(array $data): array
     {
-        $user = $this->authRepository->findByEmail($data['email'])
-            ?? throw new ApiException('Email ou code secret incorrect.', 401, 'invalid_credentials');
+        $user = $this->authRepository->findByEmail($data['email']);
+        if (!$user) {
+            $this->logLocal($data['email'], 'compte inconnu (401 invalid_credentials), aucun code envoyé');
+            throw new ApiException('Email ou code secret incorrect.', 401, 'invalid_credentials');
+        }
 
         if ($failure = $this->security->verifyPin($user, (string) $data['pin'])) {
-            throw $this->security->pinException($failure, 401);
+            $e = $this->security->pinException($failure, 401);
+            $this->logLocal($user->email, "code secret refusé ({$e->status()} {$e->errorCode}), aucun code nouveau téléphone envoyé");
+            throw $e;
         }
 
         if (!$user->email_verified_at) {
@@ -170,7 +176,9 @@ class AuthService
         }
 
         // Pas de nouvel envoi si un code vient de partir (l'app peut relancer la connexion)
-        if (!$this->deviceCodeRecentlySent($user)) {
+        if ($this->deviceCodeRecentlySent($user)) {
+            $this->logLocal($user->email, "code nouveau téléphone déjà envoyé à {$user->device_code_sent_at} (moins de " . self::DEVICE_CODE_RESEND_SECONDS . ' s), pas de nouvel envoi');
+        } else {
             $this->sendDeviceCode($user);
         }
 
@@ -218,6 +226,14 @@ class AuthService
         $this->sendDeviceCode($user);
 
         return ['message' => 'Un nouveau code a été envoyé à ' . $user->email];
+    }
+
+    /** En local : pourquoi la connexion n'a pas envoyé de code (diagnostic depuis le téléphone) */
+    private function logLocal(string $email, string $reason): void
+    {
+        if (app()->isLocal()) {
+            Log::info("Connexion de $email : $reason");
+        }
     }
 
     private function deviceCodeRecentlySent(User $user): bool

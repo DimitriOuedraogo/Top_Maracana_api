@@ -503,6 +503,9 @@ class AuthController extends Controller
         }
 
         $code = in_array($e->getCode(), [400, 401, 403, 404, 422]) ? $e->getCode() : 500;
+        if ($code === 500) {
+            report($e); // ex. échec d'envoi d'e-mail : visible dans storage/logs/laravel.log
+        }
         return response()->json(['success' => false, 'code' => $code === 500 ? 'server_error' : 'error', 'message' => $e->getMessage()], $code);
     }
 }

@@ -2,17 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\ApiException;
 use App\Http\Requests\Auth\BiometricLoginRequest;
 use App\Http\Requests\Auth\ResetPinRequest;
-use App\Http\Requests\Auth\StoreDeviceRequest;
 use App\Http\Requests\Auth\StorePinRequest;
 use App\Services\SecurityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
 
 /**
- * Code secret de l'organisateur et connexion par empreinte (jeton d'appareil).
+ * Code secret (changement, oubli en étant connecté) et connexion par empreinte (jeton d'appareil).
  * Les actions sensibles se confirment avec X-Confirm-Pin ou X-Device-Token
  * (middleware ConfirmSensitiveAction).
  */
@@ -26,28 +25,30 @@ class SecurityController extends Controller
     /**
      * @OA\Post(
      *     path="/auth/pin",
-     *     summary="Créer ou remplacer le code secret (4 chiffres)",
-     *     description="Mot de passe exigé. Refusé : pas exactement 4 chiffres, chiffres identiques (0000…), suites croissantes ou décroissantes (1234, 4321…).",
+     *     summary="Changer son code secret (code actuel exigé)",
+     *     description="Code actuel faux : 403 invalid_pin (attempts_left), puis 423 pin_locked au 5e essai (même compteur que la connexion). Remet must_change_pin à false. Nouveau code : 4 chiffres, ni chiffres identiques ni suite, différent de l'actuel.",
      *     tags={"Sécurité"},
      *     security={{"bearerAuth":{}}},
      *     @OA\RequestBody(required=true, @OA\JsonContent(
-     *         required={"pin", "password"},
-     *         @OA\Property(property="pin", type="string", example="2580"),
-     *         @OA\Property(property="password", type="string", format="password")
+     *         required={"current_pin", "pin"},
+     *         @OA\Property(property="current_pin", type="string", example="1234"),
+     *         @OA\Property(property="pin", type="string", example="2580")
      *     )),
-     *     @OA\Response(response=200, description="{ success, message, has_pin: true }"),
-     *     @OA\Response(response=422, description="Code invalide ou trop facile (errors.pin), mot de passe incorrect (errors.password)")
+     *     @OA\Response(response=200, description="{ success, message, user }"),
+     *     @OA\Response(response=403, description="{ code: invalid_pin, message, attempts_left }"),
+     *     @OA\Response(response=422, description="Nouveau code invalide ou trop facile (errors.pin)"),
+     *     @OA\Response(response=423, description="{ code: pin_locked, message, retry_after }")
      * )
      */
     public function storePin(StorePinRequest $request): JsonResponse
     {
-        return $this->respond(fn () => $this->security->setPin($request->user('api'), (string) $request->validated('pin'), $request->validated('password')));
+        return $this->respond(fn () => $this->security->changePin($request->user('api'), (string) $request->validated('current_pin'), (string) $request->validated('pin')));
     }
 
     /**
      * @OA\Post(
      *     path="/auth/pin/forgot",
-     *     summary="Code secret oublié : envoie un code de vérification à 6 chiffres par e-mail (valable 10 minutes)",
+     *     summary="Code secret oublié (connecté) : envoie un code de vérification à 6 chiffres par e-mail (valable 10 minutes)",
      *     tags={"Sécurité"},
      *     security={{"bearerAuth":{}}},
      *     @OA\Response(response=200, description="E-mail envoyé"),
@@ -62,7 +63,7 @@ class SecurityController extends Controller
     /**
      * @OA\Post(
      *     path="/auth/pin/reset",
-     *     summary="Remplacer le code secret avec le code reçu par e-mail (débloque le code secret)",
+     *     summary="Remplacer le code secret avec le code reçu par e-mail (connecté ; débloque le code secret)",
      *     tags={"Sécurité"},
      *     security={{"bearerAuth":{}}},
      *     @OA\RequestBody(required=true, @OA\JsonContent(
@@ -81,34 +82,14 @@ class SecurityController extends Controller
 
     /**
      * @OA\Post(
-     *     path="/auth/devices",
-     *     summary="Activer l'empreinte sur ce téléphone : renvoie un jeton d'appareil (à garder dans le stockage sécurisé)",
-     *     tags={"Sécurité"},
-     *     security={{"bearerAuth":{}}},
-     *     @OA\RequestBody(required=true, @OA\JsonContent(
-     *         required={"password", "device_name"},
-     *         @OA\Property(property="password", type="string", format="password"),
-     *         @OA\Property(property="device_name", type="string", example="Samsung A54")
-     *     )),
-     *     @OA\Response(response=201, description="{ success, message, device_token, device_id }"),
-     *     @OA\Response(response=422, description="Mot de passe incorrect (errors.password)")
-     * )
-     */
-    public function storeDevice(StoreDeviceRequest $request): JsonResponse
-    {
-        return $this->respond(fn () => $this->security->registerDevice($request->user('api'), $request->validated('password'), $request->validated('device_name')), 201);
-    }
-
-    /**
-     * @OA\Post(
      *     path="/auth/biometric",
-     *     summary="Connexion par empreinte avec le jeton d'appareil (même réponse que /auth/login)",
+     *     summary="Connexion par empreinte avec le jeton d'appareil (même réponse que /auth/login, jeton renouvelé)",
      *     tags={"Sécurité"},
      *     @OA\RequestBody(required=true, @OA\JsonContent(
      *         required={"device_token"},
      *         @OA\Property(property="device_token", type="string")
      *     )),
-     *     @OA\Response(response=200, description="{ success, message, access_token, token_type, expires_in, user (avec has_pin) }"),
+     *     @OA\Response(response=200, description="Session"),
      *     @OA\Response(response=401, description="Jeton invalide ou révoqué : { code: device_invalid, message }"),
      *     @OA\Response(response=429, description="Trop de tentatives")
      * )
@@ -121,7 +102,7 @@ class SecurityController extends Controller
     /**
      * @OA\Delete(
      *     path="/auth/devices/current",
-     *     summary="Désactiver l'empreinte sur ce téléphone (révoque le jeton envoyé dans X-Device-Token)",
+     *     summary="Oublier ce téléphone (révoque le jeton envoyé dans X-Device-Token)",
      *     tags={"Sécurité"},
      *     security={{"bearerAuth":{}}},
      *     @OA\Parameter(name="X-Device-Token", in="header", required=true, @OA\Schema(type="string")),
@@ -134,17 +115,13 @@ class SecurityController extends Controller
         return $this->respond(fn () => $this->security->revokeDevice($request->user('api'), $request->header('X-Device-Token') ?: null));
     }
 
-    private function respond(callable $action, int $status = 200): JsonResponse
+    /** Erreurs ApiException avec leur code ; le reste (422 errors.{champ}, erreurs serveur) suit le traitement standard */
+    private function respond(callable $action): JsonResponse
     {
         try {
-            return response()->json(['success' => true, ...$action()], $status);
-        } catch (\Exception $e) {
-            // Jeton d'appareil refusé ; le reste (422 avec errors.{champ}, erreurs serveur) suit le traitement standard
-            if (!in_array($e->getCode(), [401, 403], true) || $e instanceof ValidationException) {
-                throw $e;
-            }
-
-            return response()->json(['success' => false, 'code' => 'device_invalid', 'message' => $e->getMessage()], $e->getCode());
+            return response()->json(['success' => true, ...$action()]);
+        } catch (ApiException $e) {
+            return $e->render();
         }
     }
 }

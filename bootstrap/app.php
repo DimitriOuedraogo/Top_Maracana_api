@@ -6,6 +6,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -36,6 +37,7 @@ return Application::configure(basePath: dirname(__DIR__))
             if ($request->is('api/*')) {
                 return response()->json([
                     'success' => false,
+                    'code'    => 'unauthenticated',
                     'message' => 'Non authentifié.',
                 ], 401);
             }
@@ -48,9 +50,22 @@ return Application::configure(basePath: dirname(__DIR__))
 
                 return response()->json([
                     'success'     => false,
+                    'code'        => 'too_many_requests',
                     'message'     => "Trop de tentatives. Réessayez dans $retryAfter secondes.",
                     'retry_after' => $retryAfter,
                 ], 429, $e->getHeaders());
+            }
+        });
+
+        // Erreurs de validation : même format, avec un code machine pour l'app
+        $exceptions->render(function (ValidationException $e, Request $request) {
+            if ($request->is('api/*')) {
+                return response()->json([
+                    'success' => false,
+                    'code'    => 'validation_failed',
+                    'message' => $e->getMessage(),
+                    'errors'  => $e->errors(),
+                ], $e->status);
             }
         });
     })->create();

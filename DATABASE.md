@@ -16,14 +16,18 @@ Comptes utilisateurs. Deux rôles possibles : `organizer` et `team_manager`.
 | id | uuid | Clé primaire |
 | name | string | Nom complet |
 | email | string unique | Email de connexion |
-| password | string | Hash du mot de passe |
+| password | string nullable | Plus utilisé (connexion par code secret) |
 | role | enum | `organizer` ou `team_manager` |
 | email_verified_at | timestamp nullable | Date de vérification email |
 | email_verification_code | string nullable | Code OTP de vérification |
 | email_verification_expires_at | timestamp nullable | Expiration du code OTP |
-| password_reset_code | string nullable | Code OTP de réinitialisation |
+| password_reset_code | string nullable | Code OTP « code secret oublié » (non connecté) |
 | password_reset_expires_at | timestamp nullable | Expiration du code reset |
-| pin_hash | string nullable | Hash du code secret à 4 chiffres (confirmation des actions sensibles) |
+| pin_hash | string nullable | Hash du code secret à 4 chiffres (connexion et confirmation des actions sensibles) |
+| must_change_pin | boolean | Code provisoire à changer (commande de développement `users:dev-pin`) |
+| device_code | string nullable | Hash du code « nouveau téléphone » (après un bon code secret) |
+| device_code_expires_at | timestamp nullable | Expiration de ce code (10 minutes) |
+| device_code_sent_at | timestamp nullable | Dernier envoi (60 s minimum entre deux envois) |
 | pin_failed_attempts | tinyint | Mauvais codes secrets consécutifs (blocage à 5) |
 | pin_locked_until | timestamp nullable | Code secret bloqué jusqu'à cette date (15 minutes) |
 | pin_reset_code | string nullable | Hash du code e-mail « code secret oublié » |
@@ -34,7 +38,7 @@ Comptes utilisateurs. Deux rôles possibles : `organizer` et `team_manager`.
 
 ### `user_devices`
 
-Appareils de confiance pour la connexion par empreinte. Le jeton n'est jamais stocké en clair.
+Téléphones reconnus (connexion par code secret sans vérification e-mail, empreinte, confirmation). Le jeton est renouvelé à chaque session et n'est jamais stocké en clair.
 
 | Colonne | Type | Description |
 |---|---|---|
@@ -43,7 +47,7 @@ Appareils de confiance pour la connexion par empreinte. Le jeton n'est jamais st
 | name | string(100) | Nom de l'appareil |
 | token_hash | string(64) unique | SHA-256 du jeton d'appareil |
 | last_used_at | timestamp nullable | Dernière connexion ou confirmation |
-| revoked_at | timestamp nullable | Révoqué (appareil retiré, ou réinitialisation du mot de passe) |
+| revoked_at | timestamp nullable | Révoqué (téléphone oublié, ou réinitialisation du code secret) |
 | created_at / updated_at | timestamp | |
 
 ---

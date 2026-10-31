@@ -15,7 +15,8 @@ class VerifyEmailRequest extends FormRequest
     {
         return [
             'email' => 'required|email',
-            'code'  => 'required|string|size:6',
+            'code'        => 'required|string|size:6',
+            'device_name' => 'required|string|max:100',
         ];
     }
 
@@ -26,6 +27,8 @@ class VerifyEmailRequest extends FormRequest
             'email.email'    => 'Format d\'email invalide.',
             'code.required'  => 'Le code est obligatoire.',
             'code.size'      => 'Le code doit contenir exactement 6 caractères.',
+            'device_name.required' => 'Le nom du téléphone est obligatoire.',
+            'device_name.max'      => 'Le nom du téléphone ne peut pas dépasser 100 caractères.',
         ];
     }
 }

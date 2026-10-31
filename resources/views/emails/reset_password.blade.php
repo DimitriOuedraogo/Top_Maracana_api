@@ -2,7 +2,7 @@
 <html>
 <head>
     <meta charset="utf-8">
-    <title>Réinitialisation mot de passe</title>
+    <title>Code secret oublié</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: Arial, sans-serif; background: #f0f2f5; padding: 40px 20px; }
@@ -51,13 +51,13 @@
     <div class="container">
         <div class="header">
             <h1>🔑 Réinitialisation</h1>
-            <p>Demande de nouveau mot de passe</p>
+            <p>Code secret oublié</p>
         </div>
 
         <div class="body">
             <p class="greeting">Bonjour <strong>{{ $user->name }}</strong> 👋</p>
             <p class="text">
-                Vous avez demandé la réinitialisation de votre mot de passe.
+                Vous avez demandé un nouveau code secret pour votre compte Top Maracana.
                 Entrez le code ci-dessous dans l'application pour continuer.
             </p>
 
@@ -72,7 +72,7 @@
 
             <div class="warning">
                 ⚠️ Si vous n'avez pas demandé cette réinitialisation, ignorez cet email.
-                Votre mot de passe ne sera <strong>pas modifié</strong>.
+                Votre code secret ne sera <strong>pas modifié</strong>.
             </div>
         </div>
 

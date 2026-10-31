@@ -38,6 +38,7 @@ class User extends Authenticatable implements JWTSubject
         'password_reset_code',
         'pin_hash',
         'pin_reset_code',
+        'device_code',
     ];
 
     protected $casts = [
@@ -46,6 +47,9 @@ class User extends Authenticatable implements JWTSubject
         'password_reset_expires_at' => 'datetime',
         'pin_locked_until' => 'datetime',
         'pin_reset_expires_at' => 'datetime',
+        'must_change_pin' => 'boolean',
+        'device_code_expires_at' => 'datetime',
+        'device_code_sent_at' => 'datetime',
     ];
 
     // -----------------------------------------------

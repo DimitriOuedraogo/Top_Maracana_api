@@ -25,7 +25,7 @@ class AuthProtectionTest extends TestCase
     private function unverifiedUser(string $code = '123456'): User
     {
         return User::forceCreate([
-            'name' => 'Nouveau', 'email' => 'nouveau@test.com', 'password' => Hash::make('password123'),
+            'name' => 'Nouveau', 'email' => 'nouveau@test.com', 'pin_hash' => Hash::make('2580'),
             'role' => 'team_manager',
             'email_verification_code' => $code, 'email_verification_expires_at' => now()->addMinutes(10),
         ]);
@@ -33,7 +33,7 @@ class AuthProtectionTest extends TestCase
 
     private function verify(string $code)
     {
-        return $this->postJson('/api/auth/verify-email', ['email' => 'nouveau@test.com', 'code' => $code]);
+        return $this->postJson('/api/auth/verify-email', ['email' => 'nouveau@test.com', 'code' => $code, 'device_name' => 'Pixel 8']);
     }
 
     public function test_cinq_codes_incorrects_invalident_le_code(): void
@@ -93,23 +93,19 @@ class AuthProtectionTest extends TestCase
 
     public function test_limite_de_connexion_par_email(): void
     {
-        User::forceCreate([
-            'name' => 'A', 'email' => 'a@test.com', 'password' => Hash::make('password123'),
-            'role' => 'organizer', 'email_verified_at' => now(),
-        ]);
+        $login = fn (string $email) => $this->postJson('/api/auth/login', ['email' => $email, 'pin' => '2580', 'device_name' => 'Pixel 8']);
 
         for ($i = 0; $i < 5; $i++) {
-            $this->postJson('/api/auth/login', ['email' => 'a@test.com', 'password' => 'mauvais'])->assertStatus(401);
+            $login('inconnu@test.com')->assertStatus(401)->assertJsonPath('code', 'invalid_credentials');
         }
-        $this->postJson('/api/auth/login', ['email' => 'a@test.com', 'password' => 'password123'])->assertStatus(429);
+        $login('inconnu@test.com')->assertStatus(429)->assertJsonPath('code', 'too_many_requests');
 
-        // Un autre compte depuis la même adresse IP n'est pas bloqué
-        $this->postJson('/api/auth/login', ['email' => 'b@test.com', 'password' => 'x'])->assertStatus(401);
+        // Un autre e-mail depuis la même adresse IP n'est pas bloqué
+        $login('b@test.com')->assertStatus(401);
 
-        // Une minute plus tard, la bonne connexion passe
+        // Une minute plus tard, la limite est levée
         $this->travel(61)->seconds();
-        $this->postJson('/api/auth/login', ['email' => 'a@test.com', 'password' => 'password123'])
-            ->assertOk()->assertJsonStructure(['access_token']);
+        $login('inconnu@test.com')->assertStatus(401);
     }
 
     public function test_envoi_de_codes_par_email_limite(): void
@@ -127,7 +123,7 @@ class AuthProtectionTest extends TestCase
     public function test_code_de_reinitialisation_invalide_apres_cinq_erreurs(): void
     {
         $user = User::forceCreate([
-            'name' => 'A', 'email' => 'a@test.com', 'password' => Hash::make('ancien-mdp'),
+            'name' => 'A', 'email' => 'a@test.com', 'pin_hash' => Hash::make('2580'),
             'role' => 'organizer', 'email_verified_at' => now(),
             'password_reset_code' => '654321', 'password_reset_expires_at' => now()->addMinutes(10),
         ]);
@@ -138,15 +134,15 @@ class AuthProtectionTest extends TestCase
         // La 5e erreur passe par reset-password : même compteur
         $this->postJson('/api/auth/reset-password', [
             'email' => 'a@test.com', 'code' => '000000',
-            'password' => 'nouveau-mdp', 'password_confirmation' => 'nouveau-mdp',
+            'pin' => '1357', 'device_name' => 'Pixel 8',
         ])->assertJsonPath('message', 'Trop de codes incorrects : ce code a été invalidé. Demandez-en un nouveau.');
 
         $this->travel(61)->seconds();
         $this->postJson('/api/auth/reset-password', [
             'email' => 'a@test.com', 'code' => '654321',
-            'password' => 'nouveau-mdp', 'password_confirmation' => 'nouveau-mdp',
+            'pin' => '1357', 'device_name' => 'Pixel 8',
         ])->assertStatus(400)->assertJsonPath('message', 'Aucun code valide. Veuillez refaire une demande.');
 
-        $this->assertTrue(Hash::check('ancien-mdp', $user->fresh()->password));
+        $this->assertTrue(Hash::check('2580', $user->fresh()->pin_hash));
     }
 }

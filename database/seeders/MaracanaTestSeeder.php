@@ -17,10 +17,10 @@ class MaracanaTestSeeder extends Seeder
     public function run(): void
     {
         // ── 1. ORGANISATEUR ───────────────────────────────────────
-        $organizer = User::create([
+        $organizer = User::forceCreate([
             'name'              => 'Organisateur Test',
             'email'             => 'organisateur@test.com',
-            'password'          => Hash::make('password123'),
+            'pin_hash'          => Hash::make('2580'),
             'role'              => 'organizer',
             'email_verified_at' => Carbon::now(),
         ]);
@@ -62,10 +62,10 @@ class MaracanaTestSeeder extends Seeder
         foreach ($teamsData as $i => $data) {
             $num = $i + 1;
 
-            $manager = User::create([
+            $manager = User::forceCreate([
                 'name'              => $data['manager_name'],
                 'email'             => $data['email'],
-                'password'          => Hash::make('password123'),
+                'pin_hash'          => Hash::make('2580'),
                 'role'              => 'team_manager',
                 'email_verified_at' => Carbon::now(),
             ]);
@@ -115,7 +115,7 @@ class MaracanaTestSeeder extends Seeder
         }
 
         $this->command->info('✅ Données de test créées :');
-        $this->command->info("   • 1 organisateur  → organisateur@test.com / password123");
+        $this->command->info("   • 1 organisateur  → organisateur@test.com / code secret 2580 (capitaines : 2580 aussi)");
         $this->command->info("   • 1 compétition   → Maracana Test Cup (max 4 équipes, 4 joueurs/équipe)");
         $this->command->info("   • 5 équipes de 4 joueurs (1 gardien + 3 de champ)");
         $this->command->info("   • 2 inscriptions approuvées, 1 en attente, 2 équipes non inscrites");

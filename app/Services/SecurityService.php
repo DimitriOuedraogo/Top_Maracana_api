@@ -2,59 +2,167 @@
 
 namespace App\Services;
 
+use App\Exceptions\ApiException;
 use App\Mail\ResetPinMail;
 use App\Models\User;
 use App\Models\UserDevice;
+use App\Support\UserPresenter;
+use Illuminate\Mail\Mailable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Tymon\JWTAuth\Facades\JWTAuth;
 
 /**
- * Code secret (confirmation des actions sensibles) et appareils de confiance (empreinte).
- * Le code secret, le code reçu par e-mail et les jetons d'appareil ne sont stockés que hashés.
+ * Code secret (connexion et confirmation des actions sensibles), sessions et
+ * appareils de confiance. Code secret, codes e-mail et jetons d'appareil ne sont stockés que hashés.
  */
 class SecurityService
 {
-    /** Mauvais codes secrets avant blocage */
+    /** Mauvais codes secrets avant blocage (connexion, changement de code et confirmation confondus) */
     public const MAX_PIN_ATTEMPTS = 5;
     public const PIN_LOCK_SECONDS = 900;
 
     /** Mauvais codes e-mail avant invalidation du code */
     private const MAX_CODE_ATTEMPTS = 5;
 
-    public function __construct(
-        protected AuthService $authService
-    ) {
+    // ── Session ───────────────────────────────────────────────
+
+    /**
+     * Réponse de connexion. Le jeton du téléphone est émis (nouvel appareil) ou renouvelé
+     * à chaque session : l'app doit enregistrer celui reçu.
+     */
+    public function startSession(User $user, ?UserDevice $device, ?string $deviceName, string $message = 'Connexion réussie.'): array
+    {
+        $token = Str::random(64);
+
+        if ($device) {
+            $device->update(['token_hash' => UserDevice::hashToken($token), 'last_used_at' => now()] + ($deviceName ? ['name' => $deviceName] : []));
+        } else {
+            $device = $user->devices()->create(['name' => $deviceName ?: 'Téléphone', 'token_hash' => UserDevice::hashToken($token), 'last_used_at' => now()]);
+        }
+
+        return [
+            'message'      => $message,
+            'access_token' => JWTAuth::fromUser($user),
+            'token_type'   => 'Bearer',
+            'expires_in'   => config('jwt.ttl') * 60,
+            'user'         => UserPresenter::format($user->fresh()),
+            'device_token' => $token,
+            'device_id'    => $device->id,
+        ];
     }
 
     // ── Code secret ───────────────────────────────────────────
 
-    /** Crée ou remplace le code secret (mot de passe exigé) */
-    public function setPin(User $user, string $pin, string $password): array
+    /**
+     * Vérifie un code secret avec le compteur d'erreurs et le blocage.
+     *
+     * @return array{0: string, 1: array}|null null si le code est bon, sinon [code d'erreur, champs en plus]
+     */
+    public function verifyPin(User $user, string $pin): ?array
     {
-        $this->checkPassword($user, $password);
+        return DB::transaction(function () use ($user, $pin) {
+            $user = User::whereKey($user->id)->lockForUpdate()->first();
 
-        $user->forceFill(['pin_hash' => Hash::make($pin), 'pin_failed_attempts' => 0, 'pin_locked_until' => null])->save();
+            if (!$user->hasPin()) {
+                return ['pin_not_set', []];
+            }
+            if ($user->pin_locked_until?->isFuture()) {
+                return ['pin_locked', ['retry_after' => (int) ceil(now()->diffInSeconds($user->pin_locked_until))]];
+            }
 
-        return ['message' => 'Code secret enregistré.', 'has_pin' => true];
+            if (preg_match('/^\d{4}$/', $pin) && Hash::check($pin, $user->pin_hash)) {
+                if ($user->pin_failed_attempts > 0 || $user->pin_locked_until !== null) {
+                    $user->forceFill(['pin_failed_attempts' => 0, 'pin_locked_until' => null])->save();
+                }
+                return null;
+            }
+
+            $attempts = $user->pin_failed_attempts + 1;
+            if ($attempts >= self::MAX_PIN_ATTEMPTS) {
+                $user->forceFill(['pin_failed_attempts' => 0, 'pin_locked_until' => now()->addSeconds(self::PIN_LOCK_SECONDS)])->save();
+                return ['pin_locked', ['retry_after' => self::PIN_LOCK_SECONDS]];
+            }
+
+            $user->forceFill(['pin_failed_attempts' => $attempts])->save();
+
+            return ['invalid_pin', ['attempts_left' => self::MAX_PIN_ATTEMPTS - $attempts]];
+        });
+    }
+
+    /** Erreur d'un mauvais code secret ; $invalidStatus : 401 à la connexion, 403 ailleurs */
+    public function pinException(array $failure, int $invalidStatus): ApiException
+    {
+        [$code, $extra] = $failure;
+
+        return match ($code) {
+            'pin_locked'  => new ApiException('Trop d\'essais. Code bloqué.', 423, $code, $extra),
+            'invalid_pin' => new ApiException('Code secret incorrect.', $invalidStatus, $code, $extra),
+            default       => new ApiException('Aucun code secret sur ce compte : utilisez « code secret oublié ».', 403, $code),
+        };
+    }
+
+    /**
+     * Confirmation d'une action sensible (X-Confirm-Pin).
+     *
+     * @return array{0: int, 1: array}|null null si le code est bon, sinon [statut HTTP, corps de l'erreur]
+     */
+    public function checkPin(User $user, string $pin): ?array
+    {
+        $failure = $this->verifyPin($user, $pin);
+        if ($failure === null) {
+            return null;
+        }
+
+        $e = $this->pinException($failure, 403);
+
+        return [$e->status(), ['code' => $e->errorCode, 'message' => $e->getMessage(), ...$e->extra]];
+    }
+
+    /** Changer son code secret (connecté) : code actuel exigé */
+    public function changePin(User $user, string $currentPin, string $pin): array
+    {
+        if ($failure = $this->verifyPin($user, $currentPin)) {
+            throw $this->pinException($failure, 403);
+        }
+        if ($currentPin === $pin) {
+            throw ValidationException::withMessages(['pin' => 'Le nouveau code secret doit être différent de l\'actuel.']);
+        }
+
+        $this->storePin($user, $pin);
+
+        return ['message' => 'Code secret modifié.', 'user' => UserPresenter::format($user->fresh())];
+    }
+
+    /** Nouveau code secret : compteur, blocage et « à changer » remis à zéro */
+    public function storePin(User $user, string $pin): void
+    {
+        $user->forceFill([
+            'pin_hash'            => Hash::make($pin),
+            'pin_failed_attempts' => 0,
+            'pin_locked_until'    => null,
+            'must_change_pin'     => false,
+        ])->save();
     }
 
     public function forgotPin(User $user): array
     {
-        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $code = self::generateCode();
 
         $user->forceFill(['pin_reset_code' => Hash::make($code), 'pin_reset_expires_at' => now()->addMinutes(10)])->save();
         RateLimiter::clear($this->codeFailuresKey($user));
 
-        Mail::to($user->email)->send(new ResetPinMail($user, $code));
+        self::sendCode($user, new ResetPinMail($user, $code), 'code secret oublié', $code);
 
         return ['message' => 'Un code de vérification a été envoyé à ' . $user->email];
     }
 
-    /** Code reçu par e-mail → nouveau code secret, compteur d'erreurs et blocage remis à zéro */
+    /** Code reçu par e-mail (connecté) → nouveau code secret, compteur d'erreurs et blocage remis à zéro */
     public function resetPin(User $user, string $code, string $pin): array
     {
         if ($user->pin_reset_code === null) {
@@ -74,75 +182,22 @@ class SecurityService
             throw ValidationException::withMessages(['code' => 'Code incorrect. Il vous reste ' . (self::MAX_CODE_ATTEMPTS - $failures) . ' essai(s).']);
         }
 
-        $user->forceFill([
-            'pin_hash'             => Hash::make($pin),
-            'pin_failed_attempts'  => 0,
-            'pin_locked_until'     => null,
-            'pin_reset_code'       => null,
-            'pin_reset_expires_at' => null,
-        ])->save();
+        $this->storePin($user, $pin);
+        $user->forceFill(['pin_reset_code' => null, 'pin_reset_expires_at' => null])->save();
         RateLimiter::clear($this->codeFailuresKey($user));
 
         return ['message' => 'Code secret réinitialisé.', 'has_pin' => true];
     }
 
-    /**
-     * Vérifie le code secret envoyé dans X-Confirm-Pin.
-     *
-     * @return array{0: int, 1: array}|null null si le code est bon, sinon [statut HTTP, corps de l'erreur]
-     */
-    public function checkPin(User $user, string $pin): ?array
-    {
-        return DB::transaction(function () use ($user, $pin) {
-            $user = User::whereKey($user->id)->lockForUpdate()->first();
-
-            if (!$user->hasPin()) {
-                return [403, ['code' => 'pin_not_set', 'message' => 'Créez d\'abord votre code secret.']];
-            }
-            if ($user->pin_locked_until?->isFuture()) {
-                return [423, $this->lockedBody((int) ceil(now()->diffInSeconds($user->pin_locked_until)))];
-            }
-
-            if (preg_match('/^\d{4}$/', $pin) && Hash::check($pin, $user->pin_hash)) {
-                if ($user->pin_failed_attempts > 0 || $user->pin_locked_until !== null) {
-                    $user->forceFill(['pin_failed_attempts' => 0, 'pin_locked_until' => null])->save();
-                }
-                return null;
-            }
-
-            $attempts = $user->pin_failed_attempts + 1;
-            if ($attempts >= self::MAX_PIN_ATTEMPTS) {
-                $user->forceFill(['pin_failed_attempts' => 0, 'pin_locked_until' => now()->addSeconds(self::PIN_LOCK_SECONDS)])->save();
-                return [423, $this->lockedBody(self::PIN_LOCK_SECONDS)];
-            }
-
-            $user->forceFill(['pin_failed_attempts' => $attempts])->save();
-
-            return [403, ['code' => 'invalid_pin', 'message' => 'Code secret incorrect.', 'attempts_left' => self::MAX_PIN_ATTEMPTS - $attempts]];
-        });
-    }
-
     // ── Appareils de confiance ────────────────────────────────
 
-    public function registerDevice(User $user, string $password, string $name): array
-    {
-        $this->checkPassword($user, $password);
-
-        $token = Str::random(64);
-        $device = $user->devices()->create(['name' => $name, 'token_hash' => UserDevice::hashToken($token)]);
-
-        return ['message' => 'Appareil enregistré.', 'device_token' => $token, 'device_id' => $device->id];
-    }
-
-    /** Connexion par empreinte : même réponse que /auth/login */
+    /** Connexion par empreinte : même réponse que /auth/login (jeton renouvelé) */
     public function biometricLogin(string $token): array
     {
         $device = UserDevice::findActive($token)
-            ?? throw new \Exception('Appareil non reconnu : connectez-vous avec votre mot de passe.', 401);
+            ?? throw new ApiException('Appareil non reconnu : connectez-vous avec votre code secret.', 401, 'device_invalid');
 
-        $device->update(['last_used_at' => now()]);
-
-        return $this->authService->issueToken($device->user);
+        return $this->startSession($device->user, $device, null);
     }
 
     /** Appareil actif appartenant à cet utilisateur (null sinon) */
@@ -156,11 +211,11 @@ class SecurityService
     public function revokeDevice(User $user, ?string $token): array
     {
         $device = $this->ownedDevice($user, $token)
-            ?? throw new \Exception('Appareil non reconnu.', 403);
+            ?? throw new ApiException('Appareil non reconnu.', 403, 'device_invalid');
 
         $device->update(['revoked_at' => now()]);
 
-        return ['message' => 'Appareil révoqué : la connexion par empreinte est désactivée sur ce téléphone.'];
+        return ['message' => 'Appareil révoqué : ce téléphone devra être vérifié à nouveau.'];
     }
 
     public static function revokeAllDevices(User $user): void
@@ -168,18 +223,21 @@ class SecurityService
         $user->devices()->active()->update(['revoked_at' => now()]);
     }
 
-    // ── Outils ────────────────────────────────────────────────
+    // ── Codes e-mail ──────────────────────────────────────────
 
-    private function checkPassword(User $user, string $password): void
+    public static function generateCode(): string
     {
-        if (!Hash::check($password, $user->password)) {
-            throw ValidationException::withMessages(['password' => 'Mot de passe incorrect.']);
-        }
+        return str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
     }
 
-    private function lockedBody(int $retryAfter): array
+    /** Envoie un code par e-mail ; en local, l'écrit aussi dans les logs (comptes de test sans vraie adresse) */
+    public static function sendCode(User $user, Mailable $mail, string $purpose, string $code): void
     {
-        return ['code' => 'pin_locked', 'message' => 'Trop d\'essais. Code bloqué.', 'retry_after' => $retryAfter];
+        Mail::to($user->email)->send($mail);
+
+        if (app()->isLocal()) {
+            Log::info("Code « $purpose » pour {$user->email} : $code");
+        }
     }
 
     private function codeFailuresKey(User $user): string

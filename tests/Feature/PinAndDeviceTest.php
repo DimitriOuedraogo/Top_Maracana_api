@@ -2,17 +2,25 @@
 
 namespace Tests\Feature;
 
+use App\Mail\DeviceCodeMail;
+use App\Mail\ResetPasswordMail;
 use App\Mail\ResetPinMail;
+use App\Mail\VerifyEmailMail;
 use App\Models\Competition;
 use App\Models\User;
 use App\Models\UserDevice;
 use App\Rules\StrongPin;
+use App\Services\SecurityService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Tymon\JWTAuth\Facades\JWTAuth;
 use Tests\TestCase;
 
+/**
+ * Connexion par e-mail + code secret, vérification d'un nouveau téléphone,
+ * empreinte (jeton d'appareil) et confirmation des actions sensibles.
+ */
 class PinAndDeviceTest extends TestCase
 {
     use RefreshDatabase;
@@ -30,9 +38,9 @@ class PinAndDeviceTest extends TestCase
         $this->organizer = $this->user('orga@test.com', 'organizer');
     }
 
-    private function user(string $email, string $role): User
+    private function user(string $email, string $role, string $pin = '2580'): User
     {
-        return User::forceCreate(['name' => $email, 'email' => $email, 'password' => Hash::make('password'), 'role' => $role, 'email_verified_at' => now()]);
+        return User::forceCreate(['name' => $email, 'email' => $email, 'pin_hash' => Hash::make($pin), 'role' => $role, 'email_verified_at' => now()]);
     }
 
     private function as(User $user, array $headers = []): array
@@ -43,9 +51,17 @@ class PinAndDeviceTest extends TestCase
         return ['Authorization' => 'Bearer ' . JWTAuth::fromUser($user)] + $headers;
     }
 
-    private function withPin(string $pin = '2580'): void
+    /** Téléphone déjà reconnu pour ce compte : renvoie son device_token */
+    private function knownPhone(User $user): string
     {
-        $this->postJson('/api/auth/pin', ['pin' => $pin, 'password' => 'password'], $this->as($this->organizer))->assertOk();
+        return app(SecurityService::class)->startSession($user, null, 'Pixel 8')['device_token'];
+    }
+
+    private function login(string $pin, ?string $deviceToken = null, string $email = 'orga@test.com')
+    {
+        $this->app['auth']->forgetGuards();
+
+        return $this->postJson('/api/auth/login', ['email' => $email, 'pin' => $pin, 'device_token' => $deviceToken, 'device_name' => 'Pixel 8']);
     }
 
     private function confirm(array $headers)
@@ -53,13 +69,28 @@ class PinAndDeviceTest extends TestCase
         return $this->deleteJson(self::PROTECTED, [], $this->as($this->organizer, $headers));
     }
 
-    private function device(User $user): string
+    /** Dernier code à 6 chiffres envoyé par ce type d'e-mail */
+    private function sentCode(string $mailable): string
     {
-        return $this->postJson('/api/auth/devices', ['password' => 'password', 'device_name' => 'Pixel 8'], $this->as($user))
-            ->assertCreated()->json('device_token');
+        $code = null;
+        Mail::assertSent($mailable, function ($mail) use (&$code) {
+            $code = $mail->code;
+            return true;
+        });
+
+        return $code;
     }
 
-    // ── Code secret ───────────────────────────────────────────
+    private function assertSession($response, User $user): void
+    {
+        $response->assertOk()
+            ->assertJsonStructure(['access_token', 'token_type', 'expires_in', 'device_token', 'device_id', 'user' => ['id', 'email', 'role', 'has_pin', 'must_change_pin']])
+            ->assertJsonPath('user.id', $user->id)
+            ->assertJsonPath('user.has_pin', true);
+        $this->assertGreaterThanOrEqual(64, strlen($response->json('device_token')));
+    }
+
+    // ── Inscription ───────────────────────────────────────────
 
     public function test_codes_trop_faciles(): void
     {
@@ -71,95 +102,207 @@ class PinAndDeviceTest extends TestCase
         }
     }
 
-    public function test_creation_du_code_secret(): void
+    public function test_inscription_avec_un_code_secret_puis_verification_de_l_e_mail(): void
     {
-        $this->getJson('/api/auth/me', $this->as($this->organizer))->assertJsonPath('user.has_pin', false);
+        $body = ['name' => 'Awa', 'email' => 'awa@test.com', 'role' => 'team_manager'];
 
-        $this->postJson('/api/auth/pin', ['pin' => '1234', 'password' => 'password'], $this->as($this->organizer))
-            ->assertStatus(422)->assertJsonPath('errors.pin.0', 'Ce code secret est trop facile à deviner : évitez les chiffres identiques et les suites (1234, 4321…).');
-        $this->postJson('/api/auth/pin', ['pin' => '12a', 'password' => 'password'], $this->as($this->organizer))
-            ->assertStatus(422)->assertJsonPath('errors.pin.0', 'Le code secret doit contenir exactement 4 chiffres.');
-        $this->postJson('/api/auth/pin', ['pin' => '2580', 'password' => 'mauvais'], $this->as($this->organizer))
-            ->assertStatus(422)->assertJsonPath('errors.password.0', 'Mot de passe incorrect.');
-        $this->assertNull($this->organizer->fresh()->pin_hash);
+        // Refus sur d'autres adresses (inscription limitée à 3 par e-mail et par 10 minutes)
+        $this->postJson('/api/auth/register', ['email' => 'faible@test.com', 'pin' => '1111'] + $body)->assertStatus(422)
+            ->assertJsonPath('code', 'validation_failed')
+            ->assertJsonPath('errors.pin.0', 'Ce code secret est trop facile à deviner : évitez les chiffres identiques et les suites (1234, 4321…).');
+        $this->postJson('/api/auth/register', ['email' => 'court@test.com', 'pin' => '12a'] + $body)->assertStatus(422)
+            ->assertJsonPath('errors.pin.0', 'Le code secret doit contenir exactement 4 chiffres.');
+        $this->postJson('/api/auth/register', ['email' => 'mdp@test.com', 'password' => 'password123', 'password_confirmation' => 'password123'] + $body)
+            ->assertStatus(422)->assertJsonValidationErrors(['pin']); // plus de mot de passe
 
-        $this->postJson('/api/auth/pin', ['pin' => '2580', 'password' => 'password'], $this->as($this->organizer))
-            ->assertOk()->assertJsonPath('has_pin', true);
+        $this->postJson('/api/auth/register', $body + ['pin' => '2580'])->assertCreated()->assertJsonPath('user.has_pin', true);
+        $user = User::where('email', 'awa@test.com')->sole();
+        $this->assertNull($user->password);
+        $this->assertTrue(Hash::check('2580', $user->pin_hash));
 
-        $hash = $this->organizer->fresh()->pin_hash;
-        $this->assertNotSame('2580', $hash);
-        $this->assertTrue(Hash::check('2580', $hash));
-        $this->getJson('/api/auth/me', $this->as($this->organizer))->assertJsonPath('user.has_pin', true);
-        $this->postJson('/api/auth/login', ['email' => 'orga@test.com', 'password' => 'password'])->assertJsonPath('user.has_pin', true);
+        // E-mail non vérifié : 403 et nouveau code envoyé (comportement inchangé)
+        $this->login('2580', null, 'awa@test.com')->assertStatus(403)->assertJsonPath('code', 'email_not_verified');
+
+        // Vérification de l'e-mail : connecté directement, ce téléphone devient reconnu
+        $response = $this->postJson('/api/auth/verify-email', ['email' => 'awa@test.com', 'code' => $this->sentCode(VerifyEmailMail::class), 'device_name' => 'Tecno Spark']);
+        $this->assertSession($response, $user);
+        $response->assertJsonPath('user.must_change_pin', false);
+        $this->assertSame('Tecno Spark', UserDevice::find($response->json('device_id'))->name);
+
+        $this->login('2580', $response->json('device_token'), 'awa@test.com')->assertOk();
     }
 
-    // ── Confirmation des actions sensibles ────────────────────
+    // ── Connexion ─────────────────────────────────────────────
 
-    public function test_428_sans_header_et_403_sans_code_secret(): void
+    public function test_connexion_sur_un_telephone_connu_renouvelle_le_jeton(): void
     {
-        $this->confirm([])->assertStatus(428)
-            ->assertJsonPath('code', 'confirmation_required')
-            ->assertJsonPath('message', 'Confirmez cette action avec votre code secret ou votre empreinte.');
-        $this->confirm(['X-Confirm-Pin' => '2580'])->assertStatus(403)->assertJsonPath('code', 'pin_not_set');
+        $token = $this->knownPhone($this->organizer);
+        $deviceId = UserDevice::sole()->id;
 
-        // Les autres routes protégées aussi
-        $this->putJson('/api/matches/00000000-0000-0000-0000-000000000000/result', [], $this->as($this->organizer))
-            ->assertStatus(428)->assertJsonPath('code', 'confirmation_required');
-        $this->patchJson('/api/registrations/00000000-0000-0000-0000-000000000000/approve', [], $this->as($this->organizer))
-            ->assertStatus(428);
+        $response = $this->login('2580', $token);
+        $this->assertSession($response, $this->organizer);
+        $response->assertJsonPath('device_id', $deviceId);
+        $newToken = $response->json('device_token');
+        $this->assertNotSame($token, $newToken);
 
-        // Interrupteur désactivé (ancienne app) : pas de confirmation exigée
-        config(['security.confirm_actions' => false]);
-        $this->confirm([])->assertNotFound();
+        // Jeton renouvelé : l'ancien ne vaut plus rien, le nouveau sert à la session suivante
+        $this->login('2580', $token)->assertStatus(403)->assertJsonPath('code', 'device_verification_required');
+        $this->login('2580', $newToken)->assertOk();
+        $this->assertSame(1, UserDevice::count());
     }
 
-    public function test_bon_code_passe_et_mauvais_code_bloque_apres_5_erreurs(): void
+    public function test_nouveau_telephone_puis_verify_device(): void
     {
-        $this->withPin();
-        $competition = Competition::create(['organizer_id' => $this->organizer->id, 'name' => 'Brouillon', 'location' => 'Ouaga',
-            'start_date' => '2026-12-01', 'max_teams' => 8, 'players_per_team' => 5, 'status' => 'draft']);
+        $this->postJson('/api/auth/verify-device', ['email' => 'orga@test.com', 'code' => '123456', 'device_name' => 'Pixel 8'])
+            ->assertStatus(400)->assertJsonPath('code', 'no_pending_code'); // pas de code sans un bon code secret
 
-        $this->deleteJson("/api/competitions/{$competition->id}", [], $this->as($this->organizer, ['X-Confirm-Pin' => '2580']))->assertOk();
-        $this->assertNull(Competition::find($competition->id));
+        // Jeton d'un autre compte : téléphone inconnu pour celui-ci
+        $otherToken = $this->knownPhone($this->user('autre@test.com', 'organizer'));
+        $this->login('2580', $otherToken)->assertStatus(403)
+            ->assertExactJson(['success' => false, 'code' => 'device_verification_required', 'message' => 'Nouveau téléphone : un code a été envoyé à orga@test.com']);
+        $code = $this->sentCode(DeviceCodeMail::class);
+        $this->assertTrue(Hash::check($code, $this->organizer->fresh()->device_code)); // stocké hashé
 
-        // Un bon code remet le compteur à zéro
-        $this->confirm(['X-Confirm-Pin' => '1111'])->assertStatus(403)->assertJsonPath('attempts_left', 4);
-        $this->confirm(['X-Confirm-Pin' => '2580'])->assertNotFound();
-        $this->assertSame(0, $this->organizer->fresh()->pin_failed_attempts);
+        // Relance de la connexion juste après : pas de second e-mail
+        $this->login('2580')->assertStatus(403);
+        Mail::assertSentCount(1);
+        $this->postJson('/api/auth/resend-device-code', ['email' => 'orga@test.com'])->assertStatus(429)
+            ->assertJsonPath('code', 'too_many_requests')->assertJsonPath('retry_after', 60);
+
+        $wrong = $code === '000000' ? '111111' : '000000';
+        $this->postJson('/api/auth/verify-device', ['email' => 'orga@test.com', 'code' => $wrong, 'device_name' => 'Pixel 8'])
+            ->assertStatus(400)
+            ->assertJsonPath('code', 'invalid_code')
+            ->assertJsonPath('message', 'Code incorrect. Il vous reste 4 essai(s).')
+            ->assertJsonPath('attempts_left', 4);
+
+        $response = $this->postJson('/api/auth/verify-device', ['email' => 'orga@test.com', 'code' => $code, 'device_name' => 'Pixel 8']);
+        $this->assertSession($response, $this->organizer);
+        $this->assertNull($this->organizer->fresh()->device_code); // code à usage unique
+
+        // Ce téléphone est désormais reconnu
+        $this->login('2580', $response->json('device_token'))->assertOk();
+    }
+
+    public function test_renvoi_du_code_nouveau_telephone_et_expiration(): void
+    {
+        $this->postJson('/api/auth/resend-device-code', ['email' => 'orga@test.com'])
+            ->assertStatus(400)->assertJsonPath('code', 'no_pending_code');
+
+        $this->login('2580')->assertStatus(403);
+        $this->travel(61)->seconds();
+        $this->postJson('/api/auth/resend-device-code', ['email' => 'orga@test.com'])->assertOk();
+        Mail::assertSent(DeviceCodeMail::class, 2);
+
+        $this->travel(11)->minutes();
+        $this->postJson('/api/auth/verify-device', ['email' => 'orga@test.com', 'code' => $this->sentCode(DeviceCodeMail::class), 'device_name' => 'Pixel 8'])
+            ->assertStatus(400)->assertJsonPath('code', 'code_expired');
+    }
+
+    public function test_mauvais_code_secret_puis_blocage_au_5e_essai(): void
+    {
+        $token = $this->knownPhone($this->organizer);
 
         foreach ([4, 3, 2, 1] as $left) {
-            $this->confirm(['X-Confirm-Pin' => '0000'])->assertStatus(403)
+            $this->login('0000', $token)->assertStatus(401)
                 ->assertJsonPath('code', 'invalid_pin')
                 ->assertJsonPath('message', 'Code secret incorrect.')
                 ->assertJsonPath('attempts_left', $left);
         }
-        $this->confirm(['X-Confirm-Pin' => '0000'])->assertStatus(423)
+        $this->login('0000', $token)->assertStatus(423)
             ->assertExactJson(['success' => false, 'code' => 'pin_locked', 'message' => 'Trop d\'essais. Code bloqué.', 'retry_after' => 900]);
 
-        // Bloqué : même le bon code est refusé, jusqu'à la fin des 15 minutes
-        $this->travel(10)->minutes();
-        $this->confirm(['X-Confirm-Pin' => '2580'])->assertStatus(423)->assertJsonPath('retry_after', 300);
-        $this->travel(6)->minutes();
-        $this->confirm(['X-Confirm-Pin' => '2580'])->assertNotFound();
+        // Bloqué : même le bon code est refusé pendant 15 minutes (et le compteur est partagé avec la confirmation)
+        $this->travel(2)->minutes();
+        $this->login('2580', $token)->assertStatus(423)->assertJsonPath('retry_after', 780);
+        $this->confirm(['X-Confirm-Pin' => '2580'])->assertStatus(423);
+
+        $this->travel(14)->minutes();
+        $this->login('2580', $token)->assertOk();
     }
 
-    public function test_code_oublie_puis_reset_debloque(): void
+    // ── Code secret oublié (non connecté) ─────────────────────
+
+    public function test_reset_session_revocation_des_autres_telephones_et_deblocage(): void
     {
-        $this->withPin();
-        foreach (range(1, 5) as $i) {
+        $first = $this->knownPhone($this->organizer);
+        $second = $this->knownPhone($this->organizer);
+        $other = $this->knownPhone($this->user('autre@test.com', 'organizer'));
+        foreach (range(1, 5) as $ignored) {
+            $this->confirm(['X-Confirm-Pin' => '0000']);
+        }
+        $this->assertNotNull($this->organizer->fresh()->pin_locked_until);
+
+        $this->postJson('/api/auth/forgot-password', ['email' => 'orga@test.com'])->assertOk();
+        $this->postJson('/api/auth/verify-reset-code', ['email' => 'orga@test.com', 'code' => $this->sentCode(ResetPasswordMail::class)])->assertOk();
+        $this->postJson('/api/auth/reset-password', ['email' => 'orga@test.com', 'code' => $this->sentCode(ResetPasswordMail::class), 'pin' => '1234', 'device_name' => 'Pixel 8'])
+            ->assertStatus(422)->assertJsonValidationErrors(['pin']); // code trop facile
+
+        $response = $this->postJson('/api/auth/reset-password', ['email' => 'orga@test.com', 'code' => $this->sentCode(ResetPasswordMail::class), 'pin' => '1357', 'device_name' => 'Pixel 8']);
+        $this->assertSession($response, $this->organizer);
+
+        $user = $this->organizer->fresh();
+        $this->assertNull($user->pin_locked_until);
+        $this->assertSame(0, $user->pin_failed_attempts);
+        $this->assertTrue(Hash::check('1357', $user->pin_hash));
+
+        // Autres téléphones révoqués, celui-ci reconnu ; l'autre compte n'est pas touché
+        foreach ([$first, $second] as $revoked) {
+            $this->postJson('/api/auth/biometric', ['device_token' => $revoked])->assertStatus(401)->assertJsonPath('code', 'device_invalid');
+        }
+        $this->login('1357', $response->json('device_token'))->assertOk();
+        $this->postJson('/api/auth/biometric', ['device_token' => $other])->assertOk();
+    }
+
+    // ── Changer son code (connecté) ───────────────────────────
+
+    public function test_changer_son_code_avec_un_code_actuel_faux(): void
+    {
+        $this->postJson('/api/auth/pin', ['current_pin' => '0000', 'pin' => '1357'], $this->as($this->organizer))
+            ->assertStatus(403)
+            ->assertJsonPath('code', 'invalid_pin')
+            ->assertJsonPath('attempts_left', 4);
+        $this->assertSame(1, $this->organizer->fresh()->pin_failed_attempts); // même compteur que la connexion
+
+        $this->postJson('/api/auth/pin', ['current_pin' => '2580', 'pin' => '2580'], $this->as($this->organizer))
+            ->assertStatus(422)->assertJsonPath('errors.pin.0', 'Le nouveau code secret doit être différent de l\'actuel.');
+        $this->postJson('/api/auth/pin', ['current_pin' => '2580', 'pin' => '4321'], $this->as($this->organizer))
+            ->assertStatus(422)->assertJsonValidationErrors(['pin']);
+        $this->assertTrue(Hash::check('2580', $this->organizer->fresh()->pin_hash));
+    }
+
+    public function test_commande_de_developpement_et_must_change_pin_remis_a_false(): void
+    {
+        $this->artisan('users:dev-pin')->assertSuccessful();
+        $user = $this->organizer->fresh();
+        $this->assertTrue($user->must_change_pin);
+        $this->assertTrue(Hash::check('1234', $user->pin_hash)); // règle des codes faibles contournée
+
+        $token = $this->knownPhone($this->organizer);
+        $this->login('1234', $token)->assertOk()->assertJsonPath('user.must_change_pin', true);
+
+        $this->postJson('/api/auth/pin', ['current_pin' => '1234', 'pin' => '2580'], $this->as($this->organizer))
+            ->assertOk()->assertJsonPath('user.must_change_pin', false);
+        $this->getJson('/api/auth/me', $this->as($this->organizer))->assertJsonPath('user.must_change_pin', false);
+
+        // Jamais en production
+        $this->app['env'] = 'production';
+        $this->artisan('users:dev-pin')->assertFailed();
+        $this->assertFalse($this->organizer->fresh()->must_change_pin);
+    }
+
+    // ── Code secret oublié (connecté) ─────────────────────────
+
+    public function test_code_oublie_connecte_puis_reset_debloque(): void
+    {
+        foreach (range(1, 5) as $ignored) {
             $this->confirm(['X-Confirm-Pin' => '0000']);
         }
         $this->confirm(['X-Confirm-Pin' => '2580'])->assertStatus(423);
 
         $this->postJson('/api/auth/pin/forgot', [], $this->as($this->organizer))->assertOk();
-        $code = null;
-        Mail::assertSent(ResetPinMail::class, function (ResetPinMail $mail) use (&$code) {
-            $code = $mail->code;
-            return $mail->hasTo('orga@test.com');
-        });
-        // Code e-mail stocké hashé
-        $this->assertNotSame($code, $this->organizer->fresh()->pin_reset_code);
-        $this->assertTrue(Hash::check($code, $this->organizer->fresh()->pin_reset_code));
+        $code = $this->sentCode(ResetPinMail::class);
+        $this->assertTrue(Hash::check($code, $this->organizer->fresh()->pin_reset_code)); // stocké hashé
 
         $wrong = $code === '000000' ? '111111' : '000000';
         $this->postJson('/api/auth/pin/reset', ['code' => $wrong, 'pin' => '1357'], $this->as($this->organizer))
@@ -167,80 +310,58 @@ class PinAndDeviceTest extends TestCase
 
         $this->postJson('/api/auth/pin/reset', ['code' => $code, 'pin' => '1357'], $this->as($this->organizer))
             ->assertOk()->assertJsonPath('has_pin', true);
-        $this->assertSame(0, $this->organizer->fresh()->pin_failed_attempts);
         $this->confirm(['X-Confirm-Pin' => '1357'])->assertNotFound(); // débloqué, nouveau code
-        $this->confirm(['X-Confirm-Pin' => '2580'])->assertStatus(403);  // l'ancien ne marche plus
+        $this->confirm(['X-Confirm-Pin' => '2580'])->assertStatus(403);
 
-        // Code e-mail déjà utilisé, puis expiré
         $this->postJson('/api/auth/pin/reset', ['code' => $code, 'pin' => '1357'], $this->as($this->organizer))
             ->assertStatus(422)->assertJsonPath('errors.code.0', 'Aucun code valide. Demandez-en un nouveau.');
     }
 
-    public function test_code_e_mail_expire(): void
-    {
-        $this->postJson('/api/auth/pin/forgot', [], $this->as($this->organizer))->assertOk();
-        $code = null;
-        Mail::assertSent(ResetPinMail::class, function (ResetPinMail $mail) use (&$code) {
-            $code = $mail->code;
-            return true;
-        });
+    // ── Confirmation des actions sensibles ────────────────────
 
-        $this->travel(11)->minutes();
-        $this->postJson('/api/auth/pin/reset', ['code' => $code, 'pin' => '1357'], $this->as($this->organizer))
-            ->assertStatus(422)->assertJsonPath('errors.code.0', 'Code expiré. Demandez-en un nouveau.');
-        $this->assertNull($this->organizer->fresh()->pin_hash);
+    public function test_428_sans_header_et_confirmation_par_code_secret(): void
+    {
+        $this->confirm([])->assertStatus(428)
+            ->assertJsonPath('code', 'confirmation_required')
+            ->assertJsonPath('message', 'Confirmez cette action avec votre code secret ou votre empreinte.');
+        $this->putJson('/api/matches/00000000-0000-0000-0000-000000000000/result', [], $this->as($this->organizer))
+            ->assertStatus(428)->assertJsonPath('code', 'confirmation_required');
+
+        $competition = Competition::create(['organizer_id' => $this->organizer->id, 'name' => 'Brouillon', 'location' => 'Ouaga',
+            'start_date' => '2026-12-01', 'max_teams' => 8, 'players_per_team' => 5, 'status' => 'draft']);
+        $this->confirm(['X-Confirm-Pin' => '1111'])->assertStatus(403)->assertJsonPath('code', 'invalid_pin')->assertJsonPath('attempts_left', 4);
+        $this->deleteJson("/api/competitions/{$competition->id}", [], $this->as($this->organizer, ['X-Confirm-Pin' => '2580']))->assertOk();
+        $this->assertSame(0, $this->organizer->fresh()->pin_failed_attempts); // un bon code remet le compteur à zéro
+
+        // Compte sans code secret (avant la commande de développement)
+        $legacy = User::forceCreate(['name' => 'L', 'email' => 'legacy@test.com', 'role' => 'organizer', 'email_verified_at' => now()]);
+        $this->deleteJson(self::PROTECTED, [], $this->as($legacy, ['X-Confirm-Pin' => '2580']))->assertStatus(403)->assertJsonPath('code', 'pin_not_set');
+
+        // Interrupteur désactivé (ancienne app) : pas de confirmation exigée
+        config(['security.confirm_actions' => false]);
+        $this->confirm([])->assertNotFound();
     }
 
-    // ── Empreinte : jeton d'appareil ──────────────────────────
-
-    public function test_jeton_d_appareil_connexion_confirmation_et_revocation(): void
+    public function test_jeton_d_appareil_empreinte_confirmation_et_revocation(): void
     {
-        $this->postJson('/api/auth/devices', ['password' => 'mauvais', 'device_name' => 'Pixel 8'], $this->as($this->organizer))
-            ->assertStatus(422)->assertJsonPath('errors.password.0', 'Mot de passe incorrect.');
+        $token = $this->knownPhone($this->organizer);
 
-        $this->withPin();
-        $response = $this->postJson('/api/auth/devices', ['password' => 'password', 'device_name' => 'Pixel 8'], $this->as($this->organizer))
-            ->assertCreated()->assertJsonStructure(['device_token', 'device_id']);
+        // Empreinte : même réponse que /auth/login, jeton renouvelé
+        $response = $this->postJson('/api/auth/biometric', ['device_token' => $token]);
+        $this->assertSession($response, $this->organizer);
         $token = $response->json('device_token');
-        $this->assertGreaterThanOrEqual(64, strlen($token));
-        $this->assertSame(hash('sha256', $token), UserDevice::find($response->json('device_id'))->token_hash); // jamais en clair
-
-        // Connexion par empreinte : même réponse que /auth/login
-        $this->app['auth']->forgetGuards();
-        $this->postJson('/api/auth/biometric', ['device_token' => $token])->assertOk()
-            ->assertJsonStructure(['access_token', 'token_type', 'expires_in', 'user' => ['id', 'email', 'role', 'has_pin']])
-            ->assertJsonPath('user.id', $this->organizer->id)
-            ->assertJsonPath('user.has_pin', true);
+        $this->assertSame(hash('sha256', $token), UserDevice::sole()->token_hash); // jamais en clair
 
         // Confirmation par le jeton, uniquement pour son propriétaire
         $this->confirm(['X-Device-Token' => $token])->assertNotFound();
-        $other = $this->user('autre@test.com', 'organizer');
-        $this->deleteJson(self::PROTECTED, [], $this->as($other, ['X-Device-Token' => $token]))
+        $this->deleteJson(self::PROTECTED, [], $this->as($this->user('autre@test.com', 'organizer'), ['X-Device-Token' => $token]))
             ->assertStatus(403)->assertJsonPath('code', 'device_invalid');
-        $this->confirm(['X-Device-Token' => 'inconnu'])->assertStatus(403)->assertJsonPath('code', 'device_invalid');
 
-        // Révocation de ce téléphone
+        // Oublier ce téléphone
         $this->deleteJson('/api/auth/devices/current', [], $this->as($this->organizer, ['X-Device-Token' => $token]))->assertOk();
         $this->app['auth']->forgetGuards();
         $this->postJson('/api/auth/biometric', ['device_token' => $token])->assertStatus(401)->assertJsonPath('code', 'device_invalid');
         $this->confirm(['X-Device-Token' => $token])->assertStatus(403)->assertJsonPath('code', 'device_invalid');
-        $this->deleteJson('/api/auth/devices/current', [], $this->as($this->organizer, ['X-Device-Token' => $token]))->assertStatus(403);
-    }
-
-    public function test_reinitialisation_du_mot_de_passe_revoque_les_jetons(): void
-    {
-        $first = $this->device($this->organizer);
-        $second = $this->device($this->organizer);
-        $other = $this->device($this->user('autre@test.com', 'organizer'));
-
-        $this->organizer->forceFill(['password_reset_code' => '123456', 'password_reset_expires_at' => now()->addMinutes(10)])->save();
-        $this->postJson('/api/auth/reset-password', [
-            'email' => 'orga@test.com', 'code' => '123456', 'password' => 'nouveau-mdp', 'password_confirmation' => 'nouveau-mdp',
-        ])->assertOk();
-
-        foreach ([$first, $second] as $token) {
-            $this->postJson('/api/auth/biometric', ['device_token' => $token])->assertStatus(401);
-        }
-        $this->postJson('/api/auth/biometric', ['device_token' => $other])->assertOk(); // autre compte : intact
+        $this->login('2580', $token)->assertStatus(403)->assertJsonPath('code', 'device_verification_required');
     }
 }

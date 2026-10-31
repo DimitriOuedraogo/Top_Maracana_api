@@ -15,16 +15,16 @@ class StorePinRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'pin'      => ['required', new StrongPin()],
-            'password' => 'required|string',
+            'current_pin' => 'required',
+            'pin'         => ['required', new StrongPin()],
         ];
     }
 
     public function messages(): array
     {
         return [
-            'pin.required'      => 'Le code secret est obligatoire.',
-            'password.required' => 'Le mot de passe est obligatoire.',
+            'current_pin.required' => 'Le code secret actuel est obligatoire.',
+            'pin.required'         => 'Le nouveau code secret est obligatoire.',
         ];
     }
 }

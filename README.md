@@ -143,6 +143,10 @@ php artisan competitions:refresh-end-dates
 envoie `X-Confirm-Pin` / `X-Device-Token` n'est pas publiée (sinon l'ancienne app reçoit 428 sur
 les saisies de match), puis passer à `CONFIRM_ACTIONS=true`.
 
+En **développement uniquement**, pour les comptes créés avant le code secret :
+`php artisan users:dev-pin` donne le code `1234` à tous les comptes (à changer à la connexion,
+`must_change_pin = true`). La commande refuse de tourner en production.
+
 Faire une **sauvegarde de la base** avant (snapshot Render). Les deux commandes peuvent être
 relancées sans risque : elles ne refont rien si tout est déjà à jour.
 
@@ -196,10 +200,26 @@ Authorization: Bearer <token>
 
 ### Flux d'authentification
 
-1. `POST /api/auth/register` — Inscription
-2. `POST /api/auth/verify-email` — Vérification par code OTP reçu par email
-3. `POST /api/auth/login` — Connexion → retourne le token JWT
-4. Utiliser le token dans toutes les requêtes protégées
+Plus de mot de passe : connexion par **e-mail + code secret à 4 chiffres**. Un téléphone
+inconnu est vérifié une fois par un code à 6 chiffres envoyé par e-mail.
+
+1. `POST /api/auth/register` `{name, email, role, pin}` — inscription, code envoyé par e-mail
+2. `POST /api/auth/verify-email` `{email, code, device_name}` — **session** (connecté, téléphone reconnu)
+3. `POST /api/auth/login` `{email, pin, device_token?, device_name}` :
+   téléphone connu → **session** ; sinon `403 device_verification_required` + code par e-mail,
+   puis `POST /api/auth/verify-device` `{email, code, device_name}` → **session**
+4. Utiliser `access_token` dans toutes les requêtes protégées
+
+**Session** : `{access_token, token_type, expires_in, user {…, has_pin, must_change_pin}, device_token, device_id}`.
+Le `device_token` (jeton du téléphone, stocké hashé) est **renouvelé à chaque session** :
+l'app enregistre celui reçu (connexion suivante, empreinte, `X-Device-Token`).
+
+Toutes les erreurs ont un champ `code` (`invalid_pin` + `attempts_left`, `pin_locked` + `retry_after`,
+`device_verification_required`, `invalid_code`, `code_expired`, `validation_failed`, `too_many_requests`…).
+5 mauvais codes secrets (connexion, changement de code ou confirmation) bloquent le code 15 minutes.
+
+En environnement `local`, chaque code envoyé par e-mail est aussi écrit dans `storage/logs/laravel.log`
+(comptes de test sans vraie adresse).
 
 ### Rôles utilisateurs
 
@@ -217,23 +237,24 @@ Authorization: Bearer <token>
 
 | Méthode | Endpoint | Auth | Description |
 |---------|----------|------|-------------|
-| POST | `/api/auth/register` | — | Inscription |
-| POST | `/api/auth/login` | — | Connexion |
-| POST | `/api/auth/verify-email` | — | Vérification email (OTP) |
-| POST | `/api/auth/resend-verification` | — | Renvoi du code OTP |
-| POST | `/api/auth/forgot-password` | — | Demande de reset |
-| POST | `/api/auth/verify-reset-code` | — | Vérification OTP de reset |
-| POST | `/api/auth/reset-password` | — | Réinitialisation du mot de passe |
+| POST | `/api/auth/register` | — | Inscription (`name`, `email`, `role`, `pin`) |
+| POST | `/api/auth/login` | — | Connexion (`email`, `pin`, `device_token?`, `device_name`) → session |
+| POST | `/api/auth/verify-email` | — | Vérification e-mail (`email`, `code`, `device_name`) → session |
+| POST | `/api/auth/resend-verification` | — | Renvoi du code de vérification |
+| POST | `/api/auth/verify-device` | — | Nouveau téléphone (`email`, `code`, `device_name`) → session |
+| POST | `/api/auth/resend-device-code` | — | Renvoi du code nouveau téléphone (60 s minimum) |
+| POST | `/api/auth/forgot-password` | — | Code secret oublié : code par e-mail |
+| POST | `/api/auth/verify-reset-code` | — | Vérification du code de réinitialisation |
+| POST | `/api/auth/reset-password` | — | Nouveau code secret (`email`, `code`, `pin`, `device_name`) → session, autres téléphones révoqués |
+| POST | `/api/auth/biometric` | — | Connexion par empreinte (`device_token`) → session |
 | POST | `/api/auth/logout` | ✅ | Déconnexion |
 | POST | `/api/auth/refresh` | ✅ | Rafraîchir le token |
 | GET | `/api/auth/me` | ✅ | Profil connecté |
 | PATCH | `/api/auth/device-token` | ✅ | Enregistrer le token FCM |
-| POST | `/api/auth/pin` | ✅ | Créer ou remplacer le code secret (`pin`, `password`) |
-| POST | `/api/auth/pin/forgot` | ✅ | Code secret oublié : code par e-mail |
+| POST | `/api/auth/pin` | ✅ | Changer son code secret (`current_pin`, `pin`) |
+| POST | `/api/auth/pin/forgot` | ✅ | Code secret oublié (connecté) : code par e-mail |
 | POST | `/api/auth/pin/reset` | ✅ | Nouveau code secret avec le code e-mail (`code`, `pin`) |
-| POST | `/api/auth/devices` | ✅ | Activer l'empreinte : jeton d'appareil (`password`, `device_name`) |
-| POST | `/api/auth/biometric` | — | Connexion par empreinte (`device_token`) |
-| DELETE | `/api/auth/devices/current` | ✅ | Révoquer le jeton envoyé dans `X-Device-Token` |
+| DELETE | `/api/auth/devices/current` | ✅ | Oublier ce téléphone (`X-Device-Token`) |
 
 #### Actions sensibles (confirmation)
 

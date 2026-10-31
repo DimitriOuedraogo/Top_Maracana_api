@@ -8,15 +8,15 @@ use Illuminate\Support\Facades\Hash;
 class AuthRepository
 {
     /**
-     * Créer un nouvel utilisateur
+     * Créer un nouvel utilisateur (connexion par code secret, plus de mot de passe)
      */
     public function create(array $data): User
     {
-        return User::create([
+        return User::forceCreate([
             'name'     => $data['name'],
             'email'    => $data['email'],
-            'password' => Hash::make($data['password']),
             'role'     => $data['role'] ?? 'team_manager',
+            'pin_hash' => Hash::make((string) $data['pin']),
         ]);
     }
 
@@ -70,15 +70,4 @@ class AuthRepository
         ]);
     }
 
-    /**
-     * Réinitialiser le mot de passe et effacer l'OTP
-     */
-    public function resetPassword(User $user, string $newPassword): void
-    {
-        $user->update([
-            'password'                   => Hash::make($newPassword),
-            'password_reset_code'        => null,
-            'password_reset_expires_at'  => null,
-        ]);
-    }
 }

@@ -21,6 +21,8 @@ Route::prefix('auth')->group(function () {
     Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:auth-mail');
     Route::post('/verify-reset-code', [AuthController::class, 'verifyResetCode'])->middleware('throttle:auth-code');
     Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:auth-code');
+    Route::post('/verify-device', [AuthController::class, 'verifyDevice'])->middleware('throttle:auth-code');
+    Route::post('/resend-device-code', [AuthController::class, 'resendDeviceCode'])->middleware('throttle:auth-mail');
     Route::post('/biometric', [SecurityController::class, 'biometric'])->middleware('throttle:auth-biometric');
 
     Route::middleware('auth:api')->group(function () {
@@ -29,11 +31,10 @@ Route::prefix('auth')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
         Route::patch('/device-token', [AuthController::class, 'updateDeviceToken']);
 
-        // Code secret et empreinte (mot de passe ou code e-mail vérifié : limités par compte)
+        // Code secret (code actuel ou code e-mail vérifié : limités par compte)
         Route::post('/pin', [SecurityController::class, 'storePin'])->middleware('throttle:auth-secure');
         Route::post('/pin/forgot', [SecurityController::class, 'forgotPin'])->middleware('throttle:auth-secure-mail');
         Route::post('/pin/reset', [SecurityController::class, 'resetPin'])->middleware('throttle:auth-secure');
-        Route::post('/devices', [SecurityController::class, 'storeDevice'])->middleware('throttle:auth-secure');
         Route::delete('/devices/current', [SecurityController::class, 'destroyCurrentDevice']);
     });
 });

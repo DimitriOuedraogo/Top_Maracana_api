@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\StrongPin;
 use Illuminate\Foundation\Http\FormRequest;
 
 class ResetPasswordRequest extends FormRequest
@@ -16,7 +17,8 @@ class ResetPasswordRequest extends FormRequest
         return [
             'email'    => 'required|email',
             'code'     => 'required|string|size:6',
-            'password' => 'required|string|min:8|confirmed',
+            'pin'         => ['required', new StrongPin()],
+            'device_name' => 'required|string|max:100',
         ];
     }
 
@@ -27,9 +29,9 @@ class ResetPasswordRequest extends FormRequest
             'email.email'        => 'Format d\'email invalide.',
             'code.required'      => 'Le code est obligatoire.',
             'code.size'          => 'Le code doit contenir exactement 6 caractères.',
-            'password.required'  => 'Le nouveau mot de passe est obligatoire.',
-            'password.min'       => 'Le mot de passe doit contenir au moins 8 caractères.',
-            'password.confirmed' => 'La confirmation du mot de passe ne correspond pas.',
+            'pin.required'         => 'Le nouveau code secret est obligatoire.',
+            'device_name.required' => 'Le nom du téléphone est obligatoire.',
+            'device_name.max'      => 'Le nom du téléphone ne peut pas dépasser 100 caractères.',
         ];
     }
 }

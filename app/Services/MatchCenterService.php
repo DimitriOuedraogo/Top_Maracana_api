@@ -189,6 +189,10 @@ class MatchCenterService
         }
 
         $penalties = null;
+        $knockoutDraw = $match->round_type !== 'group' && (int) $data['home_score'] === (int) $data['away_score'];
+        if ($knockoutDraw && !isset($data['home_penalty'], $data['away_penalty'])) {
+            throw new \Exception('Match nul en phase finale : indiquez les tirs au but des deux équipes.', 422);
+        }
         if (isset($data['home_penalty'], $data['away_penalty'])) {
             if ($match->round_type === 'group') {
                 throw new \Exception('Les tirs au but ne sont pas autorisés en phase de groupes.', 422);

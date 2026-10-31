@@ -460,6 +460,11 @@ class MatchCenterTest extends TestCase
         $this->play($semi1, 2, 0);
 
         $draw = [['team_id' => $semi2->home_team_id], ['team_id' => $semi2->away_team_id]];
+        // Tirs au but absents, incomplets ou égaux : 422 en français, rien n'est enregistré
+        $this->submitResult($semi2, ['home_score' => 1, 'away_score' => 1, 'goals' => $draw])
+            ->assertStatus(422)->assertJsonPath('message', 'Match nul en phase finale : indiquez les tirs au but des deux équipes.');
+        $this->submitResult($semi2, ['home_score' => 1, 'away_score' => 1, 'goals' => $draw, 'home_penalty' => 4])
+            ->assertStatus(422)->assertJsonPath('errors.away_penalty.0', 'Indiquez les tirs au but des deux équipes.');
         $this->submitResult($semi2, ['home_score' => 1, 'away_score' => 1, 'goals' => $draw, 'home_penalty' => 3, 'away_penalty' => 3])
             ->assertStatus(422)->assertJsonPath('message', 'Les tirs au but ne peuvent pas être nuls.');
         $this->submitResult($semi2, ['home_score' => 1, 'away_score' => 1, 'goals' => [['team_id' => $semi2->home_team_id, 'player_id' => $this->player($semi1->home_team_id, 'Avant')->id]]])
@@ -468,7 +473,10 @@ class MatchCenterTest extends TestCase
         $this->submitResult($semi2, ['home_score' => 1, 'away_score' => 1, 'goals' => $draw, 'home_penalty' => 4, 'away_penalty' => 3])
             ->assertOk()
             ->assertJsonPath('next_step', 'final')
+            ->assertJsonPath('match.status', 'played')
             ->assertJsonPath('match.penalties', ['home' => 4, 'away' => 3]);
+        // Vainqueur aux tirs au but qualifié pour la finale
+        $this->assertSame($semi2->home_team_id, app(\App\Services\KnockoutService::class)->winnerOf($semi2->fresh('result')));
         $this->assertSame($semi2->home_team_id, $this->matchesOf($competition, 'final')->sole()->away_team_id);
     }
 
@@ -569,8 +577,12 @@ class MatchCenterTest extends TestCase
         $this->assertSame($expected->id, $competition->best_goalkeeper_id);
         $this->assertNotSame($this->player($first->away_team_id, 'Gardien')->id, $competition->best_goalkeeper_id); // 5 buts encaissés
 
-        // Désignation par l'organisateur
-        $goalkeeper = $this->player($first->away_team_id, 'Gardien');
+        // Désignation par l'organisateur, avec les identifiants lus dans GET /registrations
+        $players = collect($this->getJson("/api/competitions/{$competition->id}/registrations", $this->as($this->organizer))->assertOk()
+            ->json('registrations'))->flatMap(fn ($r) => $r['players']);
+        $this->assertSame($clumsy->id, $players->firstWhere('full_name', $clumsy->full_name)['id']);
+        $goalkeeper = (object) $players->firstWhere('full_name', $this->player($first->away_team_id, 'Gardien')->full_name);
+        $this->assertTrue($goalkeeper->is_goalkeeper);
         $this->patchJson("/api/competitions/{$competition->id}/awards", ['best_player_id' => $clumsy->id, 'best_goalkeeper_id' => $goalkeeper->id], $this->as($this->organizer))
             ->assertOk()
             ->assertJsonPath('awards.best_player.id', $clumsy->id)

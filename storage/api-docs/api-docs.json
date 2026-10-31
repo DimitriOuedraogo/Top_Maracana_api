@@ -2555,6 +2555,90 @@
                 }
             }
         },
+        "/competitions/{id}/scorers": {
+            "get": {
+                "tags": [
+                    "Compétitions"
+                ],
+                "summary": "Classement des buteurs d'une compétition",
+                "description": "Buts décroissants puis nom. Les buts contre son camp et les buts non attribués ne comptent pas. Liste vide si aucun but.",
+                "operationId": "0dbd6cb65557285e26d4b2e7634d2de0",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Classement",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "scorers": {
+                                            "type": "array",
+                                            "items": {
+                                                "properties": {
+                                                    "player": {
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "string",
+                                                                "format": "uuid"
+                                                            },
+                                                            "full_name": {
+                                                                "type": "string",
+                                                                "example": "Ali Traoré"
+                                                            }
+                                                        },
+                                                        "type": "object"
+                                                    },
+                                                    "team": {
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "string",
+                                                                "format": "uuid"
+                                                            },
+                                                            "name": {
+                                                                "type": "string",
+                                                                "example": "AS Ouaga"
+                                                            },
+                                                            "logo": {
+                                                                "type": "string",
+                                                                "nullable": true
+                                                            }
+                                                        },
+                                                        "type": "object"
+                                                    },
+                                                    "goals": {
+                                                        "type": "integer",
+                                                        "example": 7
+                                                    }
+                                                },
+                                                "type": "object"
+                                            }
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Compétition introuvable"
+                    }
+                }
+            }
+        },
         "/competitions/{id}/awards": {
             "patch": {
                 "tags": [

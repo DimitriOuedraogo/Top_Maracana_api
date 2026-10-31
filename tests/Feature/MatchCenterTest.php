@@ -6,6 +6,7 @@ use App\Models\AppNotification;
 use App\Models\Competition;
 use App\Models\GameMatch;
 use App\Models\MatchCorrection;
+use App\Models\MatchGoal;
 use App\Models\Player;
 use App\Models\Registration;
 use App\Models\Team;
@@ -396,6 +397,80 @@ class MatchCenterTest extends TestCase
     }
 
     // ── Prix ──────────────────────────────────────────────────
+
+    // ── Résultat saisi d'un coup ──────────────────────────────
+
+    private function submitResult(GameMatch $match, array $body)
+    {
+        return $this->putJson("/api/matches/{$match->id}/result", $body + ['goals' => [], 'cards' => []], $this->as($this->organizer));
+    }
+
+    public function test_resultat_saisi_d_un_coup_puis_corrige(): void
+    {
+        $competition = $this->launched(4);
+        $match = $this->matchesOf($competition)->first();
+        $striker = $this->player($match->home_team_id, 'Avant');
+        $rival = $this->player($match->away_team_id, 'Milieu');
+        $goals = [
+            ['team_id' => $match->home_team_id, 'player_id' => $striker->id, 'own_goal' => false],
+            ['team_id' => $match->home_team_id, 'player_id' => $rival->id, 'own_goal' => true], // contre son camp d'un joueur extérieur : compte pour le domicile
+            ['team_id' => $match->away_team_id, 'player_id' => null, 'own_goal' => false],        // but non attribué
+        ];
+
+        // Refus : rien n'est écrit
+        $this->submitResult($match, ['home_score' => 3, 'away_score' => 1, 'goals' => $goals])
+            ->assertStatus(422)->assertJsonPath('message', 'Le score ne correspond pas aux buts saisis.');
+        $outsider = $this->player(Team::whereNotIn('id', [$match->home_team_id, $match->away_team_id])->value('id'), 'Avant');
+        $this->submitResult($match, ['home_score' => 2, 'away_score' => 1, 'goals' => $goals, 'cards' => [['player_id' => $outsider->id, 'type' => 'yellow_card']]])
+            ->assertStatus(422)->assertJsonPath('message', 'Carton n°1 : ce joueur ne fait pas partie des joueurs inscrits pour ce match.');
+        $this->submitResult($match, ['home_score' => 1, 'away_score' => 1, 'goals' => [$goals[0], $goals[2]], 'home_penalty' => 4, 'away_penalty' => 3])
+            ->assertStatus(422)->assertJsonPath('message', 'Les tirs au but ne sont pas autorisés en phase de groupes.');
+        $this->submitResult($match, ['home_score' => 0, 'away_score' => 0, 'home_penalty' => 4])
+            ->assertStatus(422)->assertJsonValidationErrors(['away_penalty' => 'deux équipes']);
+        $this->assertSame('scheduled', $match->fresh()->status);
+        $this->assertSame(0, MatchGoal::where('match_id', $match->id)->count());
+
+        // Match programmé : enregistré et clôturé
+        $this->submitResult($match, ['home_score' => 2, 'away_score' => 1, 'goals' => $goals, 'cards' => [['player_id' => $rival->id, 'type' => 'yellow_card']]])
+            ->assertOk()
+            ->assertJsonPath('message', 'Résultat enregistré.')
+            ->assertJsonPath('next_step', null)
+            ->assertJsonPath('match.status', 'played')
+            ->assertJsonPath('match.score', ['home' => 2, 'away' => 1])
+            ->assertJsonCount(4, 'match.events');
+        $this->assertSame(3, DB::table('group_team')->where('team_id', $match->home_team_id)->value('points'));
+        $this->assertTrue(collect($this->pushes)->contains(fn ($p) => $p[3]['type'] === 'match_result' && $p[3]['match_id'] === $match->id));
+
+        // Match terminé : correction tracée, buts et cartons remplacés
+        $this->submitResult($match, ['home_score' => 0, 'away_score' => 0])
+            ->assertOk()
+            ->assertJsonPath('message', 'Résultat corrigé.')
+            ->assertJsonPath('match.score', ['home' => 0, 'away' => 0])
+            ->assertJsonCount(0, 'match.events');
+        $this->assertSame(1, DB::table('group_team')->where('team_id', $match->home_team_id)->value('points'));
+        $this->assertSame('result_replaced', MatchCorrection::where('match_id', $match->id)->sole()->action);
+        $this->assertTrue(collect($this->pushes)->contains(fn ($p) => $p[3]['type'] === 'result_corrected' && $p[3]['match_id'] === $match->id));
+    }
+
+    public function test_resultat_d_un_coup_en_phase_finale_avec_tirs_au_but(): void
+    {
+        $competition = $this->launched(8);
+        $this->matchesOf($competition)->each(fn ($m) => $this->play($m, 1, 0));
+        [$semi1, $semi2] = $this->matchesOf($competition, 'semi')->all();
+        $this->play($semi1, 2, 0);
+
+        $draw = [['team_id' => $semi2->home_team_id], ['team_id' => $semi2->away_team_id]];
+        $this->submitResult($semi2, ['home_score' => 1, 'away_score' => 1, 'goals' => $draw, 'home_penalty' => 3, 'away_penalty' => 3])
+            ->assertStatus(422)->assertJsonPath('message', 'Les tirs au but ne peuvent pas être nuls.');
+        $this->submitResult($semi2, ['home_score' => 1, 'away_score' => 1, 'goals' => [['team_id' => $semi2->home_team_id, 'player_id' => $this->player($semi1->home_team_id, 'Avant')->id]]])
+            ->assertStatus(422)->assertJsonPath('message', 'But n°1 : ce joueur ne fait pas partie des joueurs inscrits pour ce match.');
+
+        $this->submitResult($semi2, ['home_score' => 1, 'away_score' => 1, 'goals' => $draw, 'home_penalty' => 4, 'away_penalty' => 3])
+            ->assertOk()
+            ->assertJsonPath('next_step', 'final')
+            ->assertJsonPath('match.penalties', ['home' => 4, 'away' => 3]);
+        $this->assertSame($semi2->home_team_id, $this->matchesOf($competition, 'final')->sole()->away_team_id);
+    }
 
     public function test_programme_avec_score_des_matchs(): void
     {

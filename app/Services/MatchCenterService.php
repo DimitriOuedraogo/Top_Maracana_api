@@ -104,7 +104,7 @@ class MatchCenterService
             $match = $this->refreshScore($match);
 
             if ($isCorrection) {
-                $this->applyCorrection($match, $before, 'event_added', $event);
+                $this->applyCorrection($match, $before, 'event_added', $event, MatchPresenter::penalties($match));
             }
 
             broadcast(new MatchEventAdded($match, $event, $isCorrection))->toOthers();
@@ -137,7 +137,7 @@ class MatchCenterService
             $match = $this->refreshScore($match);
 
             if ($isCorrection) {
-                $this->applyCorrection($match, $before, 'event_removed', $event);
+                $this->applyCorrection($match, $before, 'event_removed', $event, MatchPresenter::penalties($match));
             }
 
             broadcast(new MatchEventRemoved($match, ['event' => $event, 'is_correction' => $isCorrection]))->toOthers();
@@ -149,6 +149,121 @@ class MatchCenterService
                 'match'   => MatchPresenter::detail($match),
             ];
         });
+    }
+
+    // ── Résultat complet saisi d'un coup ──────────────────────
+    /**
+     * Vérifie le résultat envoyé (joueurs inscrits, score = buts, tirs au but) sans rien écrire.
+     *
+     * @return array{goals: array, cards: array, penalties: ?array}
+     */
+    public function resolveResult(GameMatch $match, array $data): array
+    {
+        $goals = [];
+        foreach ($data['goals'] as $i => $goal) {
+            $ownGoal = (bool) ($goal['own_goal'] ?? false);
+            // Ici team_id est l'équipe créditée (pour un contre son camp : l'adversaire du joueur)
+            $withPlayer = !empty($goal['player_id']);
+            [, $creditedTeamId] = $this->atPosition('But', $i, fn () => $this->resolveTeams($match,
+                ['type' => 'goal'] + ($withPlayer ? ['team_id' => null] : []) + $goal, $ownGoal));
+            if ($withPlayer && !empty($goal['team_id']) && $goal['team_id'] !== $creditedTeamId) {
+                throw new \Exception('But n°' . ($i + 1) . ' : l\'équipe créditée ne correspond pas au buteur' . ($ownGoal ? ' (contre son camp : c\'est l\'adversaire du joueur).' : '.'), 422);
+            }
+            $goals[] = ['team_id' => $creditedTeamId, 'player_id' => $goal['player_id'] ?? null, 'own_goal' => $ownGoal, 'minute' => $goal['minute'] ?? null];
+        }
+
+        $byTeam = collect($goals)->countBy('team_id');
+        if (($byTeam[$match->home_team_id] ?? 0) !== (int) $data['home_score'] || ($byTeam[$match->away_team_id] ?? 0) !== (int) $data['away_score']) {
+            throw new \Exception('Le score ne correspond pas aux buts saisis.', 422);
+        }
+
+        $cards = [];
+        $sentOff = [];
+        foreach ($data['cards'] ?? [] as $i => $card) {
+            [$playerTeamId] = $this->atPosition('Carton', $i, fn () => $this->resolveTeams($match, $card, false));
+            if ($card['type'] === 'red_card' && !empty($sentOff[$card['player_id']])) {
+                throw new \Exception('Carton n°' . ($i + 1) . ' : ce joueur a déjà reçu un carton rouge.', 422);
+            }
+            $sentOff[$card['player_id']] = $card['type'] === 'red_card' || !empty($sentOff[$card['player_id']]);
+            $cards[] = ['team_id' => $playerTeamId, 'player_id' => $card['player_id'], 'card_type' => $card['type'] === 'red_card' ? 'red' : 'yellow', 'minute' => $card['minute'] ?? null];
+        }
+
+        $penalties = null;
+        if (isset($data['home_penalty'], $data['away_penalty'])) {
+            if ($match->round_type === 'group') {
+                throw new \Exception('Les tirs au but ne sont pas autorisés en phase de groupes.', 422);
+            }
+            if ((int) $data['home_score'] !== (int) $data['away_score']) {
+                throw new \Exception('Les tirs au but ne sont nécessaires qu\'en cas de match nul.', 422);
+            }
+            if ((int) $data['home_penalty'] === (int) $data['away_penalty']) {
+                throw new \Exception('Les tirs au but ne peuvent pas être nuls.', 422);
+            }
+            $penalties = ['home' => (int) $data['home_penalty'], 'away' => (int) $data['away_penalty']];
+        }
+
+        return ['goals' => $goals, 'cards' => $cards, 'penalties' => $penalties];
+    }
+
+    /** Remplace buts, cartons et tirs au but par ceux de resolveResult() */
+    public function writeResult(GameMatch $match, array $resolved): GameMatch
+    {
+        MatchGoal::where('match_id', $match->id)->delete();
+        MatchCard::where('match_id', $match->id)->delete();
+        foreach ($resolved['goals'] as $goal) {
+            MatchGoal::create(['match_id' => $match->id] + $goal);
+        }
+        foreach ($resolved['cards'] as $card) {
+            MatchCard::create(['match_id' => $match->id] + $card);
+        }
+
+        $match = $this->refreshScore($match);
+        $match->result->update([
+            'home_penalty_score' => $resolved['penalties']['home'] ?? null,
+            'away_penalty_score' => $resolved['penalties']['away'] ?? null,
+        ]);
+
+        return $match->fresh(MatchPresenter::RELATIONS);
+    }
+
+    /** Match terminé : remplace tout le résultat (règles de correction, traçabilité, notification) */
+    public function correctResult(GameMatch $match, array $data): array
+    {
+        $resolved = $this->resolveResult($match, $data);
+
+        return DB::transaction(function () use ($match, $resolved) {
+            $before = MatchPresenter::score($match);
+            $penaltiesBefore = MatchPresenter::penalties($match);
+            $undecidedBefore = $match->round_type !== 'group' && $this->winnerFor($match, $before, $penaltiesBefore) === null;
+
+            $match = $this->writeResult($match, $resolved);
+            $event = ['type' => 'result', 'score' => MatchPresenter::score($match), 'penalties' => MatchPresenter::penalties($match)];
+            $nextStep = $this->applyCorrection($match, $before, 'result_replaced', $event, $penaltiesBefore);
+
+            broadcast(new ScoreUpdated($match))->toOthers();
+            broadcast(new ResultCorrected($match, ['action' => 'result_replaced', 'event' => $event, 'score_before' => $before]))->toOthers();
+
+            // Nul en attente des tirs au but enfin départagé : c'est le premier résultat envoyé aux capitaines
+            if ($undecidedBefore) {
+                if ($this->knockout->winnerOf($match) !== null) {
+                    NotifyMatchCaptains::dispatch($match->id, NotifyMatchCaptains::MATCH_RESULT)->afterCommit();
+                }
+            } elseif ($event['score'] !== $before || $event['penalties'] !== $penaltiesBefore) {
+                NotifyMatchCaptains::dispatch($match->id, NotifyMatchCaptains::RESULT_CORRECTED)->afterCommit();
+            }
+
+            return ['message' => 'Résultat corrigé.', 'next_step' => $nextStep, 'match' => MatchPresenter::detail($match)];
+        });
+    }
+
+    /** Préfixe l'erreur d'un élément de liste : « But n°2 : … » */
+    private function atPosition(string $label, int $index, callable $resolve): array
+    {
+        try {
+            return $resolve();
+        } catch (\Exception $e) {
+            throw new \Exception("$label n°" . ($index + 1) . ' : ' . lcfirst($e->getMessage()), $e->getCode());
+        }
     }
 
     // ── Matchs du jour de l'organisateur ──────────────────────
@@ -257,9 +372,12 @@ class MatchCenterService
     /**
      * Règles de correction d'un match terminé (lève 422, la transaction est alors annulée),
      * puis mise à jour du classement / de la phase finale et traçabilité.
+     *
+     * @return string|null étape suivante de la phase finale (voir KnockoutService::advance)
      */
-    private function applyCorrection(GameMatch $match, array $before, string $action, array $event): void
+    private function applyCorrection(GameMatch $match, array $before, string $action, array $event, ?array $penaltiesBefore): ?string
     {
+        $nextStep = null;
         $competition = Competition::find($match->competition_id);
         $after = MatchPresenter::score($match);
 
@@ -273,8 +391,7 @@ class MatchCenterService
 
             $this->standings->recompute($match->group_id);
         } else {
-            $penalties = MatchPresenter::penalties($match);
-            $winnerBefore = $this->winnerFor($match, $before, $penalties);
+            $winnerBefore = $this->winnerFor($match, $before, $penaltiesBefore);
             $winnerAfter = $this->knockout->winnerOf($match);
 
             $nextRound = CompetitionFormat::nextRound($match->round_type);
@@ -289,7 +406,7 @@ class MatchCenterService
                 $this->finisher->refreshTopScorer($competition);
             } elseif ($winnerBefore !== $winnerAfter) {
                 // Tour pas encore créé : il le sera avec le nouveau vainqueur (ou attend les tirs au but)
-                $this->knockout->advance($match);
+                $nextStep = $this->knockout->advance($match);
             }
         }
 
@@ -301,6 +418,8 @@ class MatchCenterService
             'score_before' => $before,
             'score_after'  => $after,
         ]);
+
+        return $nextStep;
     }
 
     private function afterScoreChange(GameMatch $match, array $before, bool $isCorrection, string $action, array $event): void

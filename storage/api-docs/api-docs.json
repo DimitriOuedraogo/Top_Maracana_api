@@ -4989,6 +4989,128 @@
                 ]
             }
         },
+        "/matches/{id}/result": {
+            "put": {
+                "tags": [
+                    "Centre de match"
+                ],
+                "summary": "Saisir le résultat complet d'un match en une fois (match non suivi en direct, ou correction)",
+                "description": "Remplace tous les buts, cartons et tirs au but du match. home_score / away_score doivent correspondre aux buts envoyés (sinon 422). Match programmé ou en cours : enregistré puis clôturé (classement, tour suivant, push match_result) ; réponse de /close + match. Match terminé : correction (mêmes règles que /events, traçabilité, push result_corrected) ; réponse { message, next_step, match }.",
+                "operationId": "d14e5e358953d23821ec24d3d5cf582f",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "home_score",
+                                    "away_score",
+                                    "goals"
+                                ],
+                                "properties": {
+                                    "home_score": {
+                                        "type": "integer",
+                                        "example": 2
+                                    },
+                                    "away_score": {
+                                        "type": "integer",
+                                        "example": 1
+                                    },
+                                    "goals": {
+                                        "type": "array",
+                                        "items": {
+                                            "properties": {
+                                                "team_id": {
+                                                    "description": "Équipe créditée ; obligatoire pour un but non attribué",
+                                                    "type": "string",
+                                                    "format": "uuid",
+                                                    "nullable": true
+                                                },
+                                                "player_id": {
+                                                    "type": "string",
+                                                    "format": "uuid",
+                                                    "nullable": true
+                                                },
+                                                "own_goal": {
+                                                    "type": "boolean",
+                                                    "example": false
+                                                },
+                                                "minute": {
+                                                    "type": "integer",
+                                                    "nullable": true
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "cards": {
+                                        "type": "array",
+                                        "items": {
+                                            "properties": {
+                                                "player_id": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "type": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "yellow_card",
+                                                        "red_card"
+                                                    ]
+                                                },
+                                                "minute": {
+                                                    "type": "integer",
+                                                    "nullable": true
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "home_penalty": {
+                                        "type": "integer",
+                                        "example": null,
+                                        "nullable": true
+                                    },
+                                    "away_penalty": {
+                                        "type": "integer",
+                                        "example": null,
+                                        "nullable": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Résultat enregistré ou corrigé"
+                    },
+                    "403": {
+                        "description": "Pas l'organisateur"
+                    },
+                    "422": {
+                        "description": "Score différent des buts, joueur non inscrit, tirs au but invalides, correction refusée…"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/matches/{id}/start": {
             "post": {
                 "tags": [

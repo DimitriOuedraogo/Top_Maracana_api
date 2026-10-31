@@ -79,6 +79,7 @@ Route::middleware('auth:api')->group(function () {
     Route::post('/matches/{id}/start', [MatchController::class, 'start']);
     Route::post('/matches/{id}/events', [MatchController::class, 'storeEvent']);
     Route::delete('/matches/{id}/events/{eventId}', [MatchController::class, 'destroyEvent']);
+    Route::put('/matches/{id}/result', [MatchController::class, 'submitResult']);
     Route::get('/organizer/matches/today', [MatchController::class, 'today']);
     Route::patch('/competitions/{id}/awards', [CompetitionController::class, 'updateAwards']);
     Route::post('/matches/{id}/penalties', [KnockoutController::class, 'addPenalties']);

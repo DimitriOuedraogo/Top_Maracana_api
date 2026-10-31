@@ -149,6 +149,33 @@ class MatchService
         });
     }
 
+    /**
+     * Résultat complet saisi d'un coup (match non suivi en direct) : buts, cartons, tirs au but.
+     * Match pas encore terminé : enregistré puis clôturé. Match terminé : correction.
+     */
+    public function submitResult(string $matchId, array $data): array
+    {
+        $match = $this->center->findForOrganizer($matchId);
+
+        if ($match->status === 'played') {
+            return $this->center->correctResult($match, $data);
+        }
+        if ($match->status === 'postponed') {
+            throw new \Exception('Ce match est reporté.', 422);
+        }
+        if ($match->competition->status !== 'ongoing') {
+            throw new \Exception('Ce Maracana n\'a pas encore démarré : son calendrier n\'est pas encore généré.', 422);
+        }
+
+        $resolved = $this->center->resolveResult($match, $data);
+
+        return DB::transaction(function () use ($match, $resolved) {
+            $this->center->writeResult($match, $resolved);
+
+            return ['message' => 'Résultat enregistré.'] + $this->closeMatch($match->id);
+        });
+    }
+
     // Anciennes routes : un match terminé ne se modifie pas par /goals ou /cards (corrections : /events)
     private function rejectIfPlayed(string $matchId): void
     {

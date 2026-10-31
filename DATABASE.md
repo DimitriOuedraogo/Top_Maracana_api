@@ -225,7 +225,7 @@ Buts marqués dans un match.
 | team_id | uuid FK | Équipe **à qui le but compte** (pour un contre son camp : l'adversaire du joueur) |
 | player_id | uuid FK nullable | Buteur (null : but non attribué) ; pour un contre son camp, le joueur qui l'a marqué |
 | own_goal | boolean | But contre son camp (exclu du classement des buteurs) |
-| minute | integer | Minute du but |
+| minute | integer nullable | Minute du but (null : but reconstitué ou résultat saisi sans les minutes) |
 
 ---
 
@@ -239,7 +239,7 @@ Cartons distribués dans un match.
 | player_id | uuid FK | Joueur sanctionné |
 | team_id | uuid FK | Équipe du joueur |
 | card_type | enum | `yellow` / `red` |
-| minute | integer | Minute du carton |
+| minute | integer nullable | Minute du carton (null : résultat saisi sans les minutes) |
 
 ---
 
@@ -251,8 +251,8 @@ Trace des corrections faites sur un match déjà clôturé.
 | id | uuid | Clé primaire |
 | match_id | uuid FK | Référence vers `game_matches.id` |
 | user_id | uuid FK nullable | Organisateur qui a corrigé |
-| action | string | `event_added` / `event_removed` |
-| event | json | L'événement ajouté ou supprimé (`id`, `type`, `minute`, `player`, `team_id`, `own_goal`) |
+| action | string | `event_added` / `event_removed` / `result_replaced` |
+| event | json | L'événement ajouté ou supprimé (`id`, `type`, `minute`, `player`, `team_id`, `own_goal`), ou `{type: "result", score, penalties}` pour un résultat remplacé d'un coup |
 | score_before / score_after | json | `{ home, away }` avant et après |
 | created_at | timestamp | Date de la correction |
 

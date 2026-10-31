@@ -7,6 +7,7 @@ use Illuminate\Http\JsonResponse;
 use App\Http\Requests\Matches\AddCardRequest;
 use App\Http\Requests\Matches\AddGoalRequest;
 use App\Http\Requests\Matches\StoreMatchEventRequest;
+use App\Http\Requests\Matches\SubmitMatchResultRequest;
 use App\Services\MatchCenterService;
 use App\Services\MatchService;
 
@@ -376,6 +377,46 @@ class MatchController extends Controller
         try {
             $result = $this->matchService->closeMatch($id);
             return response()->json(['success' => true, ...$result], 200);
+        } catch (\Exception $e) {
+            return $this->handleException($e);
+        }
+    }
+
+    /**
+     * @OA\Put(
+     *     path="/matches/{id}/result",
+     *     summary="Saisir le résultat complet d'un match en une fois (match non suivi en direct, ou correction)",
+     *     description="Remplace tous les buts, cartons et tirs au but du match. home_score / away_score doivent correspondre aux buts envoyés (sinon 422). Match programmé ou en cours : enregistré puis clôturé (classement, tour suivant, push match_result) ; réponse de /close + match. Match terminé : correction (mêmes règles que /events, traçabilité, push result_corrected) ; réponse { message, next_step, match }.",
+     *     tags={"Centre de match"},
+     *     security={{"bearerAuth":{}}},
+     *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string", format="uuid")),
+     *     @OA\RequestBody(required=true, @OA\JsonContent(
+     *         required={"home_score", "away_score", "goals"},
+     *         @OA\Property(property="home_score", type="integer", example=2),
+     *         @OA\Property(property="away_score", type="integer", example=1),
+     *         @OA\Property(property="goals", type="array", @OA\Items(
+     *             @OA\Property(property="team_id", type="string", format="uuid", nullable=true, description="Équipe créditée ; obligatoire pour un but non attribué"),
+     *             @OA\Property(property="player_id", type="string", format="uuid", nullable=true),
+     *             @OA\Property(property="own_goal", type="boolean", example=false),
+     *             @OA\Property(property="minute", type="integer", nullable=true)
+     *         )),
+     *         @OA\Property(property="cards", type="array", @OA\Items(
+     *             @OA\Property(property="player_id", type="string", format="uuid"),
+     *             @OA\Property(property="type", type="string", enum={"yellow_card", "red_card"}),
+     *             @OA\Property(property="minute", type="integer", nullable=true)
+     *         )),
+     *         @OA\Property(property="home_penalty", type="integer", nullable=true, example=null),
+     *         @OA\Property(property="away_penalty", type="integer", nullable=true, example=null)
+     *     )),
+     *     @OA\Response(response=200, description="Résultat enregistré ou corrigé"),
+     *     @OA\Response(response=403, description="Pas l'organisateur"),
+     *     @OA\Response(response=422, description="Score différent des buts, joueur non inscrit, tirs au but invalides, correction refusée…")
+     * )
+     */
+    public function submitResult(SubmitMatchResultRequest $request, string $id): JsonResponse
+    {
+        try {
+            return response()->json(['success' => true, ...$this->matchService->submitResult($id, $request->validated())], 200);
         } catch (\Exception $e) {
             return $this->handleException($e);
         }

@@ -19,6 +19,7 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <env name="CONFIRM_ACTIONS" value="false"/>
         <!-- Indépendant du .env local (qui peut contenir une URL ngrok) -->
         <env name="APP_URL" value="http://localhost"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>

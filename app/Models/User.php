@@ -36,12 +36,16 @@ class User extends Authenticatable implements JWTSubject
         'password',
         'email_verification_code',
         'password_reset_code',
+        'pin_hash',
+        'pin_reset_code',
     ];
 
     protected $casts = [
         'email_verified_at' => 'datetime',
         'email_verification_expires_at' => 'datetime',
         'password_reset_expires_at' => 'datetime',
+        'pin_locked_until' => 'datetime',
+        'pin_reset_expires_at' => 'datetime',
     ];
 
     // -----------------------------------------------
@@ -63,6 +67,16 @@ class User extends Authenticatable implements JWTSubject
     // -----------------------------------------------
     // Helper methods
     // -----------------------------------------------
+
+    public function devices(): HasMany
+    {
+        return $this->hasMany(UserDevice::class);
+    }
+
+    public function hasPin(): bool
+    {
+        return $this->pin_hash !== null;
+    }
 
     public function isAdmin(): bool
     {

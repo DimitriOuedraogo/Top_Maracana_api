@@ -5649,6 +5649,237 @@
                 ]
             }
         },
+        "/auth/pin": {
+            "post": {
+                "tags": [
+                    "Sécurité"
+                ],
+                "summary": "Créer ou remplacer le code secret (4 chiffres)",
+                "description": "Mot de passe exigé. Refusé : pas exactement 4 chiffres, chiffres identiques (0000…), suites croissantes ou décroissantes (1234, 4321…).",
+                "operationId": "a4be645cd09f46b1b994eb8477513ae7",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "pin",
+                                    "password"
+                                ],
+                                "properties": {
+                                    "pin": {
+                                        "type": "string",
+                                        "example": "2580"
+                                    },
+                                    "password": {
+                                        "type": "string",
+                                        "format": "password"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "{ success, message, has_pin: true }"
+                    },
+                    "422": {
+                        "description": "Code invalide ou trop facile (errors.pin), mot de passe incorrect (errors.password)"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/auth/pin/forgot": {
+            "post": {
+                "tags": [
+                    "Sécurité"
+                ],
+                "summary": "Code secret oublié : envoie un code de vérification à 6 chiffres par e-mail (valable 10 minutes)",
+                "operationId": "30a63615556696a215de7d1fdc28d925",
+                "responses": {
+                    "200": {
+                        "description": "E-mail envoyé"
+                    },
+                    "429": {
+                        "description": "Trop de demandes"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/auth/pin/reset": {
+            "post": {
+                "tags": [
+                    "Sécurité"
+                ],
+                "summary": "Remplacer le code secret avec le code reçu par e-mail (débloque le code secret)",
+                "operationId": "4cd564a683249a22df08e62be2192692",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "code",
+                                    "pin"
+                                ],
+                                "properties": {
+                                    "code": {
+                                        "type": "string",
+                                        "example": "482913"
+                                    },
+                                    "pin": {
+                                        "type": "string",
+                                        "example": "2580"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "{ success, message, has_pin: true }"
+                    },
+                    "422": {
+                        "description": "Code e-mail faux ou expiré (errors.code), code secret invalide (errors.pin)"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/auth/devices": {
+            "post": {
+                "tags": [
+                    "Sécurité"
+                ],
+                "summary": "Activer l'empreinte sur ce téléphone : renvoie un jeton d'appareil (à garder dans le stockage sécurisé)",
+                "operationId": "b3fc2d30d70ef56bf0ec8d422a7798e6",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "password",
+                                    "device_name"
+                                ],
+                                "properties": {
+                                    "password": {
+                                        "type": "string",
+                                        "format": "password"
+                                    },
+                                    "device_name": {
+                                        "type": "string",
+                                        "example": "Samsung A54"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "{ success, message, device_token, device_id }"
+                    },
+                    "422": {
+                        "description": "Mot de passe incorrect (errors.password)"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/auth/biometric": {
+            "post": {
+                "tags": [
+                    "Sécurité"
+                ],
+                "summary": "Connexion par empreinte avec le jeton d'appareil (même réponse que /auth/login)",
+                "operationId": "7b04cc043de5b52466518f0d2d310d44",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "device_token"
+                                ],
+                                "properties": {
+                                    "device_token": {
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "{ success, message, access_token, token_type, expires_in, user (avec has_pin) }"
+                    },
+                    "401": {
+                        "description": "Jeton invalide ou révoqué : { code: device_invalid, message }"
+                    },
+                    "429": {
+                        "description": "Trop de tentatives"
+                    }
+                }
+            }
+        },
+        "/auth/devices/current": {
+            "delete": {
+                "tags": [
+                    "Sécurité"
+                ],
+                "summary": "Désactiver l'empreinte sur ce téléphone (révoque le jeton envoyé dans X-Device-Token)",
+                "operationId": "7dbdce08c5497cf8263362c981b33422",
+                "parameters": [
+                    {
+                        "name": "X-Device-Token",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Jeton révoqué"
+                    },
+                    "403": {
+                        "description": "Jeton inconnu, déjà révoqué ou d'un autre compte : { code: device_invalid }"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/teams": {
             "get": {
                 "tags": [
@@ -6340,6 +6571,10 @@
         {
             "name": "Centre de match",
             "description": "Centre de match"
+        },
+        {
+            "name": "Sécurité",
+            "description": "Sécurité"
         }
     ]
 }

@@ -117,11 +117,15 @@ class AuthService
             throw new \Exception('Email non vérifié. Un nouveau code a été envoyé à ' . $user->email, 403);
         }
 
-        $token = JWTAuth::fromUser($user);
+        return $this->issueToken($user);
+    }
 
+    /** Réponse de connexion (mot de passe ou empreinte) */
+    public function issueToken(User $user): array
+    {
         return [
             'message'      => 'Connexion réussie.',
-            'access_token' => $token,
+            'access_token' => JWTAuth::fromUser($user),
             'token_type'   => 'Bearer',
             'expires_in'   => config('jwt.ttl') * 60,
             'user'         => $this->formatUser($user),
@@ -251,6 +255,8 @@ class AuthService
 
         $this->authRepository->resetPassword($user, $data['password']);
         $this->resetCodeFailures($user, 'reset');
+        // Nouveau mot de passe : la connexion par empreinte doit être réactivée sur chaque téléphone
+        SecurityService::revokeAllDevices($user);
 
         return ['message' => 'Mot de passe réinitialisé avec succès. Vous pouvez maintenant vous connecter.'];
     }
@@ -276,6 +282,7 @@ class AuthService
             'email'             => $user->email,
             'role'              => $user->role,
             'email_verified_at' => $user->email_verified_at,
+            'has_pin'           => $user->hasPin(),
             'created_at'        => $user->created_at,
         ];
     }

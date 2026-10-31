@@ -27,6 +27,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // URL des logos et affiches basées sur l'adresse de la requête (après TrustProxies)
         $middleware->append(\App\Http\Middleware\UseRequestRootForPublicFiles::class);
+
+        // Actions sensibles : X-Confirm-Pin ou X-Device-Token exigé (config security.confirm_actions)
+        $middleware->alias(['confirm' => \App\Http\Middleware\ConfirmSensitiveAction::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
           $exceptions->render(function (AuthenticationException $e, Request $request) {

@@ -59,5 +59,13 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinutes(10, 3)->by('mail:' . $email($request)),
             Limit::perMinute(10)->by('mail-ip:' . $request->ip()),
         ]);
+
+        // Connexion par empreinte (jeton d'appareil)
+        RateLimiter::for('auth-biometric', fn (Request $request) => Limit::perMinute(10)->by('biometric-ip:' . $request->ip()));
+
+        // Routes connectées qui vérifient un mot de passe ou un code e-mail : par compte
+        $account = fn (Request $request) => (string) (auth('api')->id() ?? $request->ip());
+        RateLimiter::for('auth-secure', fn (Request $request) => Limit::perMinute(5)->by('secure:' . $account($request)));
+        RateLimiter::for('auth-secure-mail', fn (Request $request) => Limit::perMinutes(10, 3)->by('secure-mail:' . $account($request)));
     }
 }

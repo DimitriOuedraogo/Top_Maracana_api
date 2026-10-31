@@ -139,6 +139,10 @@ php artisan matches:backfill-goals --apply    # crée les buts « non attribués
 php artisan competitions:refresh-end-dates
 ```
 
+3. **Code secret et empreinte** : laisser `CONFIRM_ACTIONS=false` tant que la version de l'app qui
+envoie `X-Confirm-Pin` / `X-Device-Token` n'est pas publiée (sinon l'ancienne app reçoit 428 sur
+les saisies de match), puis passer à `CONFIRM_ACTIONS=true`.
+
 Faire une **sauvegarde de la base** avant (snapshot Render). Les deux commandes peuvent être
 relancées sans risque : elles ne refont rien si tout est déjà à jour.
 
@@ -224,6 +228,21 @@ Authorization: Bearer <token>
 | POST | `/api/auth/refresh` | ✅ | Rafraîchir le token |
 | GET | `/api/auth/me` | ✅ | Profil connecté |
 | PATCH | `/api/auth/device-token` | ✅ | Enregistrer le token FCM |
+| POST | `/api/auth/pin` | ✅ | Créer ou remplacer le code secret (`pin`, `password`) |
+| POST | `/api/auth/pin/forgot` | ✅ | Code secret oublié : code par e-mail |
+| POST | `/api/auth/pin/reset` | ✅ | Nouveau code secret avec le code e-mail (`code`, `pin`) |
+| POST | `/api/auth/devices` | ✅ | Activer l'empreinte : jeton d'appareil (`password`, `device_name`) |
+| POST | `/api/auth/biometric` | — | Connexion par empreinte (`device_token`) |
+| DELETE | `/api/auth/devices/current` | ✅ | Révoquer le jeton envoyé dans `X-Device-Token` |
+
+#### Actions sensibles (confirmation)
+
+Supprimer une compétition, accepter / refuser une inscription, désigner les prix et toutes les
+saisies de match (`start`, `events`, `goals`, `cards`, `close`, `result`, `penalties`) exigent
+le header `X-Confirm-Pin: 1234` ou `X-Device-Token: <jeton>`. Erreurs (champ `code`) :
+`428 confirmation_required`, `403 pin_not_set`, `403 invalid_pin` (`attempts_left`),
+`423 pin_locked` (`retry_after`, 15 minutes après 5 erreurs), `403 device_invalid`.
+Activé seulement si `CONFIRM_ACTIONS=true`.
 
 ### Compétitions
 
@@ -365,6 +384,8 @@ MAIL_USERNAME=
 MAIL_PASSWORD=
 
 JWT_SECRET=        # Généré par : php artisan jwt:secret
+
+CONFIRM_ACTIONS=false  # true : code secret / empreinte exigés sur les actions sensibles
 
 L5_SWAGGER_GENERATE_ALWAYS=true
 L5_SWAGGER_BASE_PATH=/api

@@ -23,6 +23,27 @@ Comptes utilisateurs. Deux rôles possibles : `organizer` et `team_manager`.
 | email_verification_expires_at | timestamp nullable | Expiration du code OTP |
 | password_reset_code | string nullable | Code OTP de réinitialisation |
 | password_reset_expires_at | timestamp nullable | Expiration du code reset |
+| pin_hash | string nullable | Hash du code secret à 4 chiffres (confirmation des actions sensibles) |
+| pin_failed_attempts | tinyint | Mauvais codes secrets consécutifs (blocage à 5) |
+| pin_locked_until | timestamp nullable | Code secret bloqué jusqu'à cette date (15 minutes) |
+| pin_reset_code | string nullable | Hash du code e-mail « code secret oublié » |
+| pin_reset_expires_at | timestamp nullable | Expiration de ce code (10 minutes) |
+| created_at / updated_at | timestamp | |
+
+---
+
+### `user_devices`
+
+Appareils de confiance pour la connexion par empreinte. Le jeton n'est jamais stocké en clair.
+
+| Colonne | Type | Description |
+|---|---|---|
+| id | uuid | Clé primaire (`device_id`) |
+| user_id | uuid FK | Propriétaire (suppression en cascade) |
+| name | string(100) | Nom de l'appareil |
+| token_hash | string(64) unique | SHA-256 du jeton d'appareil |
+| last_used_at | timestamp nullable | Dernière connexion ou confirmation |
+| revoked_at | timestamp nullable | Révoqué (appareil retiré, ou réinitialisation du mot de passe) |
 | created_at / updated_at | timestamp | |
 
 ---

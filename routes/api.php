@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\SecurityController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\CompetitionController;
 use App\Http\Controllers\RegistrationController;
@@ -20,12 +21,20 @@ Route::prefix('auth')->group(function () {
     Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:auth-mail');
     Route::post('/verify-reset-code', [AuthController::class, 'verifyResetCode'])->middleware('throttle:auth-code');
     Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:auth-code');
+    Route::post('/biometric', [SecurityController::class, 'biometric'])->middleware('throttle:auth-biometric');
 
     Route::middleware('auth:api')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
         Route::post('/refresh', [AuthController::class, 'refresh']);
         Route::get('/me', [AuthController::class, 'me']);
         Route::patch('/device-token', [AuthController::class, 'updateDeviceToken']);
+
+        // Code secret et empreinte (mot de passe ou code e-mail vérifié : limités par compte)
+        Route::post('/pin', [SecurityController::class, 'storePin'])->middleware('throttle:auth-secure');
+        Route::post('/pin/forgot', [SecurityController::class, 'forgotPin'])->middleware('throttle:auth-secure-mail');
+        Route::post('/pin/reset', [SecurityController::class, 'resetPin'])->middleware('throttle:auth-secure');
+        Route::post('/devices', [SecurityController::class, 'storeDevice'])->middleware('throttle:auth-secure');
+        Route::delete('/devices/current', [SecurityController::class, 'destroyCurrentDevice']);
     });
 });
 
@@ -38,7 +47,7 @@ Route::middleware('auth:api')->group(function () {
     Route::get('/competitions/{id}/knockout', [CompetitionController::class, 'knockoutMatches']);
     Route::post('/competitions/{id}/publish', [CompetitionController::class, 'publish']);
     Route::post('/competitions/{id}/poster', [CompetitionController::class, 'uploadPoster']);
-    Route::delete('/competitions/{id}', [CompetitionController::class, 'destroy']);
+    Route::delete('/competitions/{id}', [CompetitionController::class, 'destroy'])->middleware('confirm');
 });
 
 Route::get('/competitions', [CompetitionController::class, 'index']);
@@ -71,18 +80,18 @@ Route::get('/matches', [MatchController::class, 'index']);
 Route::get('/matches/{id}', [MatchController::class, 'show']);
 
 Route::middleware('auth:api')->group(function () {
-    Route::post('/matches/{id}/goals', [MatchController::class, 'addGoal']);
-    Route::post('/matches/{id}/cards', [MatchController::class, 'addCard']);
-    Route::post('/matches/{id}/close', [MatchController::class, 'closeMatch']);
+    Route::post('/matches/{id}/goals', [MatchController::class, 'addGoal'])->middleware('confirm');
+    Route::post('/matches/{id}/cards', [MatchController::class, 'addCard'])->middleware('confirm');
+    Route::post('/matches/{id}/close', [MatchController::class, 'closeMatch'])->middleware('confirm');
 
     // Centre de match (organisateur)
-    Route::post('/matches/{id}/start', [MatchController::class, 'start']);
-    Route::post('/matches/{id}/events', [MatchController::class, 'storeEvent']);
-    Route::delete('/matches/{id}/events/{eventId}', [MatchController::class, 'destroyEvent']);
-    Route::put('/matches/{id}/result', [MatchController::class, 'submitResult']);
+    Route::post('/matches/{id}/start', [MatchController::class, 'start'])->middleware('confirm');
+    Route::post('/matches/{id}/events', [MatchController::class, 'storeEvent'])->middleware('confirm');
+    Route::delete('/matches/{id}/events/{eventId}', [MatchController::class, 'destroyEvent'])->middleware('confirm');
+    Route::put('/matches/{id}/result', [MatchController::class, 'submitResult'])->middleware('confirm');
     Route::get('/organizer/matches/today', [MatchController::class, 'today']);
-    Route::patch('/competitions/{id}/awards', [CompetitionController::class, 'updateAwards']);
-    Route::post('/matches/{id}/penalties', [KnockoutController::class, 'addPenalties']);
+    Route::patch('/competitions/{id}/awards', [CompetitionController::class, 'updateAwards'])->middleware('confirm');
+    Route::post('/matches/{id}/penalties', [KnockoutController::class, 'addPenalties'])->middleware('confirm');
 
 });
 
@@ -96,8 +105,8 @@ Route::middleware('auth:api')->group(function () {
 Route::middleware('auth:api')->group(function () {
     Route::post('/competitions/{id}/register', [RegistrationController::class, 'register']);
     Route::get('/competitions/{id}/registrations', [RegistrationController::class, 'index']);
-    Route::patch('/registrations/{id}/approve', [RegistrationController::class, 'approve']);
-    Route::patch('/registrations/{id}/reject', [RegistrationController::class, 'reject']);
+    Route::patch('/registrations/{id}/approve', [RegistrationController::class, 'approve'])->middleware('confirm');
+    Route::patch('/registrations/{id}/reject', [RegistrationController::class, 'reject'])->middleware('confirm');
 });
 
 // ── Notifications ─────────────────────────────────────────

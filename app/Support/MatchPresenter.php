@@ -72,6 +72,19 @@ final class MatchPresenter
         ];
     }
 
+    /**
+     * Score d'un match du programme : score null tant que le match n'a pas commencé.
+     * Charger goals et result en amont (eager loading) pour éviter une requête par match.
+     */
+    public static function scoreboard(GameMatch $match): array
+    {
+        return [
+            'score'          => in_array($match->status, ['ongoing', 'played'], true) ? self::score($match) : null,
+            'penalties'      => self::penalties($match),
+            'current_minute' => $match->currentMinute(),
+        ];
+    }
+
     /** @return array{home: int, away: int} calculé à partir des buts */
     public static function score(GameMatch $match): array
     {

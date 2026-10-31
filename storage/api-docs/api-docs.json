@@ -2205,9 +2205,47 @@
                                                                                 "type": "string",
                                                                                 "enum": [
                                                                                     "scheduled",
-                                                                                    "played"
+                                                                                    "ongoing",
+                                                                                    "played",
+                                                                                    "postponed"
                                                                                 ],
-                                                                                "example": "scheduled"
+                                                                                "example": "played"
+                                                                            },
+                                                                            "score": {
+                                                                                "description": "Calculé à partir des buts ; null tant que le match n'a pas commencé",
+                                                                                "properties": {
+                                                                                    "home": {
+                                                                                        "type": "integer",
+                                                                                        "example": 2
+                                                                                    },
+                                                                                    "away": {
+                                                                                        "type": "integer",
+                                                                                        "example": 1
+                                                                                    }
+                                                                                },
+                                                                                "type": "object",
+                                                                                "nullable": true
+                                                                            },
+                                                                            "penalties": {
+                                                                                "description": "null sans tirs au but",
+                                                                                "properties": {
+                                                                                    "home": {
+                                                                                        "type": "integer",
+                                                                                        "example": 4
+                                                                                    },
+                                                                                    "away": {
+                                                                                        "type": "integer",
+                                                                                        "example": 3
+                                                                                    }
+                                                                                },
+                                                                                "type": "object",
+                                                                                "nullable": true
+                                                                            },
+                                                                            "current_minute": {
+                                                                                "description": "Seulement pour un match ongoing",
+                                                                                "type": "integer",
+                                                                                "example": null,
+                                                                                "nullable": true
                                                                             },
                                                                             "match_date": {
                                                                                 "description": "Date réelle du match",

@@ -397,6 +397,33 @@ class MatchCenterTest extends TestCase
 
     // ── Prix ──────────────────────────────────────────────────
 
+    public function test_programme_avec_score_des_matchs(): void
+    {
+        $competition = $this->launched(4);
+        [$played, $ongoing, $scheduled] = $this->matchesOf($competition)->all();
+        $this->play($played, 2, 1);
+        $this->at('2026-11-01 16:00:00');
+        $this->start($ongoing)->assertOk();
+        $this->at('2026-11-01 16:22:30');
+
+        \DB::enableQueryLog();
+        $response = $this->getJson("/api/competitions/{$competition->id}/matches")->assertOk();
+        $queries = count(\DB::getQueryLog());
+        \DB::disableQueryLog();
+
+        $matches = collect($response->json('programme'))->flatMap(fn ($week) => collect($week['matches'])->flatten(1))->keyBy('id');
+        $this->assertSame(['home' => 2, 'away' => 1], $matches[$played->id]['score']);
+        $this->assertNull($matches[$played->id]['penalties']);
+        $this->assertNull($matches[$played->id]['current_minute']);
+        $this->assertSame(['home' => 0, 'away' => 0], $matches[$ongoing->id]['score']);
+        $this->assertSame(23, $matches[$ongoing->id]['current_minute']);
+        $this->assertNull($matches[$scheduled->id]['score']);
+        $this->assertArrayNotHasKey('goals', $matches[$played->id]);
+
+        // Eager loading : nombre de requêtes fixe, quel que soit le nombre de matchs
+        $this->assertLessThanOrEqual(8, $queries);
+    }
+
     public function test_classement_des_buteurs(): void
     {
         $competition = $this->launched(4);

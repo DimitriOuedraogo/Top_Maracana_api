@@ -500,7 +500,16 @@ class CompetitionController extends Controller
      *                             @OA\Items(
      *                                 @OA\Property(property="id", type="string", format="uuid", example="550e8400-e29b-41d4-a716-446655440000"),
      *                                 @OA\Property(property="round_type", type="string", enum={"group","semi","final"}, example="group"),
-     *                                 @OA\Property(property="status", type="string", enum={"scheduled","played"}, example="scheduled"),
+     *                                 @OA\Property(property="status", type="string", enum={"scheduled","ongoing","played","postponed"}, example="played"),
+     *                                 @OA\Property(property="score", type="object", nullable=true, description="Calculé à partir des buts ; null tant que le match n'a pas commencé",
+     *                                     @OA\Property(property="home", type="integer", example=2),
+     *                                     @OA\Property(property="away", type="integer", example=1)
+     *                                 ),
+     *                                 @OA\Property(property="penalties", type="object", nullable=true, description="null sans tirs au but",
+     *                                     @OA\Property(property="home", type="integer", example=4),
+     *                                     @OA\Property(property="away", type="integer", example=3)
+     *                                 ),
+     *                                 @OA\Property(property="current_minute", type="integer", nullable=true, description="Seulement pour un match ongoing", example=null),
      *                                 @OA\Property(property="match_date", type="string", format="date", description="Date réelle du match", example="2026-11-07"),
      *                                 @OA\Property(property="week_number", type="integer", example=1),
      *                                 @OA\Property(property="day_of_week", type="integer", example=6, description="0=Dimanche, 6=Samedi"),
@@ -543,6 +552,8 @@ class CompetitionController extends Controller
                 'matches.homeTeam',
                 'matches.awayTeam',
                 'matches.group',
+                'matches.goals:id,match_id,team_id', // score calculé à partir des buts, en une requête
+                'matches.result',
             ])->find($id);
 
             if (!$competition) {
@@ -550,6 +561,8 @@ class CompetitionController extends Controller
             }
 
             $matchesByWeek = $competition->matches
+                ->map(fn ($match) => collect($match->toArray())->except(['goals', 'result'])->all()
+                    + \App\Support\MatchPresenter::scoreboard($match))
                 ->groupBy('week_number')
                 ->map(function ($weekMatches, $weekNumber) {
                     return [

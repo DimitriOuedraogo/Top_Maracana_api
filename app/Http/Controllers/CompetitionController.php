@@ -718,6 +718,45 @@ class CompetitionController extends Controller
     }
 
     /**
+     * @OA\Get(
+     *     path="/competitions/{id}/scorers",
+     *     summary="Classement des buteurs d'une compétition",
+     *     description="Buts décroissants puis nom. Les buts contre son camp et les buts non attribués ne comptent pas. Liste vide si aucun but.",
+     *     tags={"Compétitions"},
+     *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string", format="uuid")),
+     *     @OA\Response(
+     *         response=200,
+     *         description="Classement",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="scorers", type="array", @OA\Items(
+     *                 @OA\Property(property="player", type="object",
+     *                     @OA\Property(property="id", type="string", format="uuid"),
+     *                     @OA\Property(property="full_name", type="string", example="Ali Traoré")
+     *                 ),
+     *                 @OA\Property(property="team", type="object",
+     *                     @OA\Property(property="id", type="string", format="uuid"),
+     *                     @OA\Property(property="name", type="string", example="AS Ouaga"),
+     *                     @OA\Property(property="logo", type="string", nullable=true)
+     *                 ),
+     *                 @OA\Property(property="goals", type="integer", example=7)
+     *             ))
+     *         )
+     *     ),
+     *     @OA\Response(response=404, description="Compétition introuvable")
+     * )
+     */
+    public function scorers(string $id): JsonResponse
+    {
+        try {
+            $result = $this->competitionService->getScorers($id);
+            return response()->json(['success' => true, ...$result], 200);
+        } catch (\Exception $e) {
+            return $this->handleException($e);
+        }
+    }
+
+    /**
      * @OA\Patch(
      *     path="/competitions/{id}/awards",
      *     summary="Désigner le meilleur joueur et / ou le meilleur gardien (tournoi terminé)",

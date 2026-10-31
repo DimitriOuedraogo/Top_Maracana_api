@@ -105,7 +105,7 @@ class CompetitionFinisher
     // ── Calculs par défaut ────────────────────────────────────
 
     /** Buts marqués par joueur (sans les contre son camp ni les buts non attribués) */
-    private function goalsByPlayer(string $competitionId): array
+    public function goalsByPlayer(string $competitionId): array
     {
         return MatchGoal::whereHas('match', fn ($q) => $q->where('competition_id', $competitionId))
             ->where('own_goal', false)

@@ -397,6 +397,34 @@ class MatchCenterTest extends TestCase
 
     // ── Prix ──────────────────────────────────────────────────
 
+    public function test_classement_des_buteurs(): void
+    {
+        $competition = $this->launched(4);
+        $this->getJson("/api/competitions/{$competition->id}/scorers")->assertOk()->assertExactJson(['success' => true, 'scorers' => []]);
+
+        $match = $this->matchesOf($competition)->first();
+        $striker = $this->player($match->home_team_id, 'Avant');
+        $mid = $this->player($match->home_team_id, 'Milieu');
+        $rival = $this->player($match->away_team_id, 'Avant');
+
+        $this->start($match)->assertOk();
+        foreach ([[$striker, 5], [$striker, 6], [$rival, 7]] as [$p, $minute]) {
+            $this->event($match, ['type' => 'goal', 'player_id' => $p->id, 'minute' => $minute])->assertCreated();
+        }
+        // Contre son camp et but non attribué : absents du classement
+        $this->event($match, ['type' => 'goal', 'player_id' => $mid->id, 'own_goal' => true, 'minute' => 8])->assertCreated();
+        $this->event($match, ['type' => 'goal', 'team_id' => $match->home_team_id, 'minute' => 9])->assertCreated();
+
+        $response = $this->getJson("/api/competitions/{$competition->id}/scorers")->assertOk();
+        $this->assertSame([$striker->id, $rival->id], array_column(array_column($response->json('scorers'), 'player'), 'id'));
+        $this->assertSame(['player' => ['id' => $striker->id, 'full_name' => $striker->full_name],
+            'team' => ['id' => $match->home_team_id, 'name' => $match->homeTeam->name, 'logo' => null], 'goals' => 2],
+            $response->json('scorers.0'));
+
+        $this->getJson('/api/competitions/00000000-0000-0000-0000-000000000000/scorers')
+            ->assertNotFound()->assertJsonPath('message', 'Compétition introuvable.');
+    }
+
     public function test_prix_par_defaut_et_designation_par_l_organisateur(): void
     {
         $competition = $this->launched(4);

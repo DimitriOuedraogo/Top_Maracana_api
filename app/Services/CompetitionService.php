@@ -271,6 +271,27 @@ class CompetitionService
         ];
     }
 
+    /** Classement des buteurs : buts décroissants puis nom (sans contre son camp ni buts non attribués) */
+    public function getScorers(string $id): array
+    {
+        if (!Competition::whereKey($id)->exists()) {
+            throw new \Exception('Compétition introuvable.', 404);
+        }
+
+        $goals = $this->finisher->goalsByPlayer($id);
+
+        $scorers = \App\Models\Player::with('team')->whereIn('id', array_keys($goals))->get()
+            ->sortBy([fn ($a, $b) => $goals[$b->id] <=> $goals[$a->id], ['full_name', 'asc']])
+            ->map(fn ($p) => [
+                'player' => ['id' => $p->id, 'full_name' => $p->full_name],
+                'team'   => ['id' => $p->team->id, 'name' => $p->team->name, 'logo' => $p->team->logo],
+                'goals'  => $goals[$p->id],
+            ])
+            ->values()->all();
+
+        return ['scorers' => $scorers];
+    }
+
     public function getStatistics(string $id): array
     {
         $competition = \App\Models\Competition::with([

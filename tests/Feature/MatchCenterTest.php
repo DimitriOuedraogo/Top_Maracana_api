@@ -698,6 +698,69 @@ class MatchCenterTest extends TestCase
         $this->getJson('/api/competitions/pas-un-uuid/scorers')->assertNotFound();
     }
 
+    public function test_statistiques_des_joueurs_de_l_equipe(): void
+    {
+        $competition = $this->launched(4);
+        $match = $this->matchesOf($competition)->first();
+        $team = Team::find($match->home_team_id);
+        $manager = User::find($team->manager_id);
+        $forward = $this->player($team->id, 'Avant');
+        $midfielder = $this->player($team->id, 'Milieu');
+        $goalkeeper = $this->player($team->id, 'Gardien');
+        $opponent = $this->player($match->away_team_id, 'Avant');
+
+        // Un autre tournoi de la même équipe compte aussi
+        $other = Competition::create(['organizer_id' => $this->organizer->id, 'name' => 'Autre', 'location' => 'Bobo',
+            'start_date' => '2026-11-01', 'max_teams' => 8, 'players_per_team' => 3, 'status' => 'ongoing']);
+        $otherMatch = GameMatch::create(['competition_id' => $other->id, 'home_team_id' => $team->id, 'away_team_id' => $match->away_team_id,
+            'match_date' => '2026-11-01', 'week_number' => 1, 'day_of_week' => 0, 'match_time' => '16:00', 'round_type' => 'group', 'status' => 'played']);
+
+        MatchGoal::create(['match_id' => $match->id, 'team_id' => $team->id, 'player_id' => $forward->id, 'minute' => 10]);
+        MatchGoal::create(['match_id' => $otherMatch->id, 'team_id' => $team->id, 'player_id' => $forward->id, 'minute' => 20]);
+        MatchGoal::create(['match_id' => $match->id, 'team_id' => $team->id, 'player_id' => $midfielder->id, 'minute' => 30]);
+        // Ne comptent pas : contre son camp, but non attribué, but d'un adversaire
+        MatchGoal::create(['match_id' => $match->id, 'team_id' => $match->away_team_id, 'player_id' => $midfielder->id, 'own_goal' => true, 'minute' => 40]);
+        MatchGoal::create(['match_id' => $match->id, 'team_id' => $team->id, 'minute' => 50]);
+        MatchGoal::create(['match_id' => $match->id, 'team_id' => $match->away_team_id, 'player_id' => $opponent->id, 'minute' => 60]);
+
+        MatchCard::create(['match_id' => $match->id, 'team_id' => $team->id, 'player_id' => $forward->id, 'card_type' => 'yellow', 'minute' => 5]);
+        MatchCard::create(['match_id' => $otherMatch->id, 'team_id' => $team->id, 'player_id' => $forward->id, 'card_type' => 'yellow', 'minute' => 6]);
+        MatchCard::create(['match_id' => $otherMatch->id, 'team_id' => $team->id, 'player_id' => $forward->id, 'card_type' => 'red', 'minute' => 7]);
+        MatchCard::create(['match_id' => $match->id, 'team_id' => $match->away_team_id, 'player_id' => $opponent->id, 'card_type' => 'red', 'minute' => 8]);
+
+        // Tous les joueurs de l'équipe, y compris sans statistiques, meilleurs buteurs d'abord
+        $response = $this->getJson("/api/teams/{$team->id}/stats", $this->as($manager))->assertOk();
+        $this->assertSame([
+            'success' => true,
+            'players' => [
+                ['id' => $forward->id, 'full_name' => $forward->full_name, 'goals' => 2, 'yellow_cards' => 2, 'red_cards' => 1],
+                ['id' => $midfielder->id, 'full_name' => $midfielder->full_name, 'goals' => 1, 'yellow_cards' => 0, 'red_cards' => 0],
+                ['id' => $goalkeeper->id, 'full_name' => $goalkeeper->full_name, 'goals' => 0, 'yellow_cards' => 0, 'red_cards' => 0],
+            ],
+        ], $response->json());
+    }
+
+    public function test_statistiques_de_l_equipe_reservees_au_capitaine(): void
+    {
+        $competition = $this->launched(4);
+        $match = $this->matchesOf($competition)->first();
+        $team = Team::find($match->home_team_id);
+
+        $this->app['auth']->forgetGuards();
+        $this->app['tymon.jwt']->unsetToken();
+        $this->getJson("/api/teams/{$team->id}/stats")->assertUnauthorized();
+
+        foreach ([User::find(Team::find($match->away_team_id)->manager_id), $this->organizer] as $stranger) {
+            $this->getJson("/api/teams/{$team->id}/stats", $this->as($stranger))->assertForbidden()
+                ->assertExactJson(['success' => false, 'message' => 'Action non autorisée.']);
+        }
+
+        foreach (['00000000-0000-0000-0000-000000000000', 'pas-un-uuid'] as $unknown) {
+            $this->getJson("/api/teams/$unknown/stats", $this->as($this->organizer))->assertNotFound()
+                ->assertJsonPath('message', 'Équipe introuvable.');
+        }
+    }
+
     public function test_programme_avec_score_des_matchs(): void
     {
         $competition = $this->launched(4);

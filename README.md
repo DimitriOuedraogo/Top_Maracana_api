@@ -294,6 +294,7 @@ Activé seulement si `CONFIRM_ACTIONS=true`.
 | GET | `/api/teams` | — | Liste des équipes |
 | GET | `/api/teams/{id}` | — | Détails |
 | GET | `/api/teams/my` | ✅ | Mes équipes avec inscriptions |
+| GET | `/api/teams/{id}/stats` | ✅ | Buts et cartons des joueurs sur tous les tournois (capitaine) |
 | POST | `/api/teams` | ✅ | Créer une équipe |
 | POST | `/api/teams/{id}` | ✅ | Modifier |
 | DELETE | `/api/teams/{id}` | ✅ | Supprimer |

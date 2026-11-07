@@ -6,6 +6,7 @@ use App\Models\Team;
 use App\Repositories\TeamRepository;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class TeamService
 {
@@ -84,6 +85,38 @@ class TeamService
         }
 
         return ['team' => $team->load('players')];
+    }
+
+    // ── Statistiques des joueurs, tous tournois confondus (capitaine) ──
+    public function getStats(string $id): array
+    {
+        $team = Str::isUuid($id) ? Team::find($id) : null;
+
+        if (!$team) {
+            throw new \Exception('Équipe introuvable.', 404);
+        }
+
+        if ($team->manager_id !== Auth::id()) {
+            throw new \Exception('Action non autorisée.', 403);
+        }
+
+        $players = $team->players()
+            ->withCount([
+                'goals'                 => fn ($q) => $q->where('own_goal', false),
+                'cards as yellow_cards' => fn ($q) => $q->where('card_type', 'yellow'),
+                'cards as red_cards'    => fn ($q) => $q->where('card_type', 'red'),
+            ])
+            ->orderByDesc('goals_count')
+            ->orderBy('full_name')
+            ->get();
+
+        return ['players' => $players->map(fn ($player) => [
+            'id'           => $player->id,
+            'full_name'    => $player->full_name,
+            'goals'        => $player->goals_count,
+            'yellow_cards' => $player->yellow_cards,
+            'red_cards'    => $player->red_cards,
+        ])->all()];
     }
 
     // ── Modifier une équipe ───────────────────────────────────

@@ -155,6 +155,59 @@ class TeamController extends Controller
     }
 
     /**
+     * @OA\Get(
+     *     path="/teams/{id}/stats",
+     *     summary="Statistiques des joueurs de l'équipe sur tous ses tournois",
+     *     description="Réservé au capitaine de l'équipe. Joueurs triés par buts décroissants, puis par nom. Les contre son camp ne comptent pas comme buts.",
+     *     tags={"Équipes"},
+     *     security={{"bearerAuth":{}}},
+     *     @OA\Parameter(
+     *         name="id", in="path", required=true,
+     *         description="UUID de l'équipe",
+     *         @OA\Schema(type="string", format="uuid", example="550e8400-e29b-41d4-a716-446655440000")
+     *     ),
+     *     @OA\Response(
+     *         response=200,
+     *         description="Statistiques des joueurs",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="players", type="array",
+     *                 @OA\Items(
+     *                     @OA\Property(property="id", type="string", format="uuid", example="550e8400-e29b-41d4-a716-446655440003"),
+     *                     @OA\Property(property="full_name", type="string", example="Joueur 1"),
+     *                     @OA\Property(property="goals", type="integer", example=3),
+     *                     @OA\Property(property="yellow_cards", type="integer", example=1),
+     *                     @OA\Property(property="red_cards", type="integer", example=0)
+     *                 )
+     *             )
+     *         )
+     *     ),
+     *     @OA\Response(response=401, description="Non authentifié"),
+     *     @OA\Response(response=403, description="Action non autorisée",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Action non autorisée.")
+     *         )
+     *     ),
+     *     @OA\Response(response=404, description="Équipe introuvable",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Équipe introuvable.")
+     *         )
+     *     )
+     * )
+     */
+    public function stats(string $id): JsonResponse
+    {
+        try {
+            $result = $this->teamService->getStats($id);
+            return response()->json(['success' => true, ...$result], 200);
+        } catch (\Exception $e) {
+            return $this->handleException($e);
+        }
+    }
+
+    /**
      * @OA\Post(
      *     path="/teams",
      *     summary="Créer une équipe et s'inscrire à une compétition",

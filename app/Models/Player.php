@@ -37,6 +37,11 @@ class Player extends Model
                     ->withTimestamps();
     }
 
+    public function goals(): HasMany
+    {
+        return $this->hasMany(MatchGoal::class);
+    }
+
     public function cards(): HasMany
     {
         return $this->hasMany(MatchCard::class);

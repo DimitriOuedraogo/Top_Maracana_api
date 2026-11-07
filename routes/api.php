@@ -64,6 +64,7 @@ Route::get('/competitions/{id}/teams', [CompetitionController::class, 'approvedT
 // ── Équipes ──────────────────────────────────────────────
 Route::middleware('auth:api')->group(function () {
     Route::get('/teams/my', [TeamController::class, 'myTeams']);
+    Route::get('/teams/{id}/stats', [TeamController::class, 'stats']);
     Route::post('/teams', [TeamController::class, 'store']);
     Route::post('/teams/{id}', [TeamController::class, 'update']);
     Route::delete('/teams/{id}', [TeamController::class, 'destroy']);

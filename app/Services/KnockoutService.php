@@ -20,6 +20,8 @@ use Illuminate\Support\Facades\DB;
 
 class KnockoutService
 {
+    private const LAST_ROUNDS = ['third_place', 'final'];
+
     public function __construct(
         protected CompetitionScheduler $scheduler,
         protected CompetitionFinisher $finisher
@@ -73,7 +75,8 @@ class KnockoutService
      */
     public function advance(GameMatch $match): ?string
     {
-        $competition = Competition::find($match->competition_id);
+        // Verrou : deux derniers matchs clôturés en même temps ne doivent ni bloquer ni doubler la fin du tournoi
+        $competition = Competition::whereKey($match->competition_id)->lockForUpdate()->first();
 
         if ($competition->status === 'finished') {
             return null;
@@ -113,6 +116,11 @@ class KnockoutService
             return 'awaiting_penalties';
         }
 
+        // Finale et petite finale : le tournoi se termine quand elles sont toutes deux départagées
+        if (in_array($match->round_type, self::LAST_ROUNDS, true)) {
+            return $this->finishIfDecided($competition);
+        }
+
         // Puis le tour doit être entièrement joué et départagé
         $roundMatches = $this->roundMatches($competition->id, $match->round_type);
 
@@ -126,11 +134,6 @@ class KnockoutService
             return null; // un autre match du tour attend ses tirs au but
         }
 
-        if ($match->round_type === 'final') {
-            $this->finisher->finish($competition, $winners->first());
-            return 'finished';
-        }
-
         $nextRound = CompetitionFormat::nextRound($match->round_type);
 
         if (GameMatch::where('competition_id', $competition->id)->where('round_type', $nextRound)->exists()) {
@@ -139,6 +142,21 @@ class KnockoutService
 
         $this->createNextRound($competition, $nextRound, $winners->values()->all());
         return $nextRound;
+    }
+
+    // Sans petite finale en base (option désactivée), seule la finale compte
+    private function finishIfDecided(Competition $competition): ?string
+    {
+        $matches = $this->roundMatches($competition->id, self::LAST_ROUNDS);
+        $winners = $matches->mapWithKeys(fn (GameMatch $m) => [$m->round_type => $this->winnerOf($m)]);
+
+        if ($matches->contains(fn (GameMatch $m) => $m->status !== 'played') || $winners->contains(null)) {
+            return null;
+        }
+
+        $this->finisher->finish($competition, $winners['final'], $winners['third_place'] ?? null);
+
+        return 'finished';
     }
 
     // ── Premier tour : croisement des 2 premiers de chaque groupe ──
@@ -168,15 +186,37 @@ class KnockoutService
             ];
         }
 
+        // Petite finale d'abord : elle prend le premier créneau, ou le jour de match précédent
+        if ($round === 'final' && $competition->has_third_place) {
+            array_unshift($matchesToSchedule, $this->thirdPlaceFixture($competition));
+        }
+
         return $this->scheduleKnockoutMatches($competition, $matchesToSchedule);
     }
 
-    // Matchs d'un tour dans l'ordre du tableau (= ordre du calendrier)
-    private function roundMatches(string $competitionId, string $round): Collection
+    // Les perdants des demies, dans l'ordre du tableau
+    private function thirdPlaceFixture(Competition $competition): array
+    {
+        $losers = $this->roundMatches($competition->id, 'semi')->map(
+            fn (GameMatch $m) => $this->winnerOf($m) === $m->home_team_id ? $m->away_team_id : $m->home_team_id
+        );
+
+        return [
+            'competition_id' => $competition->id,
+            'group_id' => null,
+            'home_team_id' => $losers[0],
+            'away_team_id' => $losers[1],
+            'round_type' => 'third_place',
+            'status' => 'scheduled',
+        ];
+    }
+
+    // Matchs d'un ou plusieurs tours dans l'ordre du tableau (= ordre du calendrier)
+    private function roundMatches(string $competitionId, string|array $rounds): Collection
     {
         return GameMatch::with(['result', 'homeTeam', 'awayTeam'])
             ->where('competition_id', $competitionId)
-            ->where('round_type', $round)
+            ->whereIn('round_type', (array) $rounds)
             ->orderBy('match_date')
             ->orderBy('match_time')
             ->get();

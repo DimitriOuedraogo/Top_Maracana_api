@@ -344,7 +344,7 @@ registration_open
        ▼
     ongoing  ──► Saisie des résultats
        │          Mise à jour des classements
-       │          Génération du knockout (demi-finales → finale)
+       │          Génération du knockout (demi-finales → petite finale si activée et finale)
        ▼
    finished
 ```

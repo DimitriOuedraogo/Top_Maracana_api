@@ -1095,6 +1095,11 @@
                                         "example": 1,
                                         "nullable": true
                                     },
+                                    "has_third_place": {
+                                        "description": "Petite finale entre les perdants des demies. False par défaut. Ignoré pour 4 équipes. Verrouillé dès le lancement (422 settings_locked).",
+                                        "type": "boolean",
+                                        "example": false
+                                    },
                                     "days": {
                                         "type": "array",
                                         "items": {
@@ -1496,10 +1501,32 @@
                                                     "example": 1,
                                                     "nullable": true
                                                 },
+                                                "has_third_place": {
+                                                    "description": "Petite finale entre les perdants des demies. False par défaut. Ignoré pour 4 équipes. Verrouillé dès le lancement (422 settings_locked).",
+                                                    "type": "boolean",
+                                                    "example": false
+                                                },
                                                 "awards": {
                                                     "description": "Récompenses, null tant que le tournoi n'est pas terminé",
                                                     "properties": {
                                                         "winner": {
+                                                            "properties": {
+                                                                "id": {
+                                                                    "type": "string"
+                                                                },
+                                                                "name": {
+                                                                    "type": "string"
+                                                                },
+                                                                "logo": {
+                                                                    "type": "string",
+                                                                    "nullable": true
+                                                                }
+                                                            },
+                                                            "type": "object",
+                                                            "nullable": true
+                                                        },
+                                                        "third_place": {
+                                                            "description": "3e du tournoi, null sans petite finale",
                                                             "properties": {
                                                                 "id": {
                                                                     "type": "string"
@@ -1779,6 +1806,11 @@
                                         "minimum": 1,
                                         "example": 1,
                                         "nullable": true
+                                    },
+                                    "has_third_place": {
+                                        "description": "Petite finale entre les perdants des demies. False par défaut. Ignoré pour 4 équipes. Verrouillé dès le lancement (422 settings_locked).",
+                                        "type": "boolean",
+                                        "example": false
                                     },
                                     "registration_fee": {
                                         "type": "number",
@@ -2279,7 +2311,10 @@
                                                                                 "type": "string",
                                                                                 "enum": [
                                                                                     "group",
+                                                                                    "round_of_16",
+                                                                                    "quarter",
                                                                                     "semi",
+                                                                                    "third_place",
                                                                                     "final"
                                                                                 ],
                                                                                 "example": "group"
@@ -3397,7 +3432,10 @@
                                                         "type": "string",
                                                         "enum": [
                                                             "group",
+                                                            "round_of_16",
+                                                            "quarter",
                                                             "semi",
+                                                            "third_place",
                                                             "final"
                                                         ],
                                                         "example": "group"
@@ -4161,7 +4199,10 @@
                                                         "type": "string",
                                                         "enum": [
                                                             "group",
+                                                            "round_of_16",
+                                                            "quarter",
                                                             "semi",
+                                                            "third_place",
                                                             "final"
                                                         ],
                                                         "example": "group"
@@ -4335,7 +4376,10 @@
                                                     "type": "string",
                                                     "enum": [
                                                         "group",
+                                                        "round_of_16",
+                                                        "quarter",
                                                         "semi",
+                                                        "third_place",
                                                         "final"
                                                     ],
                                                     "example": "final"

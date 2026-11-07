@@ -44,7 +44,7 @@ class CompetitionScheduler
 
         if ($lastMatchDate === null) {
             return $this->estimator
-                ->simulate((int) $competition->max_teams, $this->effectiveStart($competition), $planner)['end_date'];
+                ->simulate((int) $competition->max_teams, $this->effectiveStart($competition), $planner, $competition->has_third_place)['end_date'];
         }
 
         $remaining = $this->estimator->planRemainingKnockout(
@@ -52,7 +52,8 @@ class CompetitionScheduler
             (int) $competition->max_teams,
             CarbonImmutable::parse($lastMatchDate),
             $competition->matches()->distinct()->pluck('round_type')->all(),
-            CarbonImmutable::tomorrow()
+            CarbonImmutable::tomorrow(),
+            $competition->has_third_place
         );
 
         return $remaining

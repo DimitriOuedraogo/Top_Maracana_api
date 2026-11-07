@@ -19,7 +19,7 @@ final class ScheduleEstimator
      *     placements: list<array>
      * }
      */
-    public function simulate(int $teamCount, CarbonImmutable $startDate, SchedulePlanner $planner): array
+    public function simulate(int $teamCount, CarbonImmutable $startDate, SchedulePlanner $planner, bool $hasThirdPlace = false): array
     {
         $fixtures = [];
         foreach (CompetitionFormat::groupSizes($teamCount) as $g => $size) {
@@ -33,7 +33,9 @@ final class ScheduleEstimator
             $planner,
             $teamCount,
             self::lastDate($placements),
-            []
+            [],
+            null,
+            $hasThirdPlace
         ));
 
         $phases = [];
@@ -65,16 +67,17 @@ final class ScheduleEstimator
         int $teamCount,
         CarbonImmutable $lastMatchDate,
         array $existingRounds,
-        ?CarbonImmutable $notBefore = null
+        ?CarbonImmutable $notBefore = null,
+        bool $hasThirdPlace = false
     ): array {
         $placements = [];
+        $fixtures = [];
 
-        foreach (CompetitionFormat::knockoutRounds($teamCount) as $round) {
+        foreach (CompetitionFormat::knockoutRounds($teamCount, $hasThirdPlace) as $round) {
             if (in_array($round['round'], $existingRounds, true)) {
                 continue;
             }
 
-            $fixtures = [];
             for ($m = 1; $m <= $round['matches']; $m++) {
                 $fixtures[] = [
                     'home_team_id' => "{$round['round']}-{$m}-home",
@@ -83,9 +86,15 @@ final class ScheduleEstimator
                 ];
             }
 
+            // La petite finale et la finale se planifient ensemble, la petite finale d'abord
+            if ($round['round'] === 'third_place') {
+                continue;
+            }
+
             $roundPlacements = $planner->planKnockoutRound($fixtures, $lastMatchDate, $notBefore);
             $lastMatchDate = self::lastDate($roundPlacements);
             $placements = array_merge($placements, $roundPlacements);
+            $fixtures = [];
         }
 
         return $placements;

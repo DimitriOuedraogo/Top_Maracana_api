@@ -37,7 +37,9 @@ class Competition extends Model
         'is_verified',
         'matches_per_day',
         'knockout_matches_per_day',
+        'has_third_place',
         'winner_id',
+        'third_place_id',
         'top_scorer_id',
         'best_player_id',
         'best_goalkeeper_id',
@@ -46,6 +48,7 @@ class Competition extends Model
     // Même valeur par défaut que la colonne, pour qu'elle soit connue avant tout rechargement depuis la base
     protected $attributes = [
         'matches_per_day' => 2,
+        'has_third_place' => false,
     ];
 
     protected $casts = [
@@ -54,6 +57,7 @@ class Competition extends Model
         'registration_fee' => 'decimal:2',
         'is_verified' => 'boolean',
         'knockout_matches_per_day' => 'integer',
+        'has_third_place' => 'boolean',
         'prizes' => 'array',
     ];
 
@@ -133,6 +137,11 @@ class Competition extends Model
     public function winner(): BelongsTo
     {
         return $this->belongsTo(Team::class, 'winner_id');
+    }
+
+    public function thirdPlace(): BelongsTo
+    {
+        return $this->belongsTo(Team::class, 'third_place_id');
     }
 
     public function topScorer(): BelongsTo

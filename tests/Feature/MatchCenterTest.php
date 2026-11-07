@@ -71,9 +71,9 @@ class MatchCenterTest extends TestCase
     }
 
     /** Maracana lancé : équipes de 3 inscrits (1 gardien + 2 joueurs), sam + dim, 16h et 18h, dès le 1er novembre */
-    private function launched(int $teamCount): Competition
+    private function launched(int $teamCount, array $settings = []): Competition
     {
-        $competition = Competition::create([
+        $competition = Competition::create($settings + [
             'organizer_id' => $this->organizer->id, 'name' => 'Maracana de Ouaga', 'location' => 'Ouaga',
             'start_date' => '2026-11-01', 'max_teams' => $teamCount, 'players_per_team' => 3,
             'matches_per_day' => 2, 'status' => 'registration_open',
@@ -635,6 +635,171 @@ class MatchCenterTest extends TestCase
         // Une correction après la fin ne renvoie rien
         $this->event($final, ['type' => 'goal', 'team_id' => $final->home_team_id, 'minute' => 80])->assertCreated();
         $this->assertSame(9, AppNotification::where('type', 'competition_finished')->count());
+    }
+
+    // ── Petite finale ─────────────────────────────────────────
+
+    /** Maracana à 8 équipes avec petite finale, demies jouées : [petite finale, finale] */
+    private function lastTwoMatches(array $settings = []): array
+    {
+        $competition = $this->launched(8, $settings + ['has_third_place' => true]);
+        $this->matchesOf($competition)->each(fn ($m) => $this->play($m, 1, 0));
+        $this->matchesOf($competition, 'semi')->each(fn ($m) => $this->play($m, 1, 0));
+
+        return [$this->matchesOf($competition, 'third_place')->sole(), $this->matchesOf($competition, 'final')->sole()];
+    }
+
+    public function test_petite_finale_creee_avec_la_finale(): void
+    {
+        $competition = $this->launched(8, ['has_third_place' => true]);
+        $this->matchesOf($competition)->each(fn ($m) => $this->play($m, 1, 0));
+        $announced = $competition->fresh()->end_date->toDateString();
+
+        [$semi1, $semi2] = $this->matchesOf($competition, 'semi')->all();
+        $this->play($semi1, 2, 0)->assertJsonPath('next_step', null);
+        $this->assertSame(0, $this->matchesOf($competition, 'third_place')->count());
+        $this->play($semi2, 0, 1)->assertJsonPath('next_step', 'final');
+
+        $third = $this->matchesOf($competition, 'third_place')->sole();
+        $final = $this->matchesOf($competition, 'final')->sole();
+
+        $this->assertSame([$semi1->away_team_id, $semi2->home_team_id], [$third->home_team_id, $third->away_team_id]);
+        $this->assertSame([$semi1->home_team_id, $semi2->away_team_id], [$final->home_team_id, $final->away_team_id]);
+        $this->assertSame($final->match_date->toDateString(), $third->match_date->toDateString());
+        $this->assertSame(['16:00', '18:00'], [substr($third->match_time, 0, 5), substr($final->match_time, 0, 5)]);
+        $this->assertSame($announced, $final->match_date->toDateString());
+        $this->assertSame($announced, $competition->fresh()->end_date->toDateString());
+
+        $this->getJson("/api/competitions/{$competition->id}/knockout", $this->as($this->organizer))->assertOk()
+            ->assertJsonPath('knockout.third_place.0.id', $third->id)
+            ->assertJsonPath('knockout.final.0.id', $final->id);
+    }
+
+    public function test_petite_finale_le_jour_de_match_precedent_si_la_limite_l_impose(): void
+    {
+        [$third, $final] = $this->lastTwoMatches(['knockout_matches_per_day' => 1]);
+
+        $this->assertTrue($third->match_date->lessThan($final->match_date));
+        $this->assertSame(6, $third->match_date->dayOfWeek);
+        $this->assertSame(0, $final->match_date->dayOfWeek);
+        $this->assertSame($third->match_date->addDay()->toDateString(), $final->match_date->toDateString());
+        $this->assertSame(['16:00', '16:00'], [substr($third->match_time, 0, 5), substr($final->match_time, 0, 5)]);
+    }
+
+    public function test_tournoi_non_termine_si_la_finale_seule_est_jouee(): void
+    {
+        [$third, $final] = $this->lastTwoMatches();
+
+        $this->play($final, 2, 0)->assertJsonPath('next_step', null);
+        $competition = $final->competition->fresh();
+        $this->assertSame('ongoing', $competition->status);
+        $this->assertNull($competition->winner_id);
+        $this->assertSame(0, AppNotification::where('type', 'competition_finished')->count());
+
+        $this->play($third, 0, 1)->assertJsonPath('next_step', 'finished');
+        $competition->refresh();
+        $this->assertSame('finished', $competition->status);
+        $this->assertSame($final->home_team_id, $competition->winner_id);
+        $this->assertSame($third->away_team_id, $competition->third_place_id);
+        $this->assertSame(9, AppNotification::where('type', 'competition_finished')->count());
+    }
+
+    public function test_tournoi_non_termine_si_la_petite_finale_seule_est_jouee(): void
+    {
+        [$third, $final] = $this->lastTwoMatches();
+
+        $this->play($third, 1, 0)->assertJsonPath('next_step', null);
+        $competition = $final->competition->fresh();
+        $this->assertSame('ongoing', $competition->status);
+        $this->assertSame(0, AppNotification::where('type', 'competition_finished')->count());
+
+        $this->play($final, 0, 1)->assertJsonPath('next_step', 'finished');
+        $competition->refresh();
+        $this->assertSame($final->away_team_id, $competition->winner_id);
+        $this->assertSame($third->home_team_id, $competition->third_place_id);
+        $this->assertSame(9, AppNotification::where('type', 'competition_finished')->count());
+    }
+
+    public function test_tirs_au_but_sur_la_petite_finale(): void
+    {
+        [$third, $final] = $this->lastTwoMatches();
+
+        $this->play($final, 1, 0)->assertJsonPath('next_step', null);
+        $this->play($third, 1, 1)->assertJsonPath('next_step', 'awaiting_penalties');
+        $this->assertSame('ongoing', $final->competition->fresh()->status);
+
+        $this->postJson("/api/matches/{$third->id}/penalties", ['home_penalty' => 2, 'away_penalty' => 4], $this->as($this->organizer))
+            ->assertOk()->assertJsonPath('next_step', 'finished');
+
+        $competition = $final->competition->fresh();
+        $this->assertSame('finished', $competition->status);
+        $this->assertSame($third->away_team_id, $competition->third_place_id);
+        $this->assertSame(9, AppNotification::where('type', 'competition_finished')->count());
+    }
+
+    public function test_petite_finale_jouee_finale_en_attente_des_tirs_au_but(): void
+    {
+        [$third, $final] = $this->lastTwoMatches();
+
+        $this->play($final, 1, 1)->assertJsonPath('next_step', 'awaiting_penalties');
+        $this->play($third, 1, 0)->assertJsonPath('next_step', null);
+        $this->assertSame('ongoing', $final->competition->fresh()->status);
+
+        $this->postJson("/api/matches/{$final->id}/penalties", ['home_penalty' => 5, 'away_penalty' => 4], $this->as($this->organizer))
+            ->assertOk()->assertJsonPath('next_step', 'finished');
+
+        $this->assertSame($final->home_team_id, $final->competition->fresh()->winner_id);
+        $this->assertSame(9, AppNotification::where('type', 'competition_finished')->count());
+    }
+
+    public function test_troisieme_dans_les_recompenses(): void
+    {
+        [$third, $final] = $this->lastTwoMatches();
+        $this->play($third, 2, 1);
+        $this->play($final, 1, 0);
+
+        $team = Team::find($third->home_team_id);
+        $this->getJson("/api/competitions/{$final->competition_id}")->assertOk()
+            ->assertJsonPath('competition.third_place_id', $team->id)
+            ->assertJsonPath('competition.awards.third_place', ['id' => $team->id, 'name' => $team->name, 'logo' => $team->logo]);
+    }
+
+    public function test_sans_petite_finale_le_tournoi_se_termine_sur_la_finale(): void
+    {
+        $competition = $this->launched(8);
+        $this->matchesOf($competition)->each(fn ($m) => $this->play($m, 1, 0));
+        $this->matchesOf($competition, 'semi')->each(fn ($m) => $this->play($m, 1, 0));
+
+        $this->assertSame(0, $this->matchesOf($competition, 'third_place')->count());
+        $this->play($this->matchesOf($competition, 'final')->sole(), 1, 0)->assertJsonPath('next_step', 'finished');
+
+        $this->getJson("/api/competitions/{$competition->id}")->assertOk()
+            ->assertJsonPath('competition.has_third_place', false)
+            ->assertJsonPath('competition.awards.third_place', null);
+    }
+
+    public function test_correction_d_une_demie_refusee_une_fois_la_suite_lancee(): void
+    {
+        [$third] = $this->lastTwoMatches();
+        $semi = $this->matchesOf($third->competition, 'semi')->first();
+
+        // Le vainqueur ne change pas : correction acceptée
+        $this->event($semi, ['type' => 'goal', 'team_id' => $semi->home_team_id, 'minute' => 79])->assertCreated();
+        $this->event($semi, ['type' => 'goal', 'team_id' => $semi->away_team_id, 'minute' => 80])->assertCreated();
+
+        // Égalité : le perdant de la petite finale et le finaliste ne seraient plus les mêmes
+        $this->event($semi, ['type' => 'goal', 'team_id' => $semi->away_team_id, 'minute' => 81])->assertStatus(422)
+            ->assertJsonPath('message', 'Le tour suivant est déjà programmé avec ce vainqueur.');
+    }
+
+    public function test_quatre_equipes_petite_finale_ignoree(): void
+    {
+        $competition = $this->launched(4, ['has_third_place' => false]);
+        $this->matchesOf($competition)->each(fn ($m) => $this->play($m, 1, 0));
+
+        $this->assertSame('finished', $competition->fresh()->status);
+        $this->assertSame(0, GameMatch::where('competition_id', $competition->id)->where('round_type', '!=', 'group')->count());
+        $this->getJson("/api/competitions/{$competition->id}")->assertOk()->assertJsonPath('competition.awards.third_place', null);
     }
 
     // ── Statistiques et classement ────────────────────────────

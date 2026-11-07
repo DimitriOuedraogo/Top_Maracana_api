@@ -20,7 +20,7 @@ class CompetitionService
     private const MAX_SCORERS = 50;
 
     /** Réglages de phase finale verrouillés dès le lancement du tournoi */
-    private const LOCKED_AFTER_LAUNCH = ['knockout_matches_per_day'];
+    private const LOCKED_AFTER_LAUNCH = ['knockout_matches_per_day', 'has_third_place'];
 
     public function __construct(
         protected CompetitionRepository $competitionRepository,
@@ -151,11 +151,15 @@ class CompetitionService
     private function normalizeKnockoutSettings(array $data, int $maxTeams): array
     {
         if (!CompetitionFormat::hasKnockout($maxTeams)) {
-            return ['knockout_matches_per_day' => null] + $data;
+            return ['knockout_matches_per_day' => null, 'has_third_place' => false] + $data;
         }
 
         if (isset($data['knockout_matches_per_day'])) {
             $data['knockout_matches_per_day'] = (int) $data['knockout_matches_per_day'];
+        }
+
+        if (array_key_exists('has_third_place', $data)) {
+            $data['has_third_place'] = (bool) $data['has_third_place'];
         }
 
         return $data;

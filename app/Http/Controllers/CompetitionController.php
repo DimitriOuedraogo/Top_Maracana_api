@@ -168,8 +168,10 @@ class CompetitionController extends Controller
      *                 @OA\Property(property="poster_image", type="string", nullable=true, example="competitions/poster.jpg"),
      *                 @OA\Property(property="matches_per_day", type="integer", minimum=1, maximum=6, description="Au moins autant de créneaux horaires que de matchs par jour", example=2),
      *                 @OA\Property(property="knockout_matches_per_day", type="integer", nullable=true, minimum=1, description="Matchs par jour en phase finale, de 1 à matches_per_day. Null = matches_per_day. Ignoré pour 4 équipes. Verrouillé dès le lancement (422 settings_locked).", example=1),
+     *                 @OA\Property(property="has_third_place", type="boolean", description="Petite finale entre les perdants des demies. False par défaut. Ignoré pour 4 équipes. Verrouillé dès le lancement (422 settings_locked).", example=false),
      *                 @OA\Property(property="awards", type="object", nullable=true, description="Récompenses, null tant que le tournoi n'est pas terminé",
      *                     @OA\Property(property="winner", type="object", nullable=true, @OA\Property(property="id", type="string"), @OA\Property(property="name", type="string"), @OA\Property(property="logo", type="string", nullable=true)),
+     *                     @OA\Property(property="third_place", type="object", nullable=true, description="3e du tournoi, null sans petite finale", @OA\Property(property="id", type="string"), @OA\Property(property="name", type="string"), @OA\Property(property="logo", type="string", nullable=true)),
      *                     @OA\Property(property="top_scorer", type="object", nullable=true, @OA\Property(property="id", type="string"), @OA\Property(property="full_name", type="string"), @OA\Property(property="team", type="object"), @OA\Property(property="goals", type="integer", example=5)),
      *                     @OA\Property(property="best_player", type="object", nullable=true, @OA\Property(property="id", type="string"), @OA\Property(property="full_name", type="string"), @OA\Property(property="team", type="object")),
      *                     @OA\Property(property="best_goalkeeper", type="object", nullable=true, @OA\Property(property="id", type="string"), @OA\Property(property="full_name", type="string"), @OA\Property(property="team", type="object"))
@@ -242,6 +244,7 @@ class CompetitionController extends Controller
      *             @OA\Property(property="players_per_team", type="integer", example=11),
      *             @OA\Property(property="matches_per_day", type="integer", minimum=1, maximum=6, description="Au moins autant de créneaux horaires que de matchs par jour", example=2),
      *             @OA\Property(property="knockout_matches_per_day", type="integer", nullable=true, minimum=1, description="Matchs par jour en phase finale, de 1 à matches_per_day. Null = matches_per_day. Ignoré pour 4 équipes. Verrouillé dès le lancement (422 settings_locked).", example=1),
+     *             @OA\Property(property="has_third_place", type="boolean", description="Petite finale entre les perdants des demies. False par défaut. Ignoré pour 4 équipes. Verrouillé dès le lancement (422 settings_locked).", example=false),
      *             @OA\Property(property="days", type="array", @OA\Items(type="integer"), example={6,0}),
      *             @OA\Property(
      *                 property="time_slots",
@@ -303,6 +306,7 @@ class CompetitionController extends Controller
      *                 @OA\Property(property="max_teams", type="integer", nullable=true, enum={4, 8, 16, 32}, example=16),
      *                 @OA\Property(property="players_per_team", type="integer", nullable=true, example=11),
      *                 @OA\Property(property="knockout_matches_per_day", type="integer", nullable=true, minimum=1, description="Matchs par jour en phase finale, de 1 à matches_per_day. Null = matches_per_day. Ignoré pour 4 équipes. Verrouillé dès le lancement (422 settings_locked).", example=1),
+     *                 @OA\Property(property="has_third_place", type="boolean", description="Petite finale entre les perdants des demies. False par défaut. Ignoré pour 4 équipes. Verrouillé dès le lancement (422 settings_locked).", example=false),
      *                 @OA\Property(property="registration_fee", type="number", nullable=true, example=5000),
      *                 @OA\Property(property="prizes", type="array", @OA\Items(ref="#/components/schemas/Prize")),
      *                 @OA\Property(property="prize_notes", type="string", nullable=true, maxLength=500, example="Trophée : offert par la mairie"),
@@ -511,7 +515,7 @@ class CompetitionController extends Controller
      *                         @OA\Property(property="6", type="array",
      *                             @OA\Items(
      *                                 @OA\Property(property="id", type="string", format="uuid", example="550e8400-e29b-41d4-a716-446655440000"),
-     *                                 @OA\Property(property="round_type", type="string", enum={"group","semi","final"}, example="group"),
+     *                                 @OA\Property(property="round_type", type="string", enum={"group","round_of_16","quarter","semi","third_place","final"}, example="group"),
      *                                 @OA\Property(property="status", type="string", enum={"scheduled","ongoing","played","postponed"}, example="played"),
      *                                 @OA\Property(property="score", type="object", nullable=true, description="Calculé à partir des buts ; null tant que le match n'a pas commencé",
      *                                     @OA\Property(property="home", type="integer", example=2),

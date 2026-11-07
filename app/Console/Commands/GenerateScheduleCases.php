@@ -17,7 +17,7 @@ class GenerateScheduleCases extends Command
 
     private const DESCRIPTION = 'Cas de référence de la planification (backend PHP et app mobile). Générés par le planificateur du backend ; voir docs/planification.md.';
 
-    /** Nom du cas → entrées. knockout_matches_per_day absent = null. */
+    /** Nom du cas → entrées. knockout_matches_per_day absent = null, has_third_place absent = false. */
     private const CASES = [
         '4 équipes, samedi + dimanche, 2 matchs/jour' => ['max_teams' => 4, 'start_date' => '2026-11-01', 'days' => [6, 0], 'time_slots' => ['16:00', '18:00'], 'matches_per_day' => 2],
         '4 équipes, dimanche seul, 2 matchs/jour' => ['max_teams' => 4, 'start_date' => '2026-11-01', 'days' => [0], 'time_slots' => ['16:00', '18:00'], 'matches_per_day' => 2],
@@ -38,6 +38,14 @@ class GenerateScheduleCases extends Command
         '16 équipes, samedi + dimanche, 3 matchs/jour, phase finale 2 matchs/jour' => ['max_teams' => 16, 'start_date' => '2026-11-01', 'days' => [6, 0], 'time_slots' => ['14:00', '16:00', '18:00'], 'matches_per_day' => 3, 'knockout_matches_per_day' => 2],
         '8 équipes, samedi seul, 1 match/jour, limite phase finale trop haute (plafonnée)' => ['max_teams' => 8, 'start_date' => '2026-11-07', 'days' => [6], 'time_slots' => ['16:00', '18:00'], 'matches_per_day' => 1, 'knockout_matches_per_day' => 2],
         '4 équipes, samedi + dimanche, limite phase finale ignorée' => ['max_teams' => 4, 'start_date' => '2026-11-01', 'days' => [6, 0], 'time_slots' => ['16:00', '18:00'], 'matches_per_day' => 2, 'knockout_matches_per_day' => 1],
+
+        // Petite finale
+        '8 équipes, samedi + dimanche, 2 matchs/jour, petite finale le même jour' => ['max_teams' => 8, 'start_date' => '2026-11-01', 'days' => [6, 0], 'time_slots' => ['16:00', '18:00'], 'matches_per_day' => 2, 'has_third_place' => true],
+        '8 équipes, samedi + dimanche, phase finale 1 match/jour, petite finale la veille' => ['max_teams' => 8, 'start_date' => '2026-11-01', 'days' => [6, 0], 'time_slots' => ['16:00', '18:00'], 'matches_per_day' => 2, 'knockout_matches_per_day' => 1, 'has_third_place' => true],
+        '8 équipes, samedi seul, phase finale 1 match/jour, petite finale le samedi précédent' => ['max_teams' => 8, 'start_date' => '2026-11-07', 'days' => [6], 'time_slots' => ['16:00', '18:00'], 'matches_per_day' => 2, 'knockout_matches_per_day' => 1, 'has_third_place' => true],
+        '16 équipes, samedi + dimanche, 3 matchs/jour, petite finale désactivée' => ['max_teams' => 16, 'start_date' => '2026-11-01', 'days' => [6, 0], 'time_slots' => ['14:00', '16:00', '18:00'], 'matches_per_day' => 3, 'has_third_place' => false],
+        '32 équipes, samedi + dimanche, 6 matchs/jour, phase finale 2 matchs/jour, petite finale' => ['max_teams' => 32, 'start_date' => '2026-11-01', 'days' => [6, 0], 'time_slots' => ['08:00', '10:00', '12:00', '14:00', '16:00', '18:00'], 'matches_per_day' => 6, 'knockout_matches_per_day' => 2, 'has_third_place' => true],
+        '4 équipes, samedi + dimanche, petite finale ignorée' => ['max_teams' => 4, 'start_date' => '2026-11-01', 'days' => [6, 0], 'time_slots' => ['16:00', '18:00'], 'matches_per_day' => 2, 'has_third_place' => true],
     ];
 
     protected $signature = 'schedule:generate-cases';
@@ -66,7 +74,8 @@ class GenerateScheduleCases extends Command
             $result = $estimator->simulate(
                 $input['max_teams'],
                 CarbonImmutable::parse($input['start_date']),
-                new SchedulePlanner($input['days'], $input['time_slots'], $input['matches_per_day'], $input['knockout_matches_per_day'] ?? null)
+                new SchedulePlanner($input['days'], $input['time_slots'], $input['matches_per_day'], $input['knockout_matches_per_day'] ?? null),
+                $input['has_third_place'] ?? false
             );
         } catch (\Exception $e) {
             if ($e->getCode() !== 422) {

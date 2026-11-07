@@ -26,7 +26,8 @@ class SchedulePlannerTest extends TestCase
         $simulate = fn () => (new ScheduleEstimator())->simulate(
             $input['max_teams'],
             CarbonImmutable::parse($input['start_date']),
-            new SchedulePlanner($input['days'], $input['time_slots'], $input['matches_per_day'], $input['knockout_matches_per_day'] ?? null)
+            new SchedulePlanner($input['days'], $input['time_slots'], $input['matches_per_day'], $input['knockout_matches_per_day'] ?? null),
+            $input['has_third_place'] ?? false
         );
 
         if (isset($case['expected_error'])) {
@@ -124,6 +125,20 @@ class SchedulePlannerTest extends TestCase
         $this->assertSame(['2026-11-21', '2026-11-21'], array_column($groups, 'match_date'));
     }
 
+    public function test_petite_finale_placee_avec_la_finale(): void
+    {
+        $placed = function (array $days, ?int $limit) {
+            $result = (new ScheduleEstimator())->simulate(8, CarbonImmutable::parse('2026-11-07'), new SchedulePlanner($days, ['16:00', '18:00'], 2, $limit), true);
+
+            return array_map(fn ($p) => [$p['phase'], $p['match_date'], $p['match_time']], array_slice($result['placements'], -2));
+        };
+
+        // Capacité suffisante : même jour, la petite finale d'abord
+        $this->assertSame([['third_place', '2026-12-05', '16:00'], ['final', '2026-12-05', '18:00']], $placed([6, 0], null));
+        // 1 match par jour : la petite finale la veille de la finale
+        $this->assertSame([['third_place', '2026-12-05', '16:00'], ['final', '2026-12-06', '16:00']], $placed([6, 0], 1));
+    }
+
     public function test_configuration_incomplete_refusee(): void
     {
         $this->expectExceptionCode(422);
@@ -142,5 +157,7 @@ class SchedulePlannerTest extends TestCase
             array_column(CompetitionFormat::knockoutRounds(32), 'round')
         );
         $this->assertNull(CompetitionFormat::firstKnockoutRound(1));
+        $this->assertSame([], CompetitionFormat::knockoutRounds(4, true));
+        $this->assertSame(['semi', 'third_place', 'final'], array_column(CompetitionFormat::knockoutRounds(8, true), 'round'));
     }
 }

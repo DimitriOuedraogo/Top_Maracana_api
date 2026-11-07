@@ -30,11 +30,12 @@ class CompetitionFinisher
             ->value('team_id');
     }
 
-    public function finish(Competition $competition, string $winnerId): void
+    public function finish(Competition $competition, string $winnerId, ?string $thirdPlaceId = null): void
     {
         $competition->update([
             'status'             => 'finished',
             'winner_id'          => $winnerId,
+            'third_place_id'     => $thirdPlaceId,
             'top_scorer_id'      => $this->topScorerId($competition->id),
             'best_player_id'     => $this->defaultBestPlayerId($competition->id),
             'best_goalkeeper_id' => $this->defaultBestGoalkeeperId($competition->id),
@@ -89,7 +90,8 @@ class CompetitionFinisher
 
     public function awards(Competition $competition): array
     {
-        $competition->loadMissing(['winner', 'topScorer.team', 'bestPlayer.team', 'bestGoalkeeper.team']);
+        $competition->loadMissing(['winner', 'thirdPlace', 'topScorer.team', 'bestPlayer.team', 'bestGoalkeeper.team']);
+        $team = fn ($t) => $t ? ['id' => $t->id, 'name' => $t->name, 'logo' => $t->logo] : null;
         $player = fn ($p) => $p ? ['id' => $p->id, 'full_name' => $p->full_name, 'team' => ['id' => $p->team->id, 'name' => $p->team->name]] : null;
 
         $topScorer = $player($competition->topScorer);
@@ -98,7 +100,8 @@ class CompetitionFinisher
         }
 
         return [
-            'winner'          => $competition->winner ? ['id' => $competition->winner->id, 'name' => $competition->winner->name, 'logo' => $competition->winner->logo] : null,
+            'winner'          => $team($competition->winner),
+            'third_place'     => $team($competition->thirdPlace),
             'top_scorer'      => $topScorer,
             'best_player'     => $player($competition->bestPlayer),
             'best_goalkeeper' => $player($competition->bestGoalkeeper),

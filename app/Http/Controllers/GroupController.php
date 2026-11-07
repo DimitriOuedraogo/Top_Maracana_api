@@ -165,7 +165,7 @@ class GroupController extends Controller
      *             @OA\Property(property="matches", type="array",
      *                 @OA\Items(
      *                     @OA\Property(property="id", type="string", format="uuid", example="550e8400-e29b-41d4-a716-446655440000"),
-     *                     @OA\Property(property="round_type", type="string", enum={"group","semi","final"}, example="group"),
+     *                     @OA\Property(property="round_type", type="string", enum={"group","round_of_16","quarter","semi","third_place","final"}, example="group"),
      *                     @OA\Property(property="status", type="string", enum={"scheduled","played"}, example="scheduled"),
      *                     @OA\Property(property="match_date", type="string", format="date", description="Date réelle du match", example="2026-11-07"),
      *                     @OA\Property(property="week_number", type="integer", example=1),

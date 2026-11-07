@@ -34,10 +34,11 @@ final class CompetitionFormat
     /**
      * Tours de phase finale dans l'ordre (les 2 premiers de chaque groupe se qualifient).
      * Un seul groupe : pas de phase finale, le 1er du groupe gagne.
+     * La petite finale, jouée avec la finale, se place juste avant elle.
      *
      * @return list<array{round: string, matches: int}>
      */
-    public static function knockoutRounds(int $teamCount): array
+    public static function knockoutRounds(int $teamCount, bool $hasThirdPlace = false): array
     {
         $groupCount = count(self::groupSizes($teamCount));
 
@@ -48,6 +49,10 @@ final class CompetitionFormat
         $rounds = [];
         for ($remaining = $groupCount * 2; $remaining >= 2; $remaining = intdiv($remaining, 2)) {
             $rounds[] = ['round' => self::ROUND_NAMES[$remaining], 'matches' => intdiv($remaining, 2)];
+        }
+
+        if ($hasThirdPlace) {
+            array_splice($rounds, -1, 0, [['round' => 'third_place', 'matches' => 1]]);
         }
 
         return $rounds;

@@ -312,6 +312,71 @@ class CompetitionSchedulingTest extends TestCase
             ->assertStatus(422)->assertJsonPath('code', 'settings_locked');
     }
 
+    public function test_petite_finale_en_creation_lecture_et_multipart(): void
+    {
+        $id = $this->createCompetition();
+        $this->getJson("/api/competitions/$id")->assertOk()->assertJsonPath('competition.has_third_place', false);
+
+        // Multipart : tout arrive en texte
+        foreach ([['true', true], ['false', false], ['1', true], ['0', false]] as [$sent, $expected]) {
+            $this->actingAs($this->organizer, 'api')->post("/api/competitions/$id", $this->payload(['has_third_place' => $sent]), ['Accept' => 'application/json'])
+                ->assertOk()->assertJsonPath('competition.has_third_place', $expected);
+        }
+        $this->actingAs($this->organizer, 'api')->post('/api/competitions', $this->payload(['has_third_place' => 'true']), ['Accept' => 'application/json'])
+            ->assertCreated()->assertJsonPath('competition.has_third_place', true);
+
+        $this->actingAs($this->organizer, 'api')->postJson('/api/competitions', $this->payload(['has_third_place' => 'peut-etre']))
+            ->assertStatus(422)->assertJsonValidationErrors('has_third_place');
+    }
+
+    public function test_petite_finale_recalcule_la_date_de_fin_avant_le_lancement(): void
+    {
+        $id = $this->createCompetition(['start_date' => '2026-11-07', 'days' => [6], 'knockout_matches_per_day' => 1]);
+        $without = Competition::find($id)->end_date->toDateString();
+
+        $this->actingAs($this->organizer, 'api')->postJson("/api/competitions/$id", ['matches_per_day' => 2, 'has_third_place' => true])->assertOk();
+
+        $expected = $this->referenceCase('8 équipes, samedi seul, phase finale 1 match/jour, petite finale le samedi précédent');
+        $this->assertSame($expected['end_date'], Competition::find($id)->end_date->toDateString());
+        $this->assertNotSame($without, $expected['end_date']);
+        $this->assertSame(16, $expected['total_matches']);
+    }
+
+    public function test_petite_finale_verrouillee_des_le_lancement(): void
+    {
+        $id = $this->createCompetition(['has_third_place' => true]);
+        $this->registerAndApprove($id, 8);
+
+        foreach ([false, 'false', '0'] as $changed) {
+            $this->actingAs($this->organizer, 'api')
+                ->post("/api/competitions/$id", ['matches_per_day' => '2', 'has_third_place' => $changed], ['Accept' => 'application/json'])
+                ->assertStatus(422)->assertJsonPath('code', 'settings_locked');
+        }
+
+        foreach ([true, 'true', '1'] as $same) {
+            $this->actingAs($this->organizer, 'api')
+                ->post("/api/competitions/$id", ['matches_per_day' => '2', 'has_third_place' => $same], ['Accept' => 'application/json'])
+                ->assertOk();
+        }
+
+        $this->assertTrue(Competition::find($id)->has_third_place);
+    }
+
+    public function test_quatre_equipes_petite_finale_ignoree_a_la_creation(): void
+    {
+        $id = $this->createCompetition(['max_teams' => 4, 'has_third_place' => true]);
+
+        $this->assertFalse(Competition::find($id)->has_third_place);
+        $this->assertSame(
+            $this->referenceCase('4 équipes, samedi + dimanche, petite finale ignorée')['end_date'],
+            Competition::find($id)->end_date->toDateString()
+        );
+
+        $other = $this->createCompetition(['has_third_place' => true]);
+        $this->actingAs($this->organizer, 'api')->postJson("/api/competitions/$other", ['matches_per_day' => 2, 'max_teams' => 4])->assertOk();
+        $this->assertFalse(Competition::find($other)->has_third_place);
+    }
+
     public function test_quatre_equipes_limite_phase_finale_ignoree(): void
     {
         $id = $this->createCompetition(['max_teams' => 4, 'knockout_matches_per_day' => 99]);

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Jobs\NotifyCompetitionFinished;
 use App\Models\Competition;
 use App\Models\MatchCard;
 use App\Models\MatchGoal;
@@ -38,6 +39,8 @@ class CompetitionFinisher
             'best_player_id'     => $this->defaultBestPlayerId($competition->id),
             'best_goalkeeper_id' => $this->defaultBestGoalkeeperId($competition->id),
         ]);
+
+        NotifyCompetitionFinished::dispatch($competition->id)->afterCommit();
     }
 
     /** Après une correction d'un match d'un tournoi terminé */

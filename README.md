@@ -275,6 +275,8 @@ Activé seulement si `CONFIRM_ACTIONS=true`.
 | GET | `/api/competitions/{id}/matches` | — | Matchs par semaine |
 | GET | `/api/competitions/{id}/knockout` | — | Phase knockout |
 | GET | `/api/competitions/{id}/statistics` | — | Statistiques |
+| GET | `/api/competitions/{id}/stats` | — | Total des cartons (`yellow_cards`, `red_cards`) |
+| GET | `/api/competitions/{id}/scorers` | — | Classement des buteurs (`?limit=`, 3 par défaut, 50 au maximum) |
 | GET | `/api/competitions/{id}/teams` | — | Équipes approuvées |
 | GET | `/api/competitions/my` | ✅ | Mes compétitions (organisateur) |
 | POST | `/api/competitions` | ✅ | Créer |

@@ -2648,6 +2648,18 @@
                             "type": "string",
                             "format": "uuid"
                         }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "description": "Nombre de buteurs (3 par défaut, 50 au maximum)",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 3,
+                            "maximum": 50,
+                            "minimum": 1
+                        }
                     }
                 ],
                 "responses": {
@@ -2702,6 +2714,55 @@
                                                 },
                                                 "type": "object"
                                             }
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Compétition introuvable"
+                    }
+                }
+            }
+        },
+        "/competitions/{id}/stats": {
+            "get": {
+                "tags": [
+                    "Compétitions"
+                ],
+                "summary": "Total des cartons de tous les matchs d'une compétition",
+                "operationId": "4a75946ef5d3e10bcec0454b73e239ca",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Totaux (0 s'il n'y en a pas)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "yellow_cards": {
+                                            "type": "integer",
+                                            "example": 12
+                                        },
+                                        "red_cards": {
+                                            "type": "integer",
+                                            "example": 1
                                         }
                                     },
                                     "type": "object"

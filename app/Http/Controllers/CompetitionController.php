@@ -9,6 +9,7 @@ use App\Http\Requests\Competitions\UpdateAwardsRequest;
 use App\Services\CompetitionFinisher;
 use App\Services\CompetitionService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 /**
  * @OA\Schema(
@@ -737,6 +738,7 @@ class CompetitionController extends Controller
      *     description="Buts décroissants puis nom. Les buts contre son camp et les buts non attribués ne comptent pas. Liste vide si aucun but.",
      *     tags={"Compétitions"},
      *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string", format="uuid")),
+     *     @OA\Parameter(name="limit", in="query", required=false, description="Nombre de buteurs (3 par défaut, 50 au maximum)", @OA\Schema(type="integer", minimum=1, maximum=50, default=3)),
      *     @OA\Response(
      *         response=200,
      *         description="Classement",
@@ -759,10 +761,38 @@ class CompetitionController extends Controller
      *     @OA\Response(response=404, description="Compétition introuvable")
      * )
      */
-    public function scorers(string $id): JsonResponse
+    public function scorers(Request $request, string $id): JsonResponse
     {
         try {
-            $result = $this->competitionService->getScorers($id);
+            $result = $this->competitionService->getScorers($id, $request->query('limit'));
+            return response()->json(['success' => true, ...$result], 200);
+        } catch (\Exception $e) {
+            return $this->handleException($e);
+        }
+    }
+
+    /**
+     * @OA\Get(
+     *     path="/competitions/{id}/stats",
+     *     summary="Total des cartons de tous les matchs d'une compétition",
+     *     tags={"Compétitions"},
+     *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string", format="uuid")),
+     *     @OA\Response(
+     *         response=200,
+     *         description="Totaux (0 s'il n'y en a pas)",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="yellow_cards", type="integer", example=12),
+     *             @OA\Property(property="red_cards", type="integer", example=1)
+     *         )
+     *     ),
+     *     @OA\Response(response=404, description="Compétition introuvable")
+     * )
+     */
+    public function stats(string $id): JsonResponse
+    {
+        try {
+            $result = $this->competitionService->getStats($id);
             return response()->json(['success' => true, ...$result], 200);
         } catch (\Exception $e) {
             return $this->handleException($e);

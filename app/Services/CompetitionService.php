@@ -9,9 +9,14 @@ use App\Support\PrizeDescription;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class CompetitionService
 {
+    /** Buteurs renvoyés par défaut, et au maximum, par GET /competitions/{id}/scorers */
+    private const DEFAULT_SCORERS = 3;
+    private const MAX_SCORERS = 50;
+
     public function __construct(
         protected CompetitionRepository $competitionRepository,
         protected CompetitionScheduler $scheduler,
@@ -271,17 +276,23 @@ class CompetitionService
         ];
     }
 
-    /** Classement des buteurs : buts décroissants puis nom (sans contre son camp ni buts non attribués) */
-    public function getScorers(string $id): array
+    /**
+     * Classement des buteurs : buts décroissants puis nom (sans contre son camp ni buts non attribués).
+     *
+     * @param mixed $limit paramètre ?limit= : 3 si absent ou invalide, 50 au maximum
+     */
+    public function getScorers(string $id, mixed $limit = null): array
     {
-        if (!Competition::whereKey($id)->exists()) {
-            throw new \Exception('Compétition introuvable.', 404);
-        }
+        $this->ensureCompetitionExists($id);
+
+        $limit = filter_var($limit, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: self::DEFAULT_SCORERS;
+        $limit = min($limit, self::MAX_SCORERS);
 
         $goals = $this->finisher->goalsByPlayer($id);
 
         $scorers = \App\Models\Player::with('team')->whereIn('id', array_keys($goals))->get()
             ->sortBy([fn ($a, $b) => $goals[$b->id] <=> $goals[$a->id], ['full_name', 'asc']])
+            ->take($limit)
             ->map(fn ($p) => [
                 'player' => ['id' => $p->id, 'full_name' => $p->full_name],
                 'team'   => ['id' => $p->team->id, 'name' => $p->team->name, 'logo' => $p->team->logo],
@@ -290,6 +301,30 @@ class CompetitionService
             ->values()->all();
 
         return ['scorers' => $scorers];
+    }
+
+    /** Total des cartons de tous les matchs de la compétition */
+    public function getStats(string $id): array
+    {
+        $this->ensureCompetitionExists($id);
+
+        $cards = \App\Models\MatchCard::whereHas('match', fn ($q) => $q->where('competition_id', $id))
+            ->select('card_type', DB::raw('COUNT(*) as total'))
+            ->groupBy('card_type')
+            ->pluck('total', 'card_type');
+
+        return [
+            'yellow_cards' => (int) ($cards['yellow'] ?? 0),
+            'red_cards'    => (int) ($cards['red'] ?? 0),
+        ];
+    }
+
+    /** Un identifiant mal formé donne aussi 404 (Postgres refuse de le comparer à un uuid) */
+    private function ensureCompetitionExists(string $id): void
+    {
+        if (!Str::isUuid($id) || !Competition::whereKey($id)->exists()) {
+            throw new \Exception('Compétition introuvable.', 404);
+        }
     }
 
     public function getStatistics(string $id): array

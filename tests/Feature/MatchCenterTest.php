@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\AppNotification;
 use App\Models\Competition;
 use App\Models\GameMatch;
+use App\Models\MatchCard;
 use App\Models\MatchCorrection;
 use App\Models\MatchGoal;
 use App\Models\Player;
@@ -577,6 +578,124 @@ class MatchCenterTest extends TestCase
 
         $this->assertSame('finished', $competition->fresh()->status);
         $this->assertSame(0, AppNotification::where('type', 'knockout_started')->count());
+    }
+
+    // ── Notification de fin de tournoi ────────────────────────
+
+    public function test_fin_du_tournoi_notifie_apres_les_tirs_au_but_de_la_finale(): void
+    {
+        $competition = $this->launched(8);
+        $this->matchesOf($competition)->each(fn ($m) => $this->play($m, 1, 0));
+        $this->matchesOf($competition, 'semi')->each(fn ($m) => $this->play($m, 1, 0));
+        $final = $this->matchesOf($competition, 'final')->sole();
+
+        // Finale nulle : le tournoi n'est pas fini tant que les tirs au but ne sont pas saisis
+        $this->play($final, 1, 1)->assertJsonPath('next_step', 'awaiting_penalties');
+        $this->assertSame(0, AppNotification::where('type', 'competition_finished')->count());
+
+        $this->postJson("/api/matches/{$final->id}/penalties", ['home_penalty' => 3, 'away_penalty' => 4], $this->as($this->organizer))
+            ->assertOk()->assertJsonPath('next_step', 'finished');
+
+        $notifications = AppNotification::where('type', 'competition_finished')->get();
+        $this->assertCount(9, $notifications); // organisateur + 8 capitaines
+
+        $winner = $final->awayTeam; // vainqueur aux tirs au but
+        $this->assertSame($winner->id, $competition->fresh()->winner_id);
+
+        $organizer = $notifications->firstWhere('user_id', $this->organizer->id);
+        $this->assertSame('Maracana de Ouaga est terminé', $organizer->title);
+        $this->assertSame("Vainqueur : {$winner->name}. Tu peux vérifier le palmarès.", $organizer->body);
+        $this->assertSame($competition->id, $organizer->data['competition_id']);
+
+        $champion = $notifications->firstWhere('user_id', $winner->manager_id);
+        $this->assertSame('Champion ! 🏆', $champion->title);
+        $this->assertSame("{$winner->name} remporte Maracana de Ouaga. Félicitations !", $champion->body);
+
+        $finalist = $notifications->firstWhere('user_id', $final->homeTeam->manager_id);
+        $this->assertSame('Maracana de Ouaga est terminé', $finalist->title);
+        $this->assertSame("Vainqueur : {$winner->name}. Merci d'avoir participé !", $finalist->body);
+        $this->assertSame(7, $notifications->where('body', "Vainqueur : {$winner->name}. Merci d'avoir participé !")->count());
+
+        // Push : type et competition_id (chaîne)
+        $pushes = collect($this->pushes)->filter(fn ($p) => $p[3]['type'] === 'competition_finished');
+        $this->assertCount(9, $pushes);
+        $pushes->each(fn ($p) => $this->assertSame($competition->id, $p[3]['competition_id']));
+    }
+
+    public function test_finale_gagnee_sans_tirs_au_but_notifie_une_seule_fois(): void
+    {
+        $competition = $this->launched(8);
+        $this->matchesOf($competition)->each(fn ($m) => $this->play($m, 1, 0));
+        $this->matchesOf($competition, 'semi')->each(fn ($m) => $this->play($m, 1, 0));
+        $final = $this->matchesOf($competition, 'final')->sole();
+
+        $this->play($final, 2, 0)->assertJsonPath('next_step', 'finished');
+        $this->assertSame(9, AppNotification::where('type', 'competition_finished')->count());
+
+        // Une correction après la fin ne renvoie rien
+        $this->event($final, ['type' => 'goal', 'team_id' => $final->home_team_id, 'minute' => 80])->assertCreated();
+        $this->assertSame(9, AppNotification::where('type', 'competition_finished')->count());
+    }
+
+    // ── Statistiques et classement ────────────────────────────
+
+    public function test_total_des_cartons_de_la_competition(): void
+    {
+        $competition = $this->launched(4);
+        $this->getJson("/api/competitions/{$competition->id}/stats")->assertOk()
+            ->assertExactJson(['success' => true, 'yellow_cards' => 0, 'red_cards' => 0]);
+
+        [$first, $second] = $this->matchesOf($competition)->all();
+        $this->start($first)->assertOk();
+        $this->start($second)->assertOk();
+        $home = $this->player($first->home_team_id, 'Avant');
+        $this->event($first, ['type' => 'yellow_card', 'player_id' => $home->id, 'minute' => 5])->assertCreated();
+        $this->event($first, ['type' => 'red_card', 'player_id' => $home->id, 'minute' => 6])->assertCreated();
+        $this->event($second, ['type' => 'yellow_card', 'player_id' => $this->player($second->home_team_id, 'Avant')->id, 'minute' => 7])->assertCreated();
+
+        // Les cartons d'une autre compétition ne comptent pas
+        $other = Competition::create(['organizer_id' => $this->organizer->id, 'name' => 'Autre', 'location' => 'Bobo',
+            'start_date' => '2026-11-01', 'max_teams' => 8, 'players_per_team' => 3, 'status' => 'ongoing']);
+        $otherMatch = GameMatch::create(['competition_id' => $other->id, 'home_team_id' => $first->home_team_id, 'away_team_id' => $first->away_team_id,
+            'match_date' => '2026-11-01', 'week_number' => 1, 'day_of_week' => 0, 'match_time' => '16:00', 'round_type' => 'group', 'status' => 'played']);
+        MatchCard::create(['match_id' => $otherMatch->id, 'team_id' => $first->home_team_id, 'player_id' => $home->id, 'card_type' => 'red', 'minute' => 1]);
+
+        $this->getJson("/api/competitions/{$competition->id}/stats")->assertOk()
+            ->assertExactJson(['success' => true, 'yellow_cards' => 2, 'red_cards' => 1]);
+
+        foreach (['00000000-0000-0000-0000-000000000000', 'pas-un-uuid'] as $unknown) {
+            $this->getJson("/api/competitions/$unknown/stats")->assertNotFound()->assertJsonPath('message', 'Compétition introuvable.');
+        }
+    }
+
+    public function test_limite_du_classement_des_buteurs(): void
+    {
+        $competition = $this->launched(4);
+        $match = $this->matchesOf($competition)->first();
+        $team = Team::find($match->home_team_id);
+
+        // 55 buteurs : le n°1 marque 2 buts, les autres 1
+        foreach (range(1, 55) as $i) {
+            $player = $team->players()->create(['full_name' => sprintf('Buteur %02d', $i), 'birth_date' => '2000-01-01', 'is_goalkeeper' => false]);
+            MatchGoal::create(['match_id' => $match->id, 'team_id' => $team->id, 'player_id' => $player->id, 'minute' => 10]);
+        }
+        MatchGoal::create(['match_id' => $match->id, 'team_id' => $team->id, 'player_id' => $player->id, 'minute' => 11]);
+
+        $scorers = fn (string $query = '') => $this->getJson("/api/competitions/{$competition->id}/scorers$query")->assertOk()->json('scorers');
+
+        $this->assertCount(3, $scorers());
+        $this->assertCount(5, $scorers('?limit=5'));
+        $this->assertCount(1, $scorers('?limit=1'));
+        $this->assertCount(50, $scorers('?limit=50'));
+        $this->assertCount(50, $scorers('?limit=1000'));
+        foreach (['?limit=0', '?limit=-2', '?limit=abc'] as $invalid) {
+            $this->assertCount(3, $scorers($invalid), $invalid);
+        }
+
+        // La limite s'applique après le classement
+        $this->assertSame(['Buteur 55', 'Buteur 01'], array_column(array_column($scorers('?limit=2'), 'player'), 'full_name'));
+
+        $this->getJson('/api/competitions/pas-un-uuid/scorers')->assertNotFound();
     }
 
     public function test_programme_avec_score_des_matchs(): void

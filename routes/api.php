@@ -57,6 +57,7 @@ Route::get('/competitions/{id}/groups', [CompetitionController::class, 'groups']
 Route::get('/competitions/{id}/matches', [CompetitionController::class, 'matches']);
 Route::get('/competitions/{id}/statistics', [CompetitionController::class, 'statistics']);
 Route::get('/competitions/{id}/scorers', [CompetitionController::class, 'scorers']);
+Route::get('/competitions/{id}/stats', [CompetitionController::class, 'stats']);
 Route::get('/competitions/{id}/teams', [CompetitionController::class, 'approvedTeams']);
 
 

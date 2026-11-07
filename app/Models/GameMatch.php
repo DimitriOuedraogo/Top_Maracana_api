@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -34,7 +35,33 @@ class GameMatch extends Model
     protected $casts = [
         'match_date' => 'date:Y-m-d',
         'started_at' => 'datetime',
+        'reminder_day_sent_at' => 'datetime',
+        'reminder_soon_sent_at' => 'datetime',
     ];
+
+    protected $hidden = [
+        'reminder_day_sent_at',
+        'reminder_soon_sent_at',
+    ];
+
+    protected static function booted(): void
+    {
+        // Nouvel horaire : les rappels sont à refaire
+        static::updating(function (GameMatch $match) {
+            $sameTime = substr((string) $match->getOriginal('match_time'), 0, 5) === substr((string) $match->match_time, 0, 5);
+
+            if ($match->isDirty('match_date') || !$sameTime) {
+                $match->reminder_day_sent_at = null;
+                $match->reminder_soon_sent_at = null;
+            }
+        });
+    }
+
+    /** Coup d'envoi, à l'heure locale des matchs. */
+    public function kickoff(): CarbonImmutable
+    {
+        return CarbonImmutable::parse($this->match_date->toDateString() . ' ' . $this->match_time, config('matches.timezone'));
+    }
 
     /** Minute en cours (chronomètre continu depuis started_at), null si le match n'est pas en cours. */
     public function currentMinute(): ?int

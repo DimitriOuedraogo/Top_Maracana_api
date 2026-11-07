@@ -82,18 +82,22 @@ L'API est disponible sur `http://localhost:8000/api`.
 
 ### Processus indispensables
 
-En local **comme sur Render**, trois processus doivent tourner en même temps :
+En local **comme sur Render**, quatre processus doivent tourner en même temps :
 
 | Processus | Commande | Sans lui |
 |---|---|---|
 | API | `php artisan serve` | rien ne fonctionne |
 | Worker de file d'attente | `php artisan queue:work` | **aucune notification de lancement** d'un Maracana, **aucun événement temps réel** (Reverb) ; les tâches s'accumulent dans la table `jobs` |
 | Temps réel | `php artisan reverb:start` | pas de mise à jour en direct dans l'app |
+| Planificateur | `php artisan schedule:work` | **aucun rappel de match** (`matches:send-reminders`, toutes les 5 minutes) |
 
 - `queue:work` garde le code en mémoire : le relancer après chaque modification du code ou du `.env`
   (en développement, `php artisan queue:listen` recharge le code à chaque tâche).
 - Sur Render, le worker est un service à part (*Background Worker*) avec la même image et la
   commande `php artisan queue:work --tries=3` : le Dockerfile ne lance que l'API.
+- Planificateur en production : un autre *Background Worker* avec la même image et la commande
+  `php artisan schedule:work`, ou un cron qui lance `php artisan schedule:run` chaque minute.
+  Les rappels passent aussi par la file d'attente : le worker doit tourner.
 
 ### Notifications push (Firebase Cloud Messaging)
 

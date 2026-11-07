@@ -10,6 +10,7 @@ use App\Services\Scheduling\CompetitionScheduler;
 use App\Services\Scheduling\SchedulePlanner;
 use App\Events\MatchClosed;
 use App\Events\ScoreUpdated;
+use App\Jobs\NotifyKnockoutStarted;
 use App\Jobs\NotifyMatchCaptains;
 use App\Support\MatchPresenter;
 use Carbon\CarbonImmutable;
@@ -145,7 +146,10 @@ class KnockoutService
     {
         $competition->load(['groups' => fn ($q) => $q->orderBy('name')]);
 
-        return $this->generateFirstKnockoutRound($competition, $this->getGroupStandings($competition));
+        $matches = $this->generateFirstKnockoutRound($competition, $this->getGroupStandings($competition));
+        NotifyKnockoutStarted::dispatch($competition->id)->afterCommit();
+
+        return $matches;
     }
 
     // ── Tour suivant : vainqueur du match 1 contre vainqueur du match 2, etc. ──

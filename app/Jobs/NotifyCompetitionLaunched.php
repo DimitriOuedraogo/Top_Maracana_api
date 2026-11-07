@@ -8,7 +8,7 @@ use App\Models\Registration;
 use App\Models\User;
 use App\Services\FcmService;
 use App\Services\NotificationService;
-use Carbon\CarbonImmutable;
+use App\Support\FrenchDate;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -54,7 +54,7 @@ class NotifyCompetitionLaunched implements ShouldQueue
 
             $body = "Le calendrier de {$competition->name} est prêt. ";
             $body .= $first
-                ? 'Ton premier match : ' . self::day($first->match_date) . ' à ' . self::time($first->match_time)
+                ? 'Ton premier match : ' . FrenchDate::day($first->match_date) . ' à ' . FrenchDate::time($first->match_time)
                     . ' contre ' . ($first->home_team_id === $team->id ? $first->awayTeam->name : $first->homeTeam->name) . '.'
                 : 'Consulte ton programme.';
 
@@ -64,9 +64,9 @@ class NotifyCompetitionLaunched implements ShouldQueue
 
         // ── Organisateur ──
         $body = "{$registrations->count()} équipes, {$matches->count()} matchs de poule programmés";
-        $body .= $matches->isNotEmpty() ? ' à partir du ' . self::day($matches->first()->match_date) . '.' : '.';
+        $body .= $matches->isNotEmpty() ? ' à partir du ' . FrenchDate::day($matches->first()->match_date) . '.' : '.';
         if ($competition->end_date) {
-            $body .= ' Fin prévue le ' . self::day($competition->end_date) . '.';
+            $body .= ' Fin prévue le ' . FrenchDate::day($competition->end_date) . '.';
         }
 
         $this->send($notifications, $fcm, $competition->organizer, "{$competition->name} a démarré", $body,
@@ -86,19 +86,5 @@ class NotifyCompetitionLaunched implements ShouldQueue
                 'competition_id' => $this->competitionId, 'user_id' => $user->id, 'error' => $e->getMessage(),
             ]);
         }
-    }
-
-    /** « samedi 7 novembre », « dimanche 1er novembre » */
-    private static function day($date): string
-    {
-        $date = CarbonImmutable::parse($date)->locale('fr');
-
-        return $date->isoFormat('dddd') . ' ' . ($date->day === 1 ? '1er' : $date->day) . ' ' . $date->isoFormat('MMMM');
-    }
-
-    /** « 16h00 » */
-    private static function time(string $time): string
-    {
-        return str_replace(':', 'h', substr($time, 0, 5));
     }
 }

@@ -407,6 +407,7 @@ MAIL_PASSWORD=
 JWT_SECRET=        # Généré par : php artisan jwt:secret
 
 CONFIRM_ACTIONS=false  # true : code secret / empreinte exigés sur les actions sensibles
+ALLOW_FUTURE_RESULTS=false  # true : résultat accepté avant la date du match (simulation, sans effet en production)
 
 L5_SWAGGER_GENERATE_ALWAYS=true
 L5_SWAGGER_BASE_PATH=/api

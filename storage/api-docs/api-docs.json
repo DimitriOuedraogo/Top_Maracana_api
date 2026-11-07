@@ -5139,7 +5139,7 @@
                         "description": "Pas l'organisateur"
                     },
                     "422": {
-                        "description": "Score différent des buts, joueur non inscrit, tirs au but invalides, correction refusée…"
+                        "description": "Match pas encore joué (code match_not_played_yet, si match_date est après aujourd'hui), score différent des buts, joueur non inscrit, tirs au but invalides, correction refusée…"
                     }
                 },
                 "security": [

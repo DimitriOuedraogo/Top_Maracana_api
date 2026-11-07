@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\ApiException;
 use App\Models\GameMatch;
 use Illuminate\Http\JsonResponse;
 use App\Http\Requests\Matches\AddCardRequest;
@@ -410,7 +411,7 @@ class MatchController extends Controller
      *     )),
      *     @OA\Response(response=200, description="Résultat enregistré ou corrigé"),
      *     @OA\Response(response=403, description="Pas l'organisateur"),
-     *     @OA\Response(response=422, description="Score différent des buts, joueur non inscrit, tirs au but invalides, correction refusée…")
+     *     @OA\Response(response=422, description="Match pas encore joué (code match_not_played_yet, si match_date est après aujourd'hui), score différent des buts, joueur non inscrit, tirs au but invalides, correction refusée…")
      * )
      */
     public function submitResult(SubmitMatchResultRequest $request, string $id): JsonResponse
@@ -516,6 +517,10 @@ class MatchController extends Controller
 
     private function handleException(\Exception $e): JsonResponse
     {
+        if ($e instanceof ApiException) {
+            return $e->render();
+        }
+
         $code = in_array($e->getCode(), [400, 401, 403, 404, 422]) ? $e->getCode() : 500;
         return response()->json(['success' => false, 'message' => $e->getMessage()], $code);
     }

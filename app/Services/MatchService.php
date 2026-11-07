@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Events\MatchClosed;
 use App\Events\ScoreUpdated;
+use App\Exceptions\ApiException;
 use App\Jobs\NotifyMatchCaptains;
 use App\Models\Competition;
 use App\Models\GameMatch;
@@ -166,6 +167,9 @@ class MatchService
         if ($match->competition->status !== 'ongoing') {
             throw new \Exception('Ce Maracana n\'a pas encore démarré : son calendrier n\'est pas encore généré.', 422);
         }
+        if ($match->match_date?->isAfter(today()) && !$this->allowsFutureResults()) {
+            throw new ApiException('Ce match n\'a pas encore eu lieu.', 422, 'match_not_played_yet');
+        }
 
         $resolved = $this->center->resolveResult($match, $data);
 
@@ -174,6 +178,12 @@ class MatchService
 
             return ['message' => 'Résultat enregistré.'] + $this->closeMatch($match->id);
         });
+    }
+
+    // Simulation de tournois (ALLOW_FUTURE_RESULTS), jamais en production
+    private function allowsFutureResults(): bool
+    {
+        return config('matches.allow_future_results') && !app()->environment('production');
     }
 
     // Anciennes routes : un match terminé ne se modifie pas par /goals ou /cards (corrections : /events)

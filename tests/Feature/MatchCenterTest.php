@@ -12,6 +12,7 @@ use App\Models\Registration;
 use App\Models\Team;
 use App\Models\User;
 use App\Services\FcmService;
+use App\Support\FrenchDate;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -411,6 +412,7 @@ class MatchCenterTest extends TestCase
         $match = $this->matchesOf($competition)->first();
         $striker = $this->player($match->home_team_id, 'Avant');
         $rival = $this->player($match->away_team_id, 'Milieu');
+        $this->at('2026-11-01 20:00:00'); // jour du match
         $goals = [
             ['team_id' => $match->home_team_id, 'player_id' => $striker->id, 'own_goal' => false],
             ['team_id' => $match->home_team_id, 'player_id' => $rival->id, 'own_goal' => true], // contre son camp d'un joueur extérieur : compte pour le domicile
@@ -458,6 +460,7 @@ class MatchCenterTest extends TestCase
         $this->matchesOf($competition)->each(fn ($m) => $this->play($m, 1, 0));
         [$semi1, $semi2] = $this->matchesOf($competition, 'semi')->all();
         $this->play($semi1, 2, 0);
+        $this->at($semi2->match_date->toDateString() . ' 20:00:00');
 
         $draw = [['team_id' => $semi2->home_team_id], ['team_id' => $semi2->away_team_id]];
         // Tirs au but absents, incomplets ou égaux : 422 en français, rien n'est enregistré
@@ -478,6 +481,102 @@ class MatchCenterTest extends TestCase
         // Vainqueur aux tirs au but qualifié pour la finale
         $this->assertSame($semi2->home_team_id, app(\App\Services\KnockoutService::class)->winnerOf($semi2->fresh('result')));
         $this->assertSame($semi2->home_team_id, $this->matchesOf($competition, 'final')->sole()->away_team_id);
+    }
+
+    public function test_resultat_refuse_avant_la_date_du_match(): void
+    {
+        $match = $this->matchesOf($this->launched(4))->first(); // 2026-11-01, on est le 2026-10-17
+        $score = ['home_score' => 0, 'away_score' => 0];
+
+        $this->at('2026-10-31 23:59:00');
+        $this->submitResult($match, $score)->assertStatus(422)
+            ->assertExactJson(['success' => false, 'code' => 'match_not_played_yet', 'message' => 'Ce match n\'a pas encore eu lieu.']);
+        $this->assertSame('scheduled', $match->fresh()->status);
+
+        // Interrupteur de simulation : sans effet en production
+        config(['matches.allow_future_results' => true]);
+        $this->app['env'] = 'production';
+        $this->submitResult($match, $score)->assertStatus(422)->assertJsonPath('code', 'match_not_played_yet');
+
+        // Hors production : le résultat passe avant la date
+        $this->app['env'] = 'local';
+        $this->submitResult($match, $score)->assertOk()->assertJsonPath('match.status', 'played');
+        config(['matches.allow_future_results' => false]);
+
+        // Une correction d'un match déjà terminé reste possible
+        $this->submitResult($match, $score)->assertOk()->assertJsonPath('message', 'Résultat corrigé.');
+
+        // Le jour du match, le résultat est accepté
+        $next = $this->matchesOf($match->competition)->firstWhere('status', 'scheduled');
+        $this->at($next->match_date->toDateString() . ' 00:00:00');
+        $this->submitResult($next, $score)->assertOk()->assertJsonPath('message', 'Résultat enregistré.');
+    }
+
+    // ── Notification de début de phase finale ─────────────────
+
+    public function test_phase_finale_lancee_notifie_organisateur_qualifies_et_elimines(): void
+    {
+        $competition = $this->launched(8);
+        $groupMatches = $this->matchesOf($competition);
+
+        $groupMatches->slice(0, -1)->each(fn ($m) => $this->play($m, 1, 0));
+        $this->assertSame(0, AppNotification::where('type', 'knockout_started')->count()); // groupes pas finis
+
+        $this->play($groupMatches->last(), 1, 0)->assertJsonPath('next_step', 'semi');
+
+        $notifications = AppNotification::where('type', 'knockout_started')->get();
+        $this->assertCount(9, $notifications); // organisateur + 4 qualifiés + 4 éliminés
+
+        $organizer = $notifications->firstWhere('user_id', $this->organizer->id);
+        $this->assertSame('Phase finale lancée', $organizer->title);
+        $this->assertSame('Maracana de Ouaga : les demi-finales sont programmées.', $organizer->body);
+        $this->assertSame($competition->id, $organizer->data['competition_id']);
+
+        // Qualifiés : tour, adversaire, jour et heure
+        $semi = $this->matchesOf($competition, 'semi')->first();
+        $when = FrenchDate::day($semi->match_date) . ' à ' . FrenchDate::time($semi->match_time);
+        $qualified = $notifications->firstWhere('user_id', $semi->homeTeam->manager_id);
+        $this->assertSame('Bravo, tu es qualifié !', $qualified->title);
+        $this->assertSame("Demi-finale contre {$semi->awayTeam->name}, $when.", $qualified->body);
+        $this->assertSame(4, $notifications->where('title', 'Bravo, tu es qualifié !')->count());
+
+        // Éliminés : les équipes approuvées absentes des demi-finales
+        $semis = $this->matchesOf($competition, 'semi');
+        $qualifiedTeams = $semis->pluck('home_team_id')->merge($semis->pluck('away_team_id'));
+        $out = Team::whereIn('id', Registration::where('competition_id', $competition->id)->pluck('team_id'))->whereNotIn('id', $qualifiedTeams)->first();
+        $eliminated = $notifications->firstWhere('user_id', $out->manager_id);
+        $this->assertSame('Fin du parcours', $eliminated->title);
+        $this->assertSame("{$out->name} s'arrête en phase de groupes. Merci d'avoir participé à Maracana de Ouaga !", $eliminated->body);
+        $this->assertSame(4, $notifications->where('title', 'Fin du parcours')->count());
+
+        // Push : type et competition_id (chaîne)
+        $pushes = collect($this->pushes)->filter(fn ($p) => $p[3]['type'] === 'knockout_started');
+        $this->assertCount(9, $pushes);
+        $pushes->each(fn ($p) => $this->assertSame($competition->id, $p[3]['competition_id']));
+
+        // Le tour suivant ne renvoie rien
+        $this->matchesOf($competition, 'semi')->each(fn ($m) => $this->play($m, 1, 0));
+        $this->assertSame(9, AppNotification::where('type', 'knockout_started')->count());
+    }
+
+    public function test_phase_finale_annonce_le_premier_tour_du_format(): void
+    {
+        $competition = $this->launched(16);
+        $this->matchesOf($competition)->each(fn ($m) => $this->play($m, 1, 0));
+
+        $quarter = $this->matchesOf($competition, 'quarter')->first();
+        $this->assertSame('Maracana de Ouaga : les quarts de finale sont programmés.',
+            AppNotification::where('type', 'knockout_started')->where('user_id', $this->organizer->id)->sole()->body);
+        $this->assertStringStartsWith("Quart de finale contre {$quarter->awayTeam->name}, ",
+            AppNotification::where('type', 'knockout_started')->where('user_id', $quarter->homeTeam->manager_id)->sole()->body);
+    }
+
+    public function test_un_seul_groupe_pas_de_notification_de_phase_finale(): void
+    {
+        $this->matchesOf($competition = $this->launched(4))->each(fn ($m) => $this->play($m, 1, 0));
+
+        $this->assertSame('finished', $competition->fresh()->status);
+        $this->assertSame(0, AppNotification::where('type', 'knockout_started')->count());
     }
 
     public function test_programme_avec_score_des_matchs(): void

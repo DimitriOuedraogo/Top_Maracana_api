@@ -9,7 +9,7 @@ Elle est implémentée à deux endroits qui doivent rester identiques :
 Les cas de référence sont dans [`tests/Fixtures/schedule-cases.json`](../tests/Fixtures/schedule-cases.json).
 Les deux implémentations doivent produire **exactement** les mêmes résultats sur tous ces cas
 (dates, heures, ordre des matchs). Toute modification de règle se fait des deux côtés,
-puis le fichier est régénéré.
+puis le fichier est régénéré avec `php artisan schedule:generate-cases` (jamais à la main).
 
 Le backend reste la référence : après création ou modification, l'app affiche la `end_date`
 renvoyée par l'API. Le calcul local ne sert qu'à l'aperçu avant l'envoi.
@@ -25,6 +25,7 @@ renvoyée par l'API. Le calcul local ne sert qu'à l'aperçu avant l'envoi.
 | `days` | jours de match, **0 = dimanche, 1 = lundi … 6 = samedi** |
 | `time_slots` | heures de début des créneaux (`HH:MM`) |
 | `matches_per_day` | 1 à 6 |
+| `knockout_matches_per_day` | matchs par jour en phase finale : 1 à `matches_per_day`, ou `null` (ou absent) pour garder la même limite. Ignoré pour 4 équipes |
 
 **Date de départ du calcul** = `start_date`, ou **demain** si `start_date` est aujourd'hui ou déjà passée
 (le backend applique la même règle). Les cas de référence fournissent directement cette date de départ.
@@ -32,7 +33,8 @@ renvoyée par l'API. Le calcul local ne sert qu'à l'aperçu avant l'envoi.
 Normalisation avant tout calcul :
 - `days` : doublons retirés, peu importe l'ordre ;
 - `time_slots` : on ne garde que `HH:MM`, doublons retirés, **triés par ordre croissant** ;
-- **capacité par jour** = `min(matches_per_day, nombre de créneaux)`.
+- **capacité par jour** = `min(matches_per_day, nombre de créneaux)` ;
+- **capacité par jour en phase finale** = `min(knockout_matches_per_day ?? capacité par jour, capacité par jour)`.
 
 ## 2. Groupes
 
@@ -55,7 +57,8 @@ La liste globale = matchs du groupe 1, puis du groupe 2, etc. **Cet ordre compte
 
 ## 4. Placement (fonction `plan`)
 
-Entrées : la liste ordonnée des matchs à placer, une date de départ `from`.
+Entrées : la liste ordonnée des matchs à placer, une date de départ `from`, la capacité par jour
+(§ 1 : celle de la phase finale pour un tour de phase finale, l'autre pour les matchs de groupe).
 
 ```
 en_attente = liste des matchs (dans l'ordre)
@@ -106,7 +109,8 @@ Chaque tour est placé avec la même fonction `plan`, à partir de :
 from = (date du dernier match du tour précédent, ou de la phase de groupes) + 2 jours
 ```
 
-(pas de match le lendemain du tour précédent). Équipes fictives pour l'estimation :
+(pas de match le lendemain du tour précédent), avec la capacité par jour de la phase finale :
+seuls les N premiers créneaux horaires servent. Équipes fictives pour l'estimation :
 `{tour}-{m}-home` et `{tour}-{m}-away`, `m` de 1 au nombre de matchs du tour (ex. `semi-2-away`).
 
 En réel, un tour n'est généré qu'une fois le précédent terminé : le backend ajoute
@@ -131,6 +135,10 @@ En réel, un tour n'est généré qu'une fois le précédent terminé : le backe
 Les réponses de `POST /api/matches/{id}/close` et `POST /api/matches/{id}/penalties` contiennent
 `next_step` : `null` (rien de nouveau), le nom du tour créé (`round_of_16`, `quarter`, `semi`, `final`),
 `awaiting_penalties` (match nul à départager) ou `finished`.
+
+`knockout_matches_per_day` est verrouillé dès le lancement (statut `ongoing` ou `finished`) : une
+valeur différente est refusée (422, code `settings_locked`). Avant le lancement, il reste modifiable
+et `end_date` est recalculée.
 
 Chaque match enregistré porte `match_date` (date réelle), `match_time`, et pour l'affichage :
 `day_of_week` (0 = dimanche) et `week_number` (semaine 1 = les 7 premiers jours à partir de `start_date`).

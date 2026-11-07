@@ -12,6 +12,7 @@ use Carbon\CarbonImmutable;
  * Règles (documentées dans docs/planification.md, à garder identiques côté app mobile) :
  * - on parcourt les dates à partir de la date de départ, en ne gardant que les jours de match cochés ;
  * - au plus min(matches_per_day, nombre de créneaux) matchs par jour, créneaux pris dans l'ordre horaire ;
+ * - en phase finale, knockout_matches_per_day abaisse cette limite (null = même limite) ;
  * - une équipe ne joue pas deux fois le même jour, ni deux jours calendaires de suite ;
  * - les matchs sont examinés dans l'ordre : le premier qui respecte les règles est placé ;
  * - un tour de phase finale commence au plus tôt 2 jours après le dernier match du tour précédent.
@@ -28,11 +29,13 @@ final class SchedulePlanner
 
     private int $matchesPerDay;
 
+    private int $knockoutMatchesPerDay;
+
     /**
      * @param list<int>    $days  jours de match (0 = dimanche … 6 = samedi)
      * @param list<string> $slots heures de début ("16:00" ou "16:00:00")
      */
-    public function __construct(array $days, array $slots, int $matchesPerDay)
+    public function __construct(array $days, array $slots, int $matchesPerDay, ?int $knockoutMatchesPerDay = null)
     {
         if (empty($days) || empty($slots) || $matchesPerDay < 1) {
             throw new \Exception(
@@ -48,6 +51,7 @@ final class SchedulePlanner
         sort($this->slots);
 
         $this->matchesPerDay = min($matchesPerDay, count($this->slots));
+        $this->knockoutMatchesPerDay = min($knockoutMatchesPerDay ?? $this->matchesPerDay, $this->matchesPerDay);
     }
 
     public static function forCompetition(Competition $competition): self
@@ -55,7 +59,8 @@ final class SchedulePlanner
         return new self(
             $competition->days()->pluck('day_of_week')->all(),
             $competition->timeSlots()->pluck('start_time')->all(),
-            (int) $competition->matches_per_day
+            (int) $competition->matches_per_day,
+            $competition->knockout_matches_per_day
         );
     }
 
@@ -82,10 +87,12 @@ final class SchedulePlanner
      * Place les matchs à partir de $from. Chaque match garde ses clés et reçoit match_date (Y-m-d) et match_time (H:i).
      *
      * @param list<array> $fixtures chaque élément contient au moins home_team_id et away_team_id
+     * @param int|null $capacity matchs par jour (par défaut la limite de la phase de groupes)
      * @return list<array>
      */
-    public function plan(array $fixtures, CarbonImmutable $from): array
+    public function plan(array $fixtures, CarbonImmutable $from, ?int $capacity = null): array
     {
+        $capacity ??= $this->matchesPerDay;
         $pending = array_values($fixtures);
         $placed = [];
         $teamsByDate = [];
@@ -100,7 +107,7 @@ final class SchedulePlanner
             $slotIndex = 0;
 
             foreach ($pending as $key => $fixture) {
-                if ($slotIndex >= $this->matchesPerDay) {
+                if ($slotIndex >= $capacity) {
                     break;
                 }
 
@@ -146,7 +153,7 @@ final class SchedulePlanner
             $from = $notBefore->startOfDay();
         }
 
-        return $this->plan($fixtures, $from);
+        return $this->plan($fixtures, $from, $this->knockoutMatchesPerDay);
     }
 
     /**

@@ -26,7 +26,7 @@ class SchedulePlannerTest extends TestCase
         $simulate = fn () => (new ScheduleEstimator())->simulate(
             $input['max_teams'],
             CarbonImmutable::parse($input['start_date']),
-            new SchedulePlanner($input['days'], $input['time_slots'], $input['matches_per_day'])
+            new SchedulePlanner($input['days'], $input['time_slots'], $input['matches_per_day'], $input['knockout_matches_per_day'] ?? null)
         );
 
         if (isset($case['expected_error'])) {
@@ -101,6 +101,27 @@ class SchedulePlannerTest extends TestCase
             CarbonImmutable::parse('2026-11-21'),
             CarbonImmutable::parse('2026-12-01')
         )[0]['match_date']);
+    }
+
+    public function test_limite_de_matchs_par_jour_en_phase_finale(): void
+    {
+        $fixtures = [['home_team_id' => 'A', 'away_team_id' => 'B'], ['home_team_id' => 'C', 'away_team_id' => 'D']];
+        $last = CarbonImmutable::parse('2026-11-21');
+        $placed = fn (?int $limit, int $matchesPerDay = 2) => array_map(
+            fn ($p) => $p['match_date'] . ' ' . $p['match_time'],
+            (new SchedulePlanner([6], ['16:00', '18:00', '20:00'], $matchesPerDay, $limit))->planKnockoutRound($fixtures, $last)
+        );
+
+        // Null : même limite que la phase de groupes
+        $this->assertSame(['2026-11-28 16:00', '2026-11-28 18:00'], $placed(null));
+        // 1 match par jour : premier créneau, un match par journée
+        $this->assertSame(['2026-11-28 16:00', '2026-12-05 16:00'], $placed(1));
+        // Jamais au-dessus de matches_per_day
+        $this->assertSame(['2026-11-28 16:00', '2026-12-05 16:00'], $placed(3, 1));
+
+        // La phase de groupes garde sa limite
+        $groups = (new SchedulePlanner([6], ['16:00', '18:00'], 2, 1))->plan($fixtures, $last);
+        $this->assertSame(['2026-11-21', '2026-11-21'], array_column($groups, 'match_date'));
     }
 
     public function test_configuration_incomplete_refusee(): void

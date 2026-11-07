@@ -53,6 +53,12 @@ final class CompetitionFormat
         return $rounds;
     }
 
+    // Un seul groupe (4 équipes) : pas de phase finale, ses réglages sont ignorés
+    public static function hasKnockout(int $teamCount): bool
+    {
+        return $teamCount > self::TEAMS_PER_GROUP;
+    }
+
     // Tour qui suit $round (null après la finale)
     public static function nextRound(string $round): ?string
     {

@@ -1088,6 +1088,13 @@
                                         "minimum": 1,
                                         "example": 2
                                     },
+                                    "knockout_matches_per_day": {
+                                        "description": "Matchs par jour en phase finale, de 1 à matches_per_day. Null = matches_per_day. Ignoré pour 4 équipes. Verrouillé dès le lancement (422 settings_locked).",
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "example": 1,
+                                        "nullable": true
+                                    },
                                     "days": {
                                         "type": "array",
                                         "items": {
@@ -1482,6 +1489,13 @@
                                                     "minimum": 1,
                                                     "example": 2
                                                 },
+                                                "knockout_matches_per_day": {
+                                                    "description": "Matchs par jour en phase finale, de 1 à matches_per_day. Null = matches_per_day. Ignoré pour 4 équipes. Verrouillé dès le lancement (422 settings_locked).",
+                                                    "type": "integer",
+                                                    "minimum": 1,
+                                                    "example": 1,
+                                                    "nullable": true
+                                                },
                                                 "awards": {
                                                     "description": "Récompenses, null tant que le tournoi n'est pas terminé",
                                                     "properties": {
@@ -1759,6 +1773,13 @@
                                         "example": 11,
                                         "nullable": true
                                     },
+                                    "knockout_matches_per_day": {
+                                        "description": "Matchs par jour en phase finale, de 1 à matches_per_day. Null = matches_per_day. Ignoré pour 4 équipes. Verrouillé dès le lancement (422 settings_locked).",
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "example": 1,
+                                        "nullable": true
+                                    },
                                     "registration_fee": {
                                         "type": "number",
                                         "example": 5000,
@@ -1868,6 +1889,30 @@
                                         "message": {
                                             "type": "string",
                                             "example": "Vous n'êtes pas autorisé à modifier cette compétition."
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Données invalides, ou réglage de phase finale modifié après le lancement",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "example": "settings_locked"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Le tournoi est lancé : les réglages de la phase finale ne peuvent plus être modifiés."
                                         }
                                     },
                                     "type": "object"

@@ -204,6 +204,128 @@ class CompetitionSchedulingTest extends TestCase
         $this->assertSame($leader, $competition->winner_id);
     }
 
+    public function test_limite_phase_finale_en_creation_lecture_et_validation(): void
+    {
+        $id = $this->createCompetition(['knockout_matches_per_day' => 1]);
+        $this->getJson("/api/competitions/$id")->assertOk()->assertJsonPath('competition.knockout_matches_per_day', 1);
+
+        // Multipart : tout arrive en texte, et un champ vide vaut null
+        $this->actingAs($this->organizer, 'api')->post("/api/competitions/$id", $this->payload(['knockout_matches_per_day' => '2']), ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('competition.knockout_matches_per_day', 2);
+        $this->actingAs($this->organizer, 'api')->post("/api/competitions/$id", $this->payload(['knockout_matches_per_day' => '']), ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('competition.knockout_matches_per_day', null);
+
+        foreach ([0, 3, 'abc'] as $invalid) {
+            $this->actingAs($this->organizer, 'api')
+                ->postJson('/api/competitions', $this->payload(['knockout_matches_per_day' => $invalid]))
+                ->assertStatus(422)
+                ->assertJsonValidationErrors('knockout_matches_per_day');
+        }
+
+        // Ancienne app : champ absent, la valeur enregistrée est gardée
+        $this->actingAs($this->organizer, 'api')->postJson("/api/competitions/$id", ['knockout_matches_per_day' => 2, 'matches_per_day' => 2])->assertOk();
+        $this->actingAs($this->organizer, 'api')->postJson("/api/competitions/$id", ['matches_per_day' => 2, 'name' => 'Autre nom'])
+            ->assertOk()->assertJsonPath('competition.knockout_matches_per_day', 2);
+
+        // matches_per_day baissé sous la limite : pas d'erreur, la limite est plafonnée au calcul
+        $this->actingAs($this->organizer, 'api')->postJson("/api/competitions/$id", ['matches_per_day' => 1])->assertOk();
+    }
+
+    public function test_limite_phase_finale_change_la_date_de_fin_avant_le_lancement(): void
+    {
+        $limited = '8 équipes, samedi seul, 2 matchs/jour, phase finale 1 match/jour';
+        $fallback = '8 équipes, samedi seul, 2 matchs/jour, phase finale null (repli)';
+        $overrides = ['start_date' => '2026-11-07', 'days' => [6]];
+        $id = $this->createCompetition($overrides);
+
+        $this->assertSame($this->referenceCase($fallback)['end_date'], Competition::find($id)->end_date->toDateString());
+
+        $this->actingAs($this->organizer, 'api')->postJson("/api/competitions/$id", ['matches_per_day' => 2, 'knockout_matches_per_day' => 1])->assertOk();
+        $this->assertSame($this->referenceCase($limited)['end_date'], Competition::find($id)->end_date->toDateString());
+        $this->assertNotSame($this->referenceCase($fallback)['end_date'], $this->referenceCase($limited)['end_date']);
+    }
+
+    public function test_repli_sur_matches_per_day_quand_la_limite_est_null(): void
+    {
+        $id = $this->createCompetition(['start_date' => '2026-11-07', 'days' => [6]]);
+        $this->registerAndApprove($id, 8);
+        $this->closeMatches(GameMatch::where('competition_id', $id)->where('round_type', 'group')->get());
+
+        $expected = collect($this->referenceCase('8 équipes, samedi seul, 2 matchs/jour, phase finale null (repli)')['placements'])->where('phase', 'semi');
+        $semis = GameMatch::where('competition_id', $id)->where('round_type', 'semi')->orderBy('match_time')->get();
+
+        $this->assertSame($expected->pluck('date')->all(), $semis->map(fn ($m) => $m->match_date->toDateString())->all());
+        $this->assertSame($expected->pluck('time')->all(), $semis->map(fn ($m) => substr($m->match_time, 0, 5))->all());
+        $this->assertCount(1, array_unique($expected->pluck('date')->all()));
+    }
+
+    public function test_vraie_phase_finale_respecte_la_limite(): void
+    {
+        $id = $this->createCompetition(['start_date' => '2026-11-07', 'days' => [6], 'knockout_matches_per_day' => 1]);
+        $this->registerAndApprove($id, 8);
+        $end = Competition::find($id)->end_date->toDateString();
+
+        $this->closeMatches(GameMatch::where('competition_id', $id)->where('round_type', 'group')->get());
+
+        $expected = $this->referenceCase('8 équipes, samedi seul, 2 matchs/jour, phase finale 1 match/jour');
+        $semis = GameMatch::where('competition_id', $id)->where('round_type', 'semi')->orderBy('match_date')->get();
+
+        $this->assertSame(
+            collect($expected['placements'])->where('phase', 'semi')->pluck('date')->all(),
+            $semis->map(fn ($m) => $m->match_date->toDateString())->all()
+        );
+        $this->assertSame(['16:00', '16:00'], $semis->map(fn ($m) => substr($m->match_time, 0, 5))->all());
+        $this->assertSame($expected['end_date'], $end);
+        $this->assertSame($end, Competition::find($id)->end_date->toDateString());
+    }
+
+    public function test_limite_phase_finale_verrouillee_des_le_lancement(): void
+    {
+        $id = $this->createCompetition(['knockout_matches_per_day' => 1]);
+        $this->registerAndApprove($id, 8);
+        $this->assertSame('ongoing', Competition::find($id)->status);
+        $end = Competition::find($id)->end_date->toDateString();
+
+        foreach ([2, null] as $changed) {
+            $this->actingAs($this->organizer, 'api')
+                ->postJson("/api/competitions/$id", ['matches_per_day' => 2, 'knockout_matches_per_day' => $changed])
+                ->assertStatus(422)
+                ->assertExactJson([
+                    'success' => false,
+                    'code'    => 'settings_locked',
+                    'message' => 'Le tournoi est lancé : les réglages de la phase finale ne peuvent plus être modifiés.',
+                ]);
+        }
+
+        // Même valeur, y compris en texte (multipart), ou champ absent : pas une erreur
+        $this->actingAs($this->organizer, 'api')->postJson("/api/competitions/$id", ['matches_per_day' => 2, 'knockout_matches_per_day' => 1])->assertOk();
+        $this->actingAs($this->organizer, 'api')->post("/api/competitions/$id", ['matches_per_day' => '2', 'knockout_matches_per_day' => '1'], ['Accept' => 'application/json'])->assertOk();
+        $this->actingAs($this->organizer, 'api')->postJson("/api/competitions/$id", ['matches_per_day' => 2, 'name' => 'Autre nom'])->assertOk();
+
+        $this->assertSame(1, Competition::find($id)->knockout_matches_per_day);
+        $this->assertSame($end, Competition::find($id)->end_date->toDateString());
+
+        // Tournoi terminé : toujours verrouillé
+        Competition::find($id)->update(['status' => 'finished']);
+        $this->actingAs($this->organizer, 'api')
+            ->postJson("/api/competitions/$id", ['matches_per_day' => 2, 'knockout_matches_per_day' => 2])
+            ->assertStatus(422)->assertJsonPath('code', 'settings_locked');
+    }
+
+    public function test_quatre_equipes_limite_phase_finale_ignoree(): void
+    {
+        $id = $this->createCompetition(['max_teams' => 4, 'knockout_matches_per_day' => 99]);
+        $this->assertNull(Competition::find($id)->knockout_matches_per_day);
+
+        $this->actingAs($this->organizer, 'api')->postJson("/api/competitions/$id", ['matches_per_day' => 2, 'knockout_matches_per_day' => 1])
+            ->assertOk()->assertJsonPath('competition.knockout_matches_per_day', null);
+
+        // Passage de 8 à 4 équipes : le réglage est effacé
+        $other = $this->createCompetition(['knockout_matches_per_day' => 1]);
+        $this->actingAs($this->organizer, 'api')->postJson("/api/competitions/$other", ['matches_per_day' => 2, 'max_teams' => 4])->assertOk();
+        $this->assertNull(Competition::find($other)->knockout_matches_per_day);
+    }
+
     public function test_phase_finale_enchainee_automatiquement_jusqua_la_finale(): void
     {
         $id = $this->createCompetition();

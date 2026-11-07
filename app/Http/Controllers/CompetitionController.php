@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\Competitions\StoreCompetitionRequest;
 use App\Http\Requests\Competitions\UpdateCompetitionRequest;
+use App\Exceptions\ApiException;
 use App\Http\Requests\Competitions\UploadPosterRequest;
 use App\Http\Requests\Competitions\UpdateAwardsRequest;
 use App\Services\CompetitionFinisher;
@@ -166,6 +167,7 @@ class CompetitionController extends Controller
      *                 @OA\Property(property="age_max", type="integer", nullable=true, example=40),
      *                 @OA\Property(property="poster_image", type="string", nullable=true, example="competitions/poster.jpg"),
      *                 @OA\Property(property="matches_per_day", type="integer", minimum=1, maximum=6, description="Au moins autant de créneaux horaires que de matchs par jour", example=2),
+     *                 @OA\Property(property="knockout_matches_per_day", type="integer", nullable=true, minimum=1, description="Matchs par jour en phase finale, de 1 à matches_per_day. Null = matches_per_day. Ignoré pour 4 équipes. Verrouillé dès le lancement (422 settings_locked).", example=1),
      *                 @OA\Property(property="awards", type="object", nullable=true, description="Récompenses, null tant que le tournoi n'est pas terminé",
      *                     @OA\Property(property="winner", type="object", nullable=true, @OA\Property(property="id", type="string"), @OA\Property(property="name", type="string"), @OA\Property(property="logo", type="string", nullable=true)),
      *                     @OA\Property(property="top_scorer", type="object", nullable=true, @OA\Property(property="id", type="string"), @OA\Property(property="full_name", type="string"), @OA\Property(property="team", type="object"), @OA\Property(property="goals", type="integer", example=5)),
@@ -239,6 +241,7 @@ class CompetitionController extends Controller
      *             @OA\Property(property="max_teams", type="integer", enum={4, 8, 16, 32}, example=8),
      *             @OA\Property(property="players_per_team", type="integer", example=11),
      *             @OA\Property(property="matches_per_day", type="integer", minimum=1, maximum=6, description="Au moins autant de créneaux horaires que de matchs par jour", example=2),
+     *             @OA\Property(property="knockout_matches_per_day", type="integer", nullable=true, minimum=1, description="Matchs par jour en phase finale, de 1 à matches_per_day. Null = matches_per_day. Ignoré pour 4 équipes. Verrouillé dès le lancement (422 settings_locked).", example=1),
      *             @OA\Property(property="days", type="array", @OA\Items(type="integer"), example={6,0}),
      *             @OA\Property(
      *                 property="time_slots",
@@ -299,6 +302,7 @@ class CompetitionController extends Controller
      *                 @OA\Property(property="end_date", type="string", format="date", nullable=true, description="Calculée par le backend : estimée avant la génération des matchs, puis date du dernier match. Ignorée si elle est envoyée.", example="2026-12-05"),
      *                 @OA\Property(property="max_teams", type="integer", nullable=true, enum={4, 8, 16, 32}, example=16),
      *                 @OA\Property(property="players_per_team", type="integer", nullable=true, example=11),
+     *                 @OA\Property(property="knockout_matches_per_day", type="integer", nullable=true, minimum=1, description="Matchs par jour en phase finale, de 1 à matches_per_day. Null = matches_per_day. Ignoré pour 4 équipes. Verrouillé dès le lancement (422 settings_locked).", example=1),
      *                 @OA\Property(property="registration_fee", type="number", nullable=true, example=5000),
      *                 @OA\Property(property="prizes", type="array", @OA\Items(ref="#/components/schemas/Prize")),
      *                 @OA\Property(property="prize_notes", type="string", nullable=true, maxLength=500, example="Trophée : offert par la mairie"),
@@ -330,6 +334,13 @@ class CompetitionController extends Controller
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=false),
      *             @OA\Property(property="message", type="string", example="Vous n'êtes pas autorisé à modifier cette compétition.")
+     *         )
+     *     ),
+     *     @OA\Response(response=422, description="Données invalides, ou réglage de phase finale modifié après le lancement",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="code", type="string", example="settings_locked"),
+     *             @OA\Property(property="message", type="string", example="Le tournoi est lancé : les réglages de la phase finale ne peuvent plus être modifiés.")
      *         )
      *     ),
      *     @OA\Response(response=404, description="Compétition introuvable",
@@ -899,6 +910,10 @@ class CompetitionController extends Controller
 
     private function handleException(\Exception $e): JsonResponse
     {
+        if ($e instanceof ApiException) {
+            return $e->render();
+        }
+
         $code = in_array($e->getCode(), [400, 401, 403, 404, 422]) ? $e->getCode() : 500;
         return response()->json(['success' => false, 'message' => $e->getMessage()], $code);
     }

@@ -1937,6 +1937,792 @@
                 "matches_per_day": 1
             },
             "expected_error": "schedule_too_long"
+        },
+        {
+            "name": "8 équipes, samedi seul, 2 matchs/jour, phase finale 1 match/jour",
+            "input": {
+                "max_teams": 8,
+                "start_date": "2026-11-07",
+                "days": [
+                    6
+                ],
+                "time_slots": [
+                    "16:00",
+                    "18:00"
+                ],
+                "matches_per_day": 2,
+                "knockout_matches_per_day": 1
+            },
+            "expected": {
+                "end_date": "2027-01-02",
+                "total_matches": 15,
+                "match_days": 9,
+                "phases": [
+                    {
+                        "phase": "group",
+                        "matches": 12,
+                        "first_date": "2026-11-07",
+                        "last_date": "2026-12-12"
+                    },
+                    {
+                        "phase": "semi",
+                        "matches": 2,
+                        "first_date": "2026-12-19",
+                        "last_date": "2026-12-26"
+                    },
+                    {
+                        "phase": "final",
+                        "matches": 1,
+                        "first_date": "2027-01-02",
+                        "last_date": "2027-01-02"
+                    }
+                ],
+                "placements": [
+                    {
+                        "phase": "group",
+                        "home": "G1T1",
+                        "away": "G1T2",
+                        "date": "2026-11-07",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G1T3",
+                        "away": "G1T4",
+                        "date": "2026-11-07",
+                        "time": "18:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G1T1",
+                        "away": "G1T3",
+                        "date": "2026-11-14",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G1T2",
+                        "away": "G1T4",
+                        "date": "2026-11-14",
+                        "time": "18:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G1T1",
+                        "away": "G1T4",
+                        "date": "2026-11-21",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G1T2",
+                        "away": "G1T3",
+                        "date": "2026-11-21",
+                        "time": "18:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G2T1",
+                        "away": "G2T2",
+                        "date": "2026-11-28",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G2T3",
+                        "away": "G2T4",
+                        "date": "2026-11-28",
+                        "time": "18:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G2T1",
+                        "away": "G2T3",
+                        "date": "2026-12-05",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G2T2",
+                        "away": "G2T4",
+                        "date": "2026-12-05",
+                        "time": "18:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G2T1",
+                        "away": "G2T4",
+                        "date": "2026-12-12",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G2T2",
+                        "away": "G2T3",
+                        "date": "2026-12-12",
+                        "time": "18:00"
+                    },
+                    {
+                        "phase": "semi",
+                        "home": "semi-1-home",
+                        "away": "semi-1-away",
+                        "date": "2026-12-19",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "semi",
+                        "home": "semi-2-home",
+                        "away": "semi-2-away",
+                        "date": "2026-12-26",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "final",
+                        "home": "final-1-home",
+                        "away": "final-1-away",
+                        "date": "2027-01-02",
+                        "time": "16:00"
+                    }
+                ]
+            }
+        },
+        {
+            "name": "8 équipes, samedi seul, 2 matchs/jour, phase finale null (repli)",
+            "input": {
+                "max_teams": 8,
+                "start_date": "2026-11-07",
+                "days": [
+                    6
+                ],
+                "time_slots": [
+                    "16:00",
+                    "18:00"
+                ],
+                "matches_per_day": 2,
+                "knockout_matches_per_day": null
+            },
+            "expected": {
+                "end_date": "2026-12-26",
+                "total_matches": 15,
+                "match_days": 8,
+                "phases": [
+                    {
+                        "phase": "group",
+                        "matches": 12,
+                        "first_date": "2026-11-07",
+                        "last_date": "2026-12-12"
+                    },
+                    {
+                        "phase": "semi",
+                        "matches": 2,
+                        "first_date": "2026-12-19",
+                        "last_date": "2026-12-19"
+                    },
+                    {
+                        "phase": "final",
+                        "matches": 1,
+                        "first_date": "2026-12-26",
+                        "last_date": "2026-12-26"
+                    }
+                ],
+                "placements": [
+                    {
+                        "phase": "group",
+                        "home": "G1T1",
+                        "away": "G1T2",
+                        "date": "2026-11-07",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G1T3",
+                        "away": "G1T4",
+                        "date": "2026-11-07",
+                        "time": "18:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G1T1",
+                        "away": "G1T3",
+                        "date": "2026-11-14",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G1T2",
+                        "away": "G1T4",
+                        "date": "2026-11-14",
+                        "time": "18:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G1T1",
+                        "away": "G1T4",
+                        "date": "2026-11-21",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G1T2",
+                        "away": "G1T3",
+                        "date": "2026-11-21",
+                        "time": "18:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G2T1",
+                        "away": "G2T2",
+                        "date": "2026-11-28",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G2T3",
+                        "away": "G2T4",
+                        "date": "2026-11-28",
+                        "time": "18:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G2T1",
+                        "away": "G2T3",
+                        "date": "2026-12-05",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G2T2",
+                        "away": "G2T4",
+                        "date": "2026-12-05",
+                        "time": "18:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G2T1",
+                        "away": "G2T4",
+                        "date": "2026-12-12",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G2T2",
+                        "away": "G2T3",
+                        "date": "2026-12-12",
+                        "time": "18:00"
+                    },
+                    {
+                        "phase": "semi",
+                        "home": "semi-1-home",
+                        "away": "semi-1-away",
+                        "date": "2026-12-19",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "semi",
+                        "home": "semi-2-home",
+                        "away": "semi-2-away",
+                        "date": "2026-12-19",
+                        "time": "18:00"
+                    },
+                    {
+                        "phase": "final",
+                        "home": "final-1-home",
+                        "away": "final-1-away",
+                        "date": "2026-12-26",
+                        "time": "16:00"
+                    }
+                ]
+            }
+        },
+        {
+            "name": "16 équipes, samedi + dimanche, 3 matchs/jour, phase finale 2 matchs/jour",
+            "input": {
+                "max_teams": 16,
+                "start_date": "2026-11-01",
+                "days": [
+                    6,
+                    0
+                ],
+                "time_slots": [
+                    "14:00",
+                    "16:00",
+                    "18:00"
+                ],
+                "matches_per_day": 3,
+                "knockout_matches_per_day": 2
+            },
+            "expected": {
+                "end_date": "2026-12-26",
+                "total_matches": 31,
+                "match_days": 13,
+                "phases": [
+                    {
+                        "phase": "group",
+                        "matches": 24,
+                        "first_date": "2026-11-01",
+                        "last_date": "2026-12-05"
+                    },
+                    {
+                        "phase": "quarter",
+                        "matches": 4,
+                        "first_date": "2026-12-12",
+                        "last_date": "2026-12-13"
+                    },
+                    {
+                        "phase": "semi",
+                        "matches": 2,
+                        "first_date": "2026-12-19",
+                        "last_date": "2026-12-19"
+                    },
+                    {
+                        "phase": "final",
+                        "matches": 1,
+                        "first_date": "2026-12-26",
+                        "last_date": "2026-12-26"
+                    }
+                ],
+                "placements": [
+                    {
+                        "phase": "group",
+                        "home": "G1T1",
+                        "away": "G1T2",
+                        "date": "2026-11-01",
+                        "time": "14:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G1T3",
+                        "away": "G1T4",
+                        "date": "2026-11-01",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G2T1",
+                        "away": "G2T2",
+                        "date": "2026-11-01",
+                        "time": "18:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G1T1",
+                        "away": "G1T3",
+                        "date": "2026-11-07",
+                        "time": "14:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G1T2",
+                        "away": "G1T4",
+                        "date": "2026-11-07",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G2T1",
+                        "away": "G2T3",
+                        "date": "2026-11-07",
+                        "time": "18:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G2T2",
+                        "away": "G2T4",
+                        "date": "2026-11-08",
+                        "time": "14:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G3T1",
+                        "away": "G3T2",
+                        "date": "2026-11-08",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G3T3",
+                        "away": "G3T4",
+                        "date": "2026-11-08",
+                        "time": "18:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G1T1",
+                        "away": "G1T4",
+                        "date": "2026-11-14",
+                        "time": "14:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G1T2",
+                        "away": "G1T3",
+                        "date": "2026-11-14",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G2T1",
+                        "away": "G2T4",
+                        "date": "2026-11-14",
+                        "time": "18:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G2T2",
+                        "away": "G2T3",
+                        "date": "2026-11-15",
+                        "time": "14:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G3T1",
+                        "away": "G3T3",
+                        "date": "2026-11-15",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G3T2",
+                        "away": "G3T4",
+                        "date": "2026-11-15",
+                        "time": "18:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G2T3",
+                        "away": "G2T4",
+                        "date": "2026-11-21",
+                        "time": "14:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G3T1",
+                        "away": "G3T4",
+                        "date": "2026-11-21",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G3T2",
+                        "away": "G3T3",
+                        "date": "2026-11-21",
+                        "time": "18:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G4T1",
+                        "away": "G4T2",
+                        "date": "2026-11-22",
+                        "time": "14:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G4T3",
+                        "away": "G4T4",
+                        "date": "2026-11-22",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G4T1",
+                        "away": "G4T3",
+                        "date": "2026-11-28",
+                        "time": "14:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G4T2",
+                        "away": "G4T4",
+                        "date": "2026-11-28",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G4T1",
+                        "away": "G4T4",
+                        "date": "2026-12-05",
+                        "time": "14:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G4T2",
+                        "away": "G4T3",
+                        "date": "2026-12-05",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "quarter",
+                        "home": "quarter-1-home",
+                        "away": "quarter-1-away",
+                        "date": "2026-12-12",
+                        "time": "14:00"
+                    },
+                    {
+                        "phase": "quarter",
+                        "home": "quarter-2-home",
+                        "away": "quarter-2-away",
+                        "date": "2026-12-12",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "quarter",
+                        "home": "quarter-3-home",
+                        "away": "quarter-3-away",
+                        "date": "2026-12-13",
+                        "time": "14:00"
+                    },
+                    {
+                        "phase": "quarter",
+                        "home": "quarter-4-home",
+                        "away": "quarter-4-away",
+                        "date": "2026-12-13",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "semi",
+                        "home": "semi-1-home",
+                        "away": "semi-1-away",
+                        "date": "2026-12-19",
+                        "time": "14:00"
+                    },
+                    {
+                        "phase": "semi",
+                        "home": "semi-2-home",
+                        "away": "semi-2-away",
+                        "date": "2026-12-19",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "final",
+                        "home": "final-1-home",
+                        "away": "final-1-away",
+                        "date": "2026-12-26",
+                        "time": "14:00"
+                    }
+                ]
+            }
+        },
+        {
+            "name": "8 équipes, samedi seul, 1 match/jour, limite phase finale trop haute (plafonnée)",
+            "input": {
+                "max_teams": 8,
+                "start_date": "2026-11-07",
+                "days": [
+                    6
+                ],
+                "time_slots": [
+                    "16:00",
+                    "18:00"
+                ],
+                "matches_per_day": 1,
+                "knockout_matches_per_day": 2
+            },
+            "expected": {
+                "end_date": "2027-02-13",
+                "total_matches": 15,
+                "match_days": 15,
+                "phases": [
+                    {
+                        "phase": "group",
+                        "matches": 12,
+                        "first_date": "2026-11-07",
+                        "last_date": "2027-01-23"
+                    },
+                    {
+                        "phase": "semi",
+                        "matches": 2,
+                        "first_date": "2027-01-30",
+                        "last_date": "2027-02-06"
+                    },
+                    {
+                        "phase": "final",
+                        "matches": 1,
+                        "first_date": "2027-02-13",
+                        "last_date": "2027-02-13"
+                    }
+                ],
+                "placements": [
+                    {
+                        "phase": "group",
+                        "home": "G1T1",
+                        "away": "G1T2",
+                        "date": "2026-11-07",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G1T1",
+                        "away": "G1T3",
+                        "date": "2026-11-14",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G1T1",
+                        "away": "G1T4",
+                        "date": "2026-11-21",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G1T2",
+                        "away": "G1T3",
+                        "date": "2026-11-28",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G1T2",
+                        "away": "G1T4",
+                        "date": "2026-12-05",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G1T3",
+                        "away": "G1T4",
+                        "date": "2026-12-12",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G2T1",
+                        "away": "G2T2",
+                        "date": "2026-12-19",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G2T1",
+                        "away": "G2T3",
+                        "date": "2026-12-26",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G2T1",
+                        "away": "G2T4",
+                        "date": "2027-01-02",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G2T2",
+                        "away": "G2T3",
+                        "date": "2027-01-09",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G2T2",
+                        "away": "G2T4",
+                        "date": "2027-01-16",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G2T3",
+                        "away": "G2T4",
+                        "date": "2027-01-23",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "semi",
+                        "home": "semi-1-home",
+                        "away": "semi-1-away",
+                        "date": "2027-01-30",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "semi",
+                        "home": "semi-2-home",
+                        "away": "semi-2-away",
+                        "date": "2027-02-06",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "final",
+                        "home": "final-1-home",
+                        "away": "final-1-away",
+                        "date": "2027-02-13",
+                        "time": "16:00"
+                    }
+                ]
+            }
+        },
+        {
+            "name": "4 équipes, samedi + dimanche, limite phase finale ignorée",
+            "input": {
+                "max_teams": 4,
+                "start_date": "2026-11-01",
+                "days": [
+                    6,
+                    0
+                ],
+                "time_slots": [
+                    "16:00",
+                    "18:00"
+                ],
+                "matches_per_day": 2,
+                "knockout_matches_per_day": 1
+            },
+            "expected": {
+                "end_date": "2026-11-14",
+                "total_matches": 6,
+                "match_days": 3,
+                "phases": [
+                    {
+                        "phase": "group",
+                        "matches": 6,
+                        "first_date": "2026-11-01",
+                        "last_date": "2026-11-14"
+                    }
+                ],
+                "placements": [
+                    {
+                        "phase": "group",
+                        "home": "G1T1",
+                        "away": "G1T2",
+                        "date": "2026-11-01",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G1T3",
+                        "away": "G1T4",
+                        "date": "2026-11-01",
+                        "time": "18:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G1T1",
+                        "away": "G1T3",
+                        "date": "2026-11-07",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G1T2",
+                        "away": "G1T4",
+                        "date": "2026-11-07",
+                        "time": "18:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G1T1",
+                        "away": "G1T4",
+                        "date": "2026-11-14",
+                        "time": "16:00"
+                    },
+                    {
+                        "phase": "group",
+                        "home": "G1T2",
+                        "away": "G1T3",
+                        "date": "2026-11-14",
+                        "time": "18:00"
+                    }
+                ]
+            }
         }
     ]
 }

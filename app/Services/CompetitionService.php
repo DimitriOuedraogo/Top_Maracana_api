@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Exceptions\ApiException;
 use App\Models\Competition;
 use App\Repositories\CompetitionRepository;
+use App\Services\Scheduling\CompetitionFormat;
 use App\Services\Scheduling\CompetitionScheduler;
 use App\Support\PrizeDescription;
 use Illuminate\Support\Facades\Auth;
@@ -16,6 +18,9 @@ class CompetitionService
     /** Buteurs renvoyés par défaut, et au maximum, par GET /competitions/{id}/scorers */
     private const DEFAULT_SCORERS = 3;
     private const MAX_SCORERS = 50;
+
+    /** Réglages de phase finale verrouillés dès le lancement du tournoi */
+    private const LOCKED_AFTER_LAUNCH = ['knockout_matches_per_day'];
 
     public function __construct(
         protected CompetitionRepository $competitionRepository,
@@ -56,6 +61,7 @@ class CompetitionService
         $data['status'] = 'draft';
         $data = $this->resolvePrizes($data);
         unset($data['end_date']); // calculée ci-dessous
+        $data = $this->normalizeKnockoutSettings($data, (int) $data['max_teams']);
 
         // Gestion de l'image poster
         if (isset($data['poster_image'])) {
@@ -103,6 +109,9 @@ class CompetitionService
         // On empêche l'organisateur de changer le status manuellement
         unset($data['status']);
 
+        $data = $this->normalizeKnockoutSettings($data, (int) ($data['max_teams'] ?? $competition->max_teams));
+        $this->ensureKnockoutSettingsUnlocked($competition, $data);
+
         $data = $this->resolvePrizes($data);
         unset($data['end_date']); // calculée ci-dessous
 
@@ -136,6 +145,34 @@ class CompetitionService
         });
 
         return ['competition' => $competition];
+    }
+
+    // Sans phase finale (4 équipes), les réglages reçus sont ignorés
+    private function normalizeKnockoutSettings(array $data, int $maxTeams): array
+    {
+        if (!CompetitionFormat::hasKnockout($maxTeams)) {
+            return ['knockout_matches_per_day' => null] + $data;
+        }
+
+        if (isset($data['knockout_matches_per_day'])) {
+            $data['knockout_matches_per_day'] = (int) $data['knockout_matches_per_day'];
+        }
+
+        return $data;
+    }
+
+    // La date de fin annoncée ne doit plus bouger une fois le tournoi lancé
+    private function ensureKnockoutSettingsUnlocked(Competition $competition, array $data): void
+    {
+        if (!in_array($competition->status, ['ongoing', 'finished'], true)) {
+            return;
+        }
+
+        foreach (self::LOCKED_AFTER_LAUNCH as $field) {
+            if (array_key_exists($field, $data) && $data[$field] !== $competition->$field) {
+                throw new ApiException('Le tournoi est lancé : les réglages de la phase finale ne peuvent plus être modifiés.', 422, 'settings_locked');
+            }
+        }
     }
 
     public function delete(string $id): array

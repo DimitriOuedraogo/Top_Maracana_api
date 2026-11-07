@@ -36,6 +36,7 @@ class Competition extends Model
         'status',
         'is_verified',
         'matches_per_day',
+        'knockout_matches_per_day',
         'winner_id',
         'top_scorer_id',
         'best_player_id',
@@ -52,6 +53,7 @@ class Competition extends Model
         'end_date' => 'date',
         'registration_fee' => 'decimal:2',
         'is_verified' => 'boolean',
+        'knockout_matches_per_day' => 'integer',
         'prizes' => 'array',
     ];
 

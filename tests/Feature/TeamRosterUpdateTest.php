@@ -57,7 +57,7 @@ class TeamRosterUpdateTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->app['tymon.jwt']->unsetToken();
 
-        return $this->postJson("/api/teams/{$this->team->id}", ['players' => $players], ['Authorization' => 'Bearer ' . JWTAuth::fromUser($this->manager)]);
+        return $this->postJson("/api/v1/teams/{$this->team->id}", ['players' => $players], ['Authorization' => 'Bearer ' . JWTAuth::fromUser($this->manager)]);
     }
 
     private function roster(string $goalkeeperName = 'Issa Gardien', string $strikerName = 'Awa Buteuse'): array
@@ -96,7 +96,7 @@ class TeamRosterUpdateTest extends TestCase
         $this->assertSame('Awa Traoré', $this->striker->fresh()->full_name);
         $this->assertStrikerHistoryKept();
 
-        $this->getJson("/api/competitions/{$this->competition->id}/scorers")->assertOk()
+        $this->getJson("/api/v1/competitions/{$this->competition->id}/scorers")->assertOk()
             ->assertJsonPath('scorers.0.player', ['id' => $this->striker->id, 'full_name' => 'Awa Traoré']);
     }
 
@@ -108,20 +108,20 @@ class TeamRosterUpdateTest extends TestCase
         // Retiré de l'effectif, mais ses buts, son carton et sa sélection restent
         $this->assertSoftDeleted($this->striker);
         $this->assertStrikerHistoryKept();
-        $this->getJson("/api/competitions/{$this->competition->id}/scorers")->assertOk()
+        $this->getJson("/api/v1/competitions/{$this->competition->id}/scorers")->assertOk()
             ->assertJsonPath('scorers.0.player.full_name', 'Awa Buteuse')->assertJsonPath('scorers.0.goals', 2);
-        $events = collect($this->getJson("/api/matches/{$this->match->id}")->assertOk()->json('match.events'));
+        $events = collect($this->getJson("/api/v1/matches/{$this->match->id}")->assertOk()->json('match.events'));
         $this->assertSame(['Awa Buteuse'], $events->where('type', 'goal')->pluck('player.full_name')->unique()->values()->all());
 
         // Plus dans les statistiques de l'équipe actuelle
-        $this->getJson("/api/teams/{$this->team->id}/stats", ['Authorization' => 'Bearer ' . JWTAuth::fromUser($this->manager)])->assertOk()
+        $this->getJson("/api/v1/teams/{$this->team->id}/stats", ['Authorization' => 'Bearer ' . JWTAuth::fromUser($this->manager)])->assertOk()
             ->assertJsonMissing(['id' => $this->striker->id]);
 
         // De retour dans la liste : réintégré avec son id et ses statistiques
         $this->updateRoster($this->roster())->assertOk();
         $this->assertNotSoftDeleted($this->striker);
         $this->assertSame(2, $this->team->players()->count());
-        $this->getJson("/api/teams/{$this->team->id}/stats", ['Authorization' => 'Bearer ' . JWTAuth::fromUser($this->manager)])->assertOk()
+        $this->getJson("/api/v1/teams/{$this->team->id}/stats", ['Authorization' => 'Bearer ' . JWTAuth::fromUser($this->manager)])->assertOk()
             ->assertJsonPath('players.0.id', $this->striker->id)->assertJsonPath('players.0.goals', 2);
     }
 

@@ -32,7 +32,7 @@ class PhoneAuthTest extends TestCase
 
     private function register(array $overrides = [])
     {
-        return $this->postJson('/api/auth/register', $overrides + ['name' => 'Awa', 'phone' => '70 12 34 56', 'pin' => '2580', 'role' => 'team_manager']);
+        return $this->postJson('/api/v1/auth/register', $overrides + ['name' => 'Awa', 'phone' => '70 12 34 56', 'pin' => '2580', 'role' => 'team_manager']);
     }
 
     private function verifiedUser(string $phone = self::PHONE): User
@@ -72,7 +72,7 @@ class PhoneAuthTest extends TestCase
             ->assertJsonPath('errors.phone.0', 'Le numéro de téléphone est obligatoire.');
         $this->register(['phone' => ['70123456']])->assertStatus(422)->assertJsonValidationErrors('phone');
 
-        foreach (['/api/auth/login', '/api/auth/resend-verification', '/api/auth/forgot-password', '/api/auth/verify-device', '/api/auth/verify-phone', '/api/auth/verify-reset-code', '/api/auth/reset-password', '/api/auth/resend-device-code'] as $route) {
+        foreach (['/api/v1/auth/login', '/api/v1/auth/resend-verification', '/api/v1/auth/forgot-password', '/api/v1/auth/verify-device', '/api/v1/auth/verify-phone', '/api/v1/auth/verify-reset-code', '/api/v1/auth/reset-password', '/api/v1/auth/resend-device-code'] as $route) {
             $this->postJson($route, ['phone' => '123'])->assertStatus(422)
                 ->assertJsonPath('errors.phone.0', 'Numéro de téléphone invalide. Exemple : 70 12 34 56.');
         }
@@ -113,7 +113,7 @@ class PhoneAuthTest extends TestCase
             ->assertJsonPath('errors.phone.0', 'Ce numéro est déjà utilisé.');
         $this->assertSmsCount(1);
 
-        $session = $this->postJson('/api/auth/verify-phone', ['phone' => '70123456', 'code' => $code, 'device_name' => 'Tecno Spark'])->assertOk();
+        $session = $this->postJson('/api/v1/auth/verify-phone', ['phone' => '70123456', 'code' => $code, 'device_name' => 'Tecno Spark'])->assertOk();
         $session->assertJsonPath('message', 'Numéro vérifié avec succès.')->assertJsonPath('user.phone', self::PHONE);
         $this->assertNotNull($session->json('user.phone_verified_at'));
         $this->assertSmsCount(1);
@@ -137,19 +137,19 @@ class PhoneAuthTest extends TestCase
         $this->travel(10)->minutes();
 
         foreach (range(1, 3) as $ignored) {
-            $this->postJson('/api/auth/login', ['phone' => self::PHONE, 'pin' => '2580', 'device_name' => 'Pixel 8'])->assertStatus(403)
+            $this->postJson('/api/v1/auth/login', ['phone' => self::PHONE, 'pin' => '2580', 'device_name' => 'Pixel 8'])->assertStatus(403)
                 ->assertExactJson(['success' => false, 'code' => 'phone_not_verified', 'message' => 'Numéro non vérifié. Demandez un code pour le vérifier.']);
         }
         $this->assertSmsCount(1); // celui de l'inscription
 
         // Le renvoi se fait uniquement à la demande
-        $this->postJson('/api/auth/resend-verification', ['phone' => self::PHONE])->assertOk()
+        $this->postJson('/api/v1/auth/resend-verification', ['phone' => self::PHONE])->assertOk()
             ->assertJsonPath('message', 'Un nouveau code a été envoyé au +226 70 •• •• 56');
         $this->assertSmsCount(2);
 
-        $this->postJson('/api/auth/resend-verification', ['phone' => '+22660000000'])->assertStatus(404)->assertJsonPath('code', 'account_not_found');
-        $this->postJson('/api/auth/verify-phone', ['phone' => self::PHONE, 'code' => $this->lastSmsCode(), 'device_name' => 'Pixel 8'])->assertOk();
-        $this->postJson('/api/auth/resend-verification', ['phone' => self::PHONE])->assertStatus(400)->assertJsonPath('code', 'already_verified');
+        $this->postJson('/api/v1/auth/resend-verification', ['phone' => '+22660000000'])->assertStatus(404)->assertJsonPath('code', 'account_not_found');
+        $this->postJson('/api/v1/auth/verify-phone', ['phone' => self::PHONE, 'code' => $this->lastSmsCode(), 'device_name' => 'Pixel 8'])->assertOk();
+        $this->postJson('/api/v1/auth/resend-verification', ['phone' => self::PHONE])->assertStatus(400)->assertJsonPath('code', 'already_verified');
         $this->assertSmsCount(2);
     }
 
@@ -159,7 +159,7 @@ class PhoneAuthTest extends TestCase
     {
         $this->register()->assertCreated(); // SMS 1
 
-        $resend = fn () => $this->postJson('/api/auth/resend-verification', ['phone' => self::PHONE]);
+        $resend = fn () => $this->postJson('/api/v1/auth/resend-verification', ['phone' => self::PHONE]);
 
         $resend()->assertStatus(429)->assertExactJson([
             'success' => false, 'code' => 'too_many_requests',
@@ -183,7 +183,7 @@ class PhoneAuthTest extends TestCase
         $this->assertSmsCount(3);
 
         // Tous motifs confondus : le code oublié est aussi bloqué
-        $this->postJson('/api/auth/forgot-password', ['phone' => self::PHONE])->assertStatus(429)->assertJsonPath('code', 'sms_limit_reached');
+        $this->postJson('/api/v1/auth/forgot-password', ['phone' => self::PHONE])->assertStatus(429)->assertJsonPath('code', 'sms_limit_reached');
 
         $this->travel(86400 - 120 - 3 * 3600)->seconds();
         $resend()->assertOk();
@@ -195,8 +195,8 @@ class PhoneAuthTest extends TestCase
         $this->verifiedUser();
         $unknown = '+22660000000';
 
-        $known = $this->postJson('/api/auth/forgot-password', ['phone' => '70 12 34 56'])->assertOk();
-        $other = $this->postJson('/api/auth/forgot-password', ['phone' => '60 00 00 00'])->assertOk();
+        $known = $this->postJson('/api/v1/auth/forgot-password', ['phone' => '70 12 34 56'])->assertOk();
+        $other = $this->postJson('/api/v1/auth/forgot-password', ['phone' => '60 00 00 00'])->assertOk();
 
         $this->assertSame('Si un compte existe pour le +226 70 •• •• 56, un code lui a été envoyé par SMS.', $known->json('message'));
         $this->assertSame('Si un compte existe pour le +226 60 •• •• 00, un code lui a été envoyé par SMS.', $other->json('message'));
@@ -209,18 +209,18 @@ class PhoneAuthTest extends TestCase
 
         // Limites identiques : rien ne distingue un numéro sans compte
         foreach ([self::PHONE, $unknown] as $phone) {
-            $this->postJson('/api/auth/forgot-password', ['phone' => $phone])->assertStatus(429)
+            $this->postJson('/api/v1/auth/forgot-password', ['phone' => $phone])->assertStatus(429)
                 ->assertJsonPath('code', 'too_many_requests')->assertJsonPath('retry_after', 120);
         }
         foreach ([1, 2] as $ignored) {
             $this->travel(120)->seconds();
             foreach ([self::PHONE, $unknown] as $phone) {
-                $this->postJson('/api/auth/forgot-password', ['phone' => $phone])->assertOk();
+                $this->postJson('/api/v1/auth/forgot-password', ['phone' => $phone])->assertOk();
             }
         }
         $this->travel(120)->seconds();
         foreach ([self::PHONE, $unknown] as $phone) {
-            $this->postJson('/api/auth/forgot-password', ['phone' => $phone])->assertStatus(429)->assertJsonPath('code', 'sms_limit_reached');
+            $this->postJson('/api/v1/auth/forgot-password', ['phone' => $phone])->assertStatus(429)->assertJsonPath('code', 'sms_limit_reached');
         }
         $this->assertSmsCount(3);
     }
@@ -232,12 +232,12 @@ class PhoneAuthTest extends TestCase
         $this->verifiedUser('+22670000002');
         $this->verifiedUser('+22670000003');
 
-        $this->postJson('/api/auth/forgot-password', ['phone' => '+22670000001'])->assertOk();
-        $this->postJson('/api/auth/forgot-password', ['phone' => '+22670000002'])->assertOk();
+        $this->postJson('/api/v1/auth/forgot-password', ['phone' => '+22670000001'])->assertOk();
+        $this->postJson('/api/v1/auth/forgot-password', ['phone' => '+22670000002'])->assertOk();
 
         Log::spy();
         foreach (['+22670000003', '+22660000000'] as $phone) {
-            $this->postJson('/api/auth/forgot-password', ['phone' => $phone])->assertStatus(503)->assertExactJson([
+            $this->postJson('/api/v1/auth/forgot-password', ['phone' => $phone])->assertStatus(503)->assertExactJson([
                 'success' => false, 'code' => 'sms_unavailable',
                 'message' => 'Envoi de SMS momentanément indisponible. Réessayez plus tard.',
             ]);
@@ -247,7 +247,7 @@ class PhoneAuthTest extends TestCase
 
         // Le lendemain, les envois reprennent
         $this->travelTo(now()->addDay()->startOfDay());
-        $this->postJson('/api/auth/forgot-password', ['phone' => '+22670000003'])->assertOk();
+        $this->postJson('/api/v1/auth/forgot-password', ['phone' => '+22670000003'])->assertOk();
         $this->assertSmsCount(3);
     }
 
@@ -255,14 +255,14 @@ class PhoneAuthTest extends TestCase
     {
         config(['sms.per_ip_per_hour' => 2]);
 
-        $this->postJson('/api/auth/forgot-password', ['phone' => '+22660000001'])->assertOk();
-        $this->postJson('/api/auth/forgot-password', ['phone' => '+22660000002'])->assertOk();
-        $this->postJson('/api/auth/forgot-password', ['phone' => '+22660000003'])->assertStatus(429)
+        $this->postJson('/api/v1/auth/forgot-password', ['phone' => '+22660000001'])->assertOk();
+        $this->postJson('/api/v1/auth/forgot-password', ['phone' => '+22660000002'])->assertOk();
+        $this->postJson('/api/v1/auth/forgot-password', ['phone' => '+22660000003'])->assertStatus(429)
             ->assertJsonPath('code', 'too_many_requests')->assertJsonPath('retry_after', 3600);
 
         // Une autre connexion n'est pas bloquée
         $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.2'])
-            ->postJson('/api/auth/forgot-password', ['phone' => '+22660000003'])->assertOk();
+            ->postJson('/api/v1/auth/forgot-password', ['phone' => '+22660000003'])->assertOk();
     }
 
     // ── Pilote et commande ────────────────────────────────────
@@ -276,7 +276,7 @@ class PhoneAuthTest extends TestCase
         $this->verifiedUser();
 
         $this->assertInstanceOf(LogSmsSender::class, app(SmsSender::class));
-        $this->postJson('/api/auth/forgot-password', ['phone' => self::PHONE])->assertOk();
+        $this->postJson('/api/v1/auth/forgot-password', ['phone' => self::PHONE])->assertOk();
 
         Http::assertNothingSent();
         Log::shouldHaveReceived('info')->withArgs(
@@ -301,7 +301,7 @@ class PhoneAuthTest extends TestCase
         $this->assertSmsCount(0);
 
         // Il se connecte par son numéro : nouveau téléphone, un seul SMS
-        $this->postJson('/api/auth/login', ['phone' => self::PHONE, 'pin' => '2580', 'device_name' => 'Pixel 8'])
+        $this->postJson('/api/v1/auth/login', ['phone' => self::PHONE, 'pin' => '2580', 'device_name' => 'Pixel 8'])
             ->assertStatus(403)->assertJsonPath('code', 'device_verification_required');
         $this->assertSmsCount(1);
     }
@@ -311,8 +311,8 @@ class PhoneAuthTest extends TestCase
         $this->register()->assertCreated();
         $this->travel(120)->seconds();
 
-        $this->postJson('/api/auth/forgot-password', ['phone' => self::PHONE])->assertOk();
-        $this->postJson('/api/auth/reset-password', ['phone' => self::PHONE, 'code' => $this->lastSmsCode(), 'pin' => '1357', 'device_name' => 'Pixel 8'])->assertOk();
+        $this->postJson('/api/v1/auth/forgot-password', ['phone' => self::PHONE])->assertOk();
+        $this->postJson('/api/v1/auth/reset-password', ['phone' => self::PHONE, 'code' => $this->lastSmsCode(), 'pin' => '1357', 'device_name' => 'Pixel 8'])->assertOk();
 
         $this->assertNotNull(User::sole()->phone_verified_at);
     }

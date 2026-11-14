@@ -36,7 +36,7 @@ class AuthProtectionTest extends TestCase
 
     private function verify(string $code)
     {
-        return $this->postJson('/api/auth/verify-phone', ['phone' => self::PHONE, 'code' => $code, 'device_name' => 'Pixel 8']);
+        return $this->postJson('/api/v1/auth/verify-phone', ['phone' => self::PHONE, 'code' => $code, 'device_name' => 'Pixel 8']);
     }
 
     public function test_cinq_codes_incorrects_invalident_le_code(): void
@@ -60,7 +60,7 @@ class AuthProtectionTest extends TestCase
             ->assertJsonPath('code', 'no_pending_code')
             ->assertJsonPath('message', 'Aucun code valide. Demandez un nouveau code.');
 
-        $this->postJson('/api/auth/resend-verification', ['phone' => self::PHONE])->assertOk();
+        $this->postJson('/api/v1/auth/resend-verification', ['phone' => self::PHONE])->assertOk();
         $this->verify($this->lastSmsCode())->assertOk()->assertJsonPath('user.phone', self::PHONE);
         $this->assertNotNull($user->fresh()->phone_verified_at);
     }
@@ -74,7 +74,7 @@ class AuthProtectionTest extends TestCase
         }
 
         $this->travel(61)->seconds();
-        $this->postJson('/api/auth/resend-verification', ['phone' => self::PHONE])->assertOk();
+        $this->postJson('/api/v1/auth/resend-verification', ['phone' => self::PHONE])->assertOk();
 
         $this->verify('000000')->assertJsonPath('message', 'Code incorrect. Il vous reste 4 essai(s).');
         $this->assertNotNull($user->fresh()->phone_verification_code);
@@ -100,7 +100,7 @@ class AuthProtectionTest extends TestCase
 
     public function test_limite_de_connexion_par_numero(): void
     {
-        $login = fn (string $phone) => $this->postJson('/api/auth/login', ['phone' => $phone, 'pin' => '2580', 'device_name' => 'Pixel 8']);
+        $login = fn (string $phone) => $this->postJson('/api/v1/auth/login', ['phone' => $phone, 'pin' => '2580', 'device_name' => 'Pixel 8']);
 
         for ($i = 0; $i < 5; $i++) {
             // Formes différentes du même numéro : même compteur
@@ -126,16 +126,16 @@ class AuthProtectionTest extends TestCase
         ]);
 
         for ($i = 0; $i < 4; $i++) {
-            $this->postJson('/api/auth/verify-reset-code', ['phone' => self::PHONE, 'code' => '000000'])->assertStatus(400);
+            $this->postJson('/api/v1/auth/verify-reset-code', ['phone' => self::PHONE, 'code' => '000000'])->assertStatus(400);
         }
         // La 5e erreur passe par reset-password : même compteur
-        $this->postJson('/api/auth/reset-password', [
+        $this->postJson('/api/v1/auth/reset-password', [
             'phone' => self::PHONE, 'code' => '000000',
             'pin' => '1357', 'device_name' => 'Pixel 8',
         ])->assertJsonPath('code', 'code_invalidated');
 
         $this->travel(61)->seconds();
-        $this->postJson('/api/auth/reset-password', [
+        $this->postJson('/api/v1/auth/reset-password', [
             'phone' => self::PHONE, 'code' => '654321',
             'pin' => '1357', 'device_name' => 'Pixel 8',
         ])->assertStatus(400)->assertJsonPath('code', 'no_pending_code');

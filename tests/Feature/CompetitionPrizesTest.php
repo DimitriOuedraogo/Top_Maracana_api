@@ -44,7 +44,7 @@ class CompetitionPrizesTest extends TestCase
     private function createCompetition(array $overrides = [])
     {
         return $this->actingAs($this->organizer, 'api')
-            ->postJson('/api/competitions', $this->payload($overrides));
+            ->postJson('/api/v1/competitions', $this->payload($overrides));
     }
 
     public function test_creation_avec_prizes_valides(): void
@@ -142,7 +142,7 @@ class CompetitionPrizesTest extends TestCase
         $response->assertJsonPath('competition.prize_description', $expected);
         // Colonne legacy synchronisée en base (utile en cas de retour arrière du backend)
         $this->assertSame($expected, DB::table('competitions')->value('prize_description'));
-        $this->getJson('/api/competitions/' . $response->json('competition.id'))
+        $this->getJson('/api/v1/competitions/' . $response->json('competition.id'))
             ->assertOk()
             ->assertJsonPath('competition.prize_description', $expected);
     }
@@ -151,7 +151,7 @@ class CompetitionPrizesTest extends TestCase
     {
         $id = $this->createCompetition()->assertCreated()->json('competition.id');
 
-        $this->getJson("/api/competitions/$id")
+        $this->getJson("/api/v1/competitions/$id")
             ->assertOk()
             ->assertJsonPath('competition.prizes', [])
             ->assertJsonPath('competition.prize_notes', null)
@@ -165,7 +165,7 @@ class CompetitionPrizesTest extends TestCase
         ])->json('competition.id');
 
         $this->actingAs($this->organizer, 'api')
-            ->postJson("/api/competitions/$id", [
+            ->postJson("/api/v1/competitions/$id", [
                 'matches_per_day'   => 2,
                 'prize_description' => '1er: 200 000 FCFA | Meilleur buteur — Ballon',
             ])

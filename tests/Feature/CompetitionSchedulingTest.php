@@ -69,7 +69,7 @@ class CompetitionSchedulingTest extends TestCase
     private function createCompetition(array $overrides = []): string
     {
         return $this->actingAs($this->organizer, 'api')
-            ->postJson('/api/competitions', $this->payload($overrides))
+            ->postJson('/api/v1/competitions', $this->payload($overrides))
             ->assertCreated()
             ->json('competition.id');
     }
@@ -89,7 +89,7 @@ class CompetitionSchedulingTest extends TestCase
             $registration->players()->attach($team->players()->pluck('id')); // sélection pour ce Maracana
 
             $this->actingAs($this->organizer, 'api')
-                ->patchJson("/api/registrations/{$registration->id}/approve")
+                ->patchJson("/api/v1/registrations/{$registration->id}/approve")
                 ->assertOk();
         }
     }
@@ -99,7 +99,7 @@ class CompetitionSchedulingTest extends TestCase
     {
         foreach ($matches->sortBy(fn ($m) => $m->match_date->toDateString() . $m->match_time) as $match) {
             $this->goals($match, 1, 0);
-            $this->actingAs($this->organizer, 'api')->postJson("/api/matches/{$match->id}/close")->assertOk();
+            $this->actingAs($this->organizer, 'api')->postJson("/api/v1/matches/{$match->id}/close")->assertOk();
         }
     }
 
@@ -123,7 +123,7 @@ class CompetitionSchedulingTest extends TestCase
     public function test_creation_calcule_la_date_de_fin_et_ignore_celle_envoyee(): void
     {
         $this->actingAs($this->organizer, 'api')
-            ->postJson('/api/competitions', $this->payload(['end_date' => '2027-06-30']))
+            ->postJson('/api/v1/competitions', $this->payload(['end_date' => '2027-06-30']))
             ->assertCreated()
             ->assertJsonPath('competition.end_date', fn ($date) => str_starts_with($date, '2026-12-05'));
     }
@@ -131,15 +131,15 @@ class CompetitionSchedulingTest extends TestCase
     public function test_validation_du_format(): void
     {
         $this->actingAs($this->organizer, 'api')
-            ->postJson('/api/competitions', $this->payload(['max_teams' => 6]))
+            ->postJson('/api/v1/competitions', $this->payload(['max_teams' => 6]))
             ->assertStatus(422)
             ->assertJsonValidationErrors(['max_teams' => 'Le nombre d\'équipes doit être 4, 8, 16 ou 32.']);
 
-        $this->postJson('/api/competitions', $this->payload(['matches_per_day' => 7]))
+        $this->postJson('/api/v1/competitions', $this->payload(['matches_per_day' => 7]))
             ->assertStatus(422)
             ->assertJsonValidationErrors(['matches_per_day' => 'entre 1 et 6']);
 
-        $this->postJson('/api/competitions', $this->payload([
+        $this->postJson('/api/v1/competitions', $this->payload([
             'matches_per_day' => 3,
             'time_slots'      => [['start_time' => '16:00', 'end_time' => '17:30']],
         ]))
@@ -168,7 +168,7 @@ class CompetitionSchedulingTest extends TestCase
 
         $this->assertSame($expected, $actual);
 
-        $this->getJson("/api/competitions/$id/matches")
+        $this->getJson("/api/v1/competitions/$id/matches")
             ->assertOk()
             ->assertJsonPath('programme.1.matches.0.0.match_date', '2026-11-01');
     }
@@ -192,7 +192,7 @@ class CompetitionSchedulingTest extends TestCase
         $this->registerAndApprove($id, 4);
 
         $this->actingAs($this->organizer, 'api')
-            ->postJson("/api/competitions/$id/generate-knockout")
+            ->postJson("/api/v1/competitions/$id/generate-knockout")
             ->assertStatus(400);
 
         $this->closeMatches(GameMatch::where('competition_id', $id)->get());
@@ -207,28 +207,28 @@ class CompetitionSchedulingTest extends TestCase
     public function test_limite_phase_finale_en_creation_lecture_et_validation(): void
     {
         $id = $this->createCompetition(['knockout_matches_per_day' => 1]);
-        $this->getJson("/api/competitions/$id")->assertOk()->assertJsonPath('competition.knockout_matches_per_day', 1);
+        $this->getJson("/api/v1/competitions/$id")->assertOk()->assertJsonPath('competition.knockout_matches_per_day', 1);
 
         // Multipart : tout arrive en texte, et un champ vide vaut null
-        $this->actingAs($this->organizer, 'api')->post("/api/competitions/$id", $this->payload(['knockout_matches_per_day' => '2']), ['Accept' => 'application/json'])
+        $this->actingAs($this->organizer, 'api')->post("/api/v1/competitions/$id", $this->payload(['knockout_matches_per_day' => '2']), ['Accept' => 'application/json'])
             ->assertOk()->assertJsonPath('competition.knockout_matches_per_day', 2);
-        $this->actingAs($this->organizer, 'api')->post("/api/competitions/$id", $this->payload(['knockout_matches_per_day' => '']), ['Accept' => 'application/json'])
+        $this->actingAs($this->organizer, 'api')->post("/api/v1/competitions/$id", $this->payload(['knockout_matches_per_day' => '']), ['Accept' => 'application/json'])
             ->assertOk()->assertJsonPath('competition.knockout_matches_per_day', null);
 
         foreach ([0, 3, 'abc'] as $invalid) {
             $this->actingAs($this->organizer, 'api')
-                ->postJson('/api/competitions', $this->payload(['knockout_matches_per_day' => $invalid]))
+                ->postJson('/api/v1/competitions', $this->payload(['knockout_matches_per_day' => $invalid]))
                 ->assertStatus(422)
                 ->assertJsonValidationErrors('knockout_matches_per_day');
         }
 
         // Ancienne app : champ absent, la valeur enregistrée est gardée
-        $this->actingAs($this->organizer, 'api')->postJson("/api/competitions/$id", ['knockout_matches_per_day' => 2, 'matches_per_day' => 2])->assertOk();
-        $this->actingAs($this->organizer, 'api')->postJson("/api/competitions/$id", ['matches_per_day' => 2, 'name' => 'Autre nom'])
+        $this->actingAs($this->organizer, 'api')->postJson("/api/v1/competitions/$id", ['knockout_matches_per_day' => 2, 'matches_per_day' => 2])->assertOk();
+        $this->actingAs($this->organizer, 'api')->postJson("/api/v1/competitions/$id", ['matches_per_day' => 2, 'name' => 'Autre nom'])
             ->assertOk()->assertJsonPath('competition.knockout_matches_per_day', 2);
 
         // matches_per_day baissé sous la limite : pas d'erreur, la limite est plafonnée au calcul
-        $this->actingAs($this->organizer, 'api')->postJson("/api/competitions/$id", ['matches_per_day' => 1])->assertOk();
+        $this->actingAs($this->organizer, 'api')->postJson("/api/v1/competitions/$id", ['matches_per_day' => 1])->assertOk();
     }
 
     public function test_limite_phase_finale_change_la_date_de_fin_avant_le_lancement(): void
@@ -240,7 +240,7 @@ class CompetitionSchedulingTest extends TestCase
 
         $this->assertSame($this->referenceCase($fallback)['end_date'], Competition::find($id)->end_date->toDateString());
 
-        $this->actingAs($this->organizer, 'api')->postJson("/api/competitions/$id", ['matches_per_day' => 2, 'knockout_matches_per_day' => 1])->assertOk();
+        $this->actingAs($this->organizer, 'api')->postJson("/api/v1/competitions/$id", ['matches_per_day' => 2, 'knockout_matches_per_day' => 1])->assertOk();
         $this->assertSame($this->referenceCase($limited)['end_date'], Competition::find($id)->end_date->toDateString());
         $this->assertNotSame($this->referenceCase($fallback)['end_date'], $this->referenceCase($limited)['end_date']);
     }
@@ -288,7 +288,7 @@ class CompetitionSchedulingTest extends TestCase
 
         foreach ([2, null] as $changed) {
             $this->actingAs($this->organizer, 'api')
-                ->postJson("/api/competitions/$id", ['matches_per_day' => 2, 'knockout_matches_per_day' => $changed])
+                ->postJson("/api/v1/competitions/$id", ['matches_per_day' => 2, 'knockout_matches_per_day' => $changed])
                 ->assertStatus(422)
                 ->assertExactJson([
                     'success' => false,
@@ -298,9 +298,9 @@ class CompetitionSchedulingTest extends TestCase
         }
 
         // Même valeur, y compris en texte (multipart), ou champ absent : pas une erreur
-        $this->actingAs($this->organizer, 'api')->postJson("/api/competitions/$id", ['matches_per_day' => 2, 'knockout_matches_per_day' => 1])->assertOk();
-        $this->actingAs($this->organizer, 'api')->post("/api/competitions/$id", ['matches_per_day' => '2', 'knockout_matches_per_day' => '1'], ['Accept' => 'application/json'])->assertOk();
-        $this->actingAs($this->organizer, 'api')->postJson("/api/competitions/$id", ['matches_per_day' => 2, 'name' => 'Autre nom'])->assertOk();
+        $this->actingAs($this->organizer, 'api')->postJson("/api/v1/competitions/$id", ['matches_per_day' => 2, 'knockout_matches_per_day' => 1])->assertOk();
+        $this->actingAs($this->organizer, 'api')->post("/api/v1/competitions/$id", ['matches_per_day' => '2', 'knockout_matches_per_day' => '1'], ['Accept' => 'application/json'])->assertOk();
+        $this->actingAs($this->organizer, 'api')->postJson("/api/v1/competitions/$id", ['matches_per_day' => 2, 'name' => 'Autre nom'])->assertOk();
 
         $this->assertSame(1, Competition::find($id)->knockout_matches_per_day);
         $this->assertSame($end, Competition::find($id)->end_date->toDateString());
@@ -308,24 +308,24 @@ class CompetitionSchedulingTest extends TestCase
         // Tournoi terminé : toujours verrouillé
         Competition::find($id)->update(['status' => 'finished']);
         $this->actingAs($this->organizer, 'api')
-            ->postJson("/api/competitions/$id", ['matches_per_day' => 2, 'knockout_matches_per_day' => 2])
+            ->postJson("/api/v1/competitions/$id", ['matches_per_day' => 2, 'knockout_matches_per_day' => 2])
             ->assertStatus(422)->assertJsonPath('code', 'settings_locked');
     }
 
     public function test_petite_finale_en_creation_lecture_et_multipart(): void
     {
         $id = $this->createCompetition();
-        $this->getJson("/api/competitions/$id")->assertOk()->assertJsonPath('competition.has_third_place', false);
+        $this->getJson("/api/v1/competitions/$id")->assertOk()->assertJsonPath('competition.has_third_place', false);
 
         // Multipart : tout arrive en texte
         foreach ([['true', true], ['false', false], ['1', true], ['0', false]] as [$sent, $expected]) {
-            $this->actingAs($this->organizer, 'api')->post("/api/competitions/$id", $this->payload(['has_third_place' => $sent]), ['Accept' => 'application/json'])
+            $this->actingAs($this->organizer, 'api')->post("/api/v1/competitions/$id", $this->payload(['has_third_place' => $sent]), ['Accept' => 'application/json'])
                 ->assertOk()->assertJsonPath('competition.has_third_place', $expected);
         }
-        $this->actingAs($this->organizer, 'api')->post('/api/competitions', $this->payload(['has_third_place' => 'true']), ['Accept' => 'application/json'])
+        $this->actingAs($this->organizer, 'api')->post('/api/v1/competitions', $this->payload(['has_third_place' => 'true']), ['Accept' => 'application/json'])
             ->assertCreated()->assertJsonPath('competition.has_third_place', true);
 
-        $this->actingAs($this->organizer, 'api')->postJson('/api/competitions', $this->payload(['has_third_place' => 'peut-etre']))
+        $this->actingAs($this->organizer, 'api')->postJson('/api/v1/competitions', $this->payload(['has_third_place' => 'peut-etre']))
             ->assertStatus(422)->assertJsonValidationErrors('has_third_place');
     }
 
@@ -334,7 +334,7 @@ class CompetitionSchedulingTest extends TestCase
         $id = $this->createCompetition(['start_date' => '2026-11-07', 'days' => [6], 'knockout_matches_per_day' => 1]);
         $without = Competition::find($id)->end_date->toDateString();
 
-        $this->actingAs($this->organizer, 'api')->postJson("/api/competitions/$id", ['matches_per_day' => 2, 'has_third_place' => true])->assertOk();
+        $this->actingAs($this->organizer, 'api')->postJson("/api/v1/competitions/$id", ['matches_per_day' => 2, 'has_third_place' => true])->assertOk();
 
         $expected = $this->referenceCase('8 équipes, samedi seul, phase finale 1 match/jour, petite finale le samedi précédent');
         $this->assertSame($expected['end_date'], Competition::find($id)->end_date->toDateString());
@@ -349,13 +349,13 @@ class CompetitionSchedulingTest extends TestCase
 
         foreach ([false, 'false', '0'] as $changed) {
             $this->actingAs($this->organizer, 'api')
-                ->post("/api/competitions/$id", ['matches_per_day' => '2', 'has_third_place' => $changed], ['Accept' => 'application/json'])
+                ->post("/api/v1/competitions/$id", ['matches_per_day' => '2', 'has_third_place' => $changed], ['Accept' => 'application/json'])
                 ->assertStatus(422)->assertJsonPath('code', 'settings_locked');
         }
 
         foreach ([true, 'true', '1'] as $same) {
             $this->actingAs($this->organizer, 'api')
-                ->post("/api/competitions/$id", ['matches_per_day' => '2', 'has_third_place' => $same], ['Accept' => 'application/json'])
+                ->post("/api/v1/competitions/$id", ['matches_per_day' => '2', 'has_third_place' => $same], ['Accept' => 'application/json'])
                 ->assertOk();
         }
 
@@ -373,7 +373,7 @@ class CompetitionSchedulingTest extends TestCase
         );
 
         $other = $this->createCompetition(['has_third_place' => true]);
-        $this->actingAs($this->organizer, 'api')->postJson("/api/competitions/$other", ['matches_per_day' => 2, 'max_teams' => 4])->assertOk();
+        $this->actingAs($this->organizer, 'api')->postJson("/api/v1/competitions/$other", ['matches_per_day' => 2, 'max_teams' => 4])->assertOk();
         $this->assertFalse(Competition::find($other)->has_third_place);
     }
 
@@ -382,12 +382,12 @@ class CompetitionSchedulingTest extends TestCase
         $id = $this->createCompetition(['max_teams' => 4, 'knockout_matches_per_day' => 99]);
         $this->assertNull(Competition::find($id)->knockout_matches_per_day);
 
-        $this->actingAs($this->organizer, 'api')->postJson("/api/competitions/$id", ['matches_per_day' => 2, 'knockout_matches_per_day' => 1])
+        $this->actingAs($this->organizer, 'api')->postJson("/api/v1/competitions/$id", ['matches_per_day' => 2, 'knockout_matches_per_day' => 1])
             ->assertOk()->assertJsonPath('competition.knockout_matches_per_day', null);
 
         // Passage de 8 à 4 équipes : le réglage est effacé
         $other = $this->createCompetition(['knockout_matches_per_day' => 1]);
-        $this->actingAs($this->organizer, 'api')->postJson("/api/competitions/$other", ['matches_per_day' => 2, 'max_teams' => 4])->assertOk();
+        $this->actingAs($this->organizer, 'api')->postJson("/api/v1/competitions/$other", ['matches_per_day' => 2, 'max_teams' => 4])->assertOk();
         $this->assertNull(Competition::find($other)->knockout_matches_per_day);
     }
 
@@ -419,14 +419,14 @@ class CompetitionSchedulingTest extends TestCase
         $this->assertNotNull($competition->best_goalkeeper_id);
 
         // Statistiques de la compétition (passaient par teams.competition_id, colonne supprimée)
-        $this->getJson("/api/competitions/$id/statistics")
+        $this->getJson("/api/v1/competitions/$id/statistics")
             ->assertOk()
             ->assertJsonPath('best_goalkeeper.goals_against', fn ($n) => is_numeric($n))
             ->assertJsonPath('best_player.team', fn ($name) => str_starts_with($name, 'Équipe'));
 
         // Les endpoints manuels restent disponibles mais n'ont plus rien à générer
         $this->actingAs($this->organizer, 'api')
-            ->postJson("/api/competitions/$id/generate-knockout")
+            ->postJson("/api/v1/competitions/$id/generate-knockout")
             ->assertStatus(400);
     }
 
@@ -443,14 +443,14 @@ class CompetitionSchedulingTest extends TestCase
         $this->closeMatches(collect([$semi1]));
         $this->goals($semi2, 2, 2);
         $this->actingAs($this->organizer, 'api')
-            ->postJson("/api/matches/{$semi2->id}/close")
+            ->postJson("/api/v1/matches/{$semi2->id}/close")
             ->assertOk()
             ->assertJsonPath('next_step', 'awaiting_penalties');
 
         $this->assertFalse(GameMatch::where('competition_id', $id)->where('round_type', 'final')->exists());
 
         // Les tirs au but désignent le qualifié (l'équipe à l'extérieur) → la finale est créée
-        $this->postJson("/api/matches/{$semi2->id}/penalties", ['home_penalty' => 3, 'away_penalty' => 4])
+        $this->postJson("/api/v1/matches/{$semi2->id}/penalties", ['home_penalty' => 3, 'away_penalty' => 4])
             ->assertOk()
             ->assertJsonPath('next_step', 'final');
 
@@ -460,10 +460,10 @@ class CompetitionSchedulingTest extends TestCase
 
         // Finale nulle aussi : la compétition ne se termine qu'après les tirs au but
         // Finale 0-0 : aucun but
-        $this->postJson("/api/matches/{$final->id}/close")->assertJsonPath('next_step', 'awaiting_penalties');
+        $this->postJson("/api/v1/matches/{$final->id}/close")->assertJsonPath('next_step', 'awaiting_penalties');
         $this->assertSame('ongoing', Competition::find($id)->status);
 
-        $this->postJson("/api/matches/{$final->id}/penalties", ['home_penalty' => 5, 'away_penalty' => 4])
+        $this->postJson("/api/v1/matches/{$final->id}/penalties", ['home_penalty' => 5, 'away_penalty' => 4])
             ->assertJsonPath('next_step', 'finished');
 
         $competition = Competition::find($id);
@@ -471,7 +471,7 @@ class CompetitionSchedulingTest extends TestCase
         $this->assertSame($final->home_team_id, $competition->winner_id);
 
         // Saisie invalide → 422 (et non 500)
-        $this->postJson("/api/matches/{$final->id}/penalties", ['home_penalty' => -1, 'away_penalty' => 2])
+        $this->postJson("/api/v1/matches/{$final->id}/penalties", ['home_penalty' => -1, 'away_penalty' => 2])
             ->assertStatus(422);
     }
 }

@@ -59,7 +59,7 @@ class NotificationsAndPushTest extends TestCase
             Player::create(['team_id' => $team->id, 'full_name' => 'Joueur', 'birth_date' => '2000-01-01', 'is_goalkeeper' => false]),
         ];
 
-        $registrationId = $this->postJson("/api/competitions/{$competition->id}/register", [
+        $registrationId = $this->postJson("/api/v1/competitions/{$competition->id}/register", [
             'team_id' => $team->id,
             'player_ids' => array_map(fn ($p) => $p->id, $players),
         ], $this->bearer($manager))->assertSuccessful()->json('registration.id');
@@ -82,7 +82,7 @@ class NotificationsAndPushTest extends TestCase
     {
         $user = $this->user('a@test.com', 'organizer', 'token-telephone');
 
-        $this->postJson('/api/auth/logout', [], $this->bearer($user))->assertOk();
+        $this->postJson('/api/v1/auth/logout', [], $this->bearer($user))->assertOk();
 
         $this->assertNull($user->fresh()->fcm_token);
     }
@@ -93,7 +93,7 @@ class NotificationsAndPushTest extends TestCase
         $nouveau = $this->user('nouveau@test.com', 'team_manager');
         $autre = $this->user('autre@test.com', 'team_manager', 'token-autre-telephone');
 
-        $this->patchJson('/api/auth/device-token', ['fcm_token' => 'token-telephone'], $this->bearer($nouveau))
+        $this->patchJson('/api/v1/auth/device-token', ['fcm_token' => 'token-telephone'], $this->bearer($nouveau))
             ->assertOk();
 
         $this->assertNull($ancien->fresh()->fcm_token);
@@ -111,8 +111,8 @@ class NotificationsAndPushTest extends TestCase
         [$manager1, $team1, $registration1] = $this->registerTeam($competition, 'm1@test.com');
         [$manager2, $team2, $registration2] = $this->registerTeam($competition, 'm2@test.com');
 
-        $this->patchJson("/api/registrations/$registration1/approve", [], $this->bearer($organizer))->assertOk();
-        $this->patchJson("/api/registrations/$registration2/reject", [], $this->bearer($organizer))->assertOk();
+        $this->patchJson("/api/v1/registrations/$registration1/approve", [], $this->bearer($organizer))->assertOk();
+        $this->patchJson("/api/v1/registrations/$registration2/reject", [], $this->bearer($organizer))->assertOk();
 
         $this->assertCount(4, $this->pushes); // 2 inscriptions + 1 validation + 1 refus
         $pushes = collect($this->pushes)->keyBy(fn ($push) => $push[3]['type'] . ':' . $push[3]['registration_id']);
@@ -165,22 +165,22 @@ class NotificationsAndPushTest extends TestCase
         $this->user('autre@test.com', 'team_manager'); // ne doit rien voir des notifications de $user
 
         // Sans paramètre : 30 plus récentes, comme avant (compatibilité)
-        $this->getJson('/api/notifications', $this->bearer($user))
+        $this->getJson('/api/v1/notifications', $this->bearer($user))
             ->assertOk()
             ->assertJsonCount(30, 'notifications')
             ->assertJsonPath('notifications.0.title', 'N35')
             ->assertJsonPath('meta', ['current_page' => 1, 'per_page' => 30, 'total' => 35, 'last_page' => 2, 'has_more' => true]);
 
-        $this->getJson('/api/notifications?page=4&per_page=10', $this->bearer($user))
+        $this->getJson('/api/v1/notifications?page=4&per_page=10', $this->bearer($user))
             ->assertJsonCount(5, 'notifications')
             ->assertJsonPath('notifications.0.title', 'N5')
             ->assertJsonPath('meta.has_more', false);
 
-        $this->getJson('/api/notifications?unread=1&per_page=100', $this->bearer($user))
+        $this->getJson('/api/v1/notifications?unread=1&per_page=100', $this->bearer($user))
             ->assertJsonCount(30, 'notifications')
             ->assertJsonPath('meta.total', 30);
 
-        $this->getJson('/api/notifications?per_page=500', $this->bearer($user))->assertStatus(422);
+        $this->getJson('/api/v1/notifications?per_page=500', $this->bearer($user))->assertStatus(422);
     }
 
     public function test_suppression_d_une_notification(): void
@@ -190,13 +190,13 @@ class NotificationsAndPushTest extends TestCase
         $own = AppNotification::create(['user_id' => $user->id, 'type' => 't', 'title' => 'a', 'body' => 'b', 'data' => []]);
         $notMine = AppNotification::create(['user_id' => $other->id, 'type' => 't', 'title' => 'a', 'body' => 'b', 'data' => []]);
 
-        $this->deleteJson("/api/notifications/{$own->id}", [], $this->bearer($user))
+        $this->deleteJson("/api/v1/notifications/{$own->id}", [], $this->bearer($user))
             ->assertOk()
             ->assertJsonPath('message', 'Notification supprimée.');
         $this->assertModelMissing($own);
 
         // Impossible de supprimer la notification d'un autre utilisateur
-        $this->deleteJson("/api/notifications/{$notMine->id}", [], $this->bearer($user))->assertNotFound();
+        $this->deleteJson("/api/v1/notifications/{$notMine->id}", [], $this->bearer($user))->assertNotFound();
         $this->assertModelExists($notMine);
     }
 }

@@ -47,7 +47,7 @@ class GoalkeeperRulesTest extends TestCase
 
     private function createTeam(array $goalkeepers)
     {
-        return $this->postJson('/api/teams', ['name' => 'Les Étalons', 'players' => $this->players($goalkeepers)], $this->bearer());
+        return $this->postJson('/api/v1/teams', ['name' => 'Les Étalons', 'players' => $this->players($goalkeepers)], $this->bearer());
     }
 
     public function test_creation_avec_plusieurs_gardiens(): void
@@ -69,12 +69,12 @@ class GoalkeeperRulesTest extends TestCase
         $id = $this->createTeam([true, false])->json('team.id');
 
         // Plusieurs gardiens : accepté
-        $this->postJson("/api/teams/$id", ['players' => $this->players([true, true, true, false])], $this->bearer())
+        $this->postJson("/api/v1/teams/$id", ['players' => $this->players([true, true, true, false])], $this->bearer())
             ->assertOk();
         $this->assertSame(3, Team::find($id)->players()->where('is_goalkeeper', true)->count());
 
         // Aucun gardien : refusé, et l'effectif existant n'est pas touché
-        $this->postJson("/api/teams/$id", ['players' => $this->players([false, false])], $this->bearer())
+        $this->postJson("/api/v1/teams/$id", ['players' => $this->players([false, false])], $this->bearer())
             ->assertStatus(400)
             ->assertJsonPath('message', 'Vous devez avoir au moins 1 gardien de but.');
         $this->assertSame(4, Team::find($id)->players()->count());
@@ -96,14 +96,14 @@ class GoalkeeperRulesTest extends TestCase
         $fieldPlayers = $team->players->where('is_goalkeeper', false)->pluck('id')->values();
 
         // Aucun gardien dans la sélection : refusé
-        $this->postJson("/api/competitions/{$competition->id}/register", [
+        $this->postJson("/api/v1/competitions/{$competition->id}/register", [
             'team_id' => $team->id, 'player_ids' => $fieldPlayers->all(),
         ], $this->bearer())
             ->assertStatus(400)
             ->assertJsonPath('message', 'La sélection doit inclure au moins 1 gardien de but.');
 
         // Titulaire + remplaçant : accepté
-        $this->postJson("/api/competitions/{$competition->id}/register", [
+        $this->postJson("/api/v1/competitions/{$competition->id}/register", [
             'team_id' => $team->id, 'player_ids' => [$goalkeepers[0], $goalkeepers[1], $fieldPlayers[0]],
         ], $this->bearer())->assertSuccessful();
     }

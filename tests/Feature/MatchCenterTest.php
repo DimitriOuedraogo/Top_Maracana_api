@@ -90,7 +90,7 @@ class MatchCenterTest extends TestCase
             $team->players()->create(['full_name' => "Milieu $i", 'birth_date' => '2000-01-01', 'is_goalkeeper' => false]);
             $registration = Registration::create(['competition_id' => $competition->id, 'team_id' => $team->id, 'status' => 'pending']);
             $registration->players()->attach($team->players()->pluck('id'));
-            $this->patchJson("/api/registrations/{$registration->id}/approve", [], $this->as($this->organizer))->assertOk();
+            $this->patchJson("/api/v1/registrations/{$registration->id}/approve", [], $this->as($this->organizer))->assertOk();
         }
 
         return $competition->fresh();
@@ -109,17 +109,17 @@ class MatchCenterTest extends TestCase
 
     private function start(GameMatch $match)
     {
-        return $this->postJson("/api/matches/{$match->id}/start", [], $this->as($this->organizer));
+        return $this->postJson("/api/v1/matches/{$match->id}/start", [], $this->as($this->organizer));
     }
 
     private function event(GameMatch $match, array $body)
     {
-        return $this->postJson("/api/matches/{$match->id}/events", $body, $this->as($this->organizer));
+        return $this->postJson("/api/v1/matches/{$match->id}/events", $body, $this->as($this->organizer));
     }
 
     private function close(GameMatch $match)
     {
-        return $this->postJson("/api/matches/{$match->id}/close", [], $this->as($this->organizer));
+        return $this->postJson("/api/v1/matches/{$match->id}/close", [], $this->as($this->organizer));
     }
 
     /** Démarre, marque (buts non attribués) et clôture : renvoie la réponse de clôture */
@@ -162,7 +162,7 @@ class MatchCenterTest extends TestCase
         $this->assertSame($response->json('event'), $response->json('match.events.0'));
 
         // Lecture publique : sélectionnés de chaque équipe (3 chacun, gardien en premier)
-        $this->getJson("/api/matches/{$match->id}")->assertOk()
+        $this->getJson("/api/v1/matches/{$match->id}")->assertOk()
             ->assertJsonCount(3, 'match.selected_players.home')
             ->assertJsonPath('match.selected_players.home.0.is_goalkeeper', true)
             ->assertJsonPath('match.events.0.type', 'goal');
@@ -208,13 +208,13 @@ class MatchCenterTest extends TestCase
             ->assertJsonPath('message', 'Ce joueur ne fait pas partie des joueurs inscrits pour ce match.');
 
         $goal = $this->event($match, ['type' => 'goal', 'player_id' => $player->id, 'minute' => 40])->json('event');
-        $this->deleteJson("/api/matches/{$match->id}/events/{$goal['id']}", [], $this->as($this->organizer))->assertOk()
+        $this->deleteJson("/api/v1/matches/{$match->id}/events/{$goal['id']}", [], $this->as($this->organizer))->assertOk()
             ->assertJsonPath('message', 'Événement supprimé.')
             ->assertJsonPath('event.id', $goal['id'])
             ->assertJsonPath('match.score', ['home' => 0, 'away' => 0])
             ->assertJsonCount(2, 'match.events');
 
-        $this->deleteJson("/api/matches/{$match->id}/events/{$goal['id']}", [], $this->as($this->organizer))->assertNotFound();
+        $this->deleteJson("/api/v1/matches/{$match->id}/events/{$goal['id']}", [], $this->as($this->organizer))->assertNotFound();
         $this->assertSame(0, MatchCorrection::count()); // pas une correction : le match est en cours
     }
 
@@ -228,7 +228,7 @@ class MatchCenterTest extends TestCase
             ->assertJsonPath('message', 'Ce match n\'a pas encore commencé : démarrez-le avant d\'enregistrer un événement.');
 
         // Ancienne route : démarre automatiquement le match
-        $this->postJson("/api/matches/{$first->id}/goals", ['player_id' => $player->id, 'minute' => 3], $this->as($this->organizer))
+        $this->postJson("/api/v1/matches/{$first->id}/goals", ['player_id' => $player->id, 'minute' => 3], $this->as($this->organizer))
             ->assertOk()->assertJsonPath('scorer', $player->full_name)->assertJsonPath('match.status', 'ongoing');
         $this->start($first)->assertStatus(422)->assertJsonPath('message', 'Ce match a déjà commencé.');
 
@@ -238,10 +238,10 @@ class MatchCenterTest extends TestCase
         // Un autre organisateur : 403 partout
         $intruder = $this->user('intrus@test.com', 'organizer');
         foreach ([
-            fn () => $this->postJson("/api/matches/{$third->id}/start", [], $this->as($intruder)),
-            fn () => $this->postJson("/api/matches/{$first->id}/events", ['type' => 'goal', 'team_id' => $first->home_team_id], $this->as($intruder)),
-            fn () => $this->deleteJson("/api/matches/{$first->id}/events/00000000-0000-0000-0000-000000000000", [], $this->as($intruder)),
-            fn () => $this->postJson("/api/matches/{$first->id}/close", [], $this->as($intruder)),
+            fn () => $this->postJson("/api/v1/matches/{$third->id}/start", [], $this->as($intruder)),
+            fn () => $this->postJson("/api/v1/matches/{$first->id}/events", ['type' => 'goal', 'team_id' => $first->home_team_id], $this->as($intruder)),
+            fn () => $this->deleteJson("/api/v1/matches/{$first->id}/events/00000000-0000-0000-0000-000000000000", [], $this->as($intruder)),
+            fn () => $this->postJson("/api/v1/matches/{$first->id}/close", [], $this->as($intruder)),
         ] as $request) {
             $request()->assertForbidden()->assertJsonPath('message', 'Seul l\'organisateur peut gérer ce match.');
         }
@@ -257,9 +257,9 @@ class MatchCenterTest extends TestCase
 
         $this->event($match, ['minute' => 'abc'])->assertStatus(422)
             ->assertJsonValidationErrors(['type' => 'Le type d\'événement est obligatoire.', 'minute' => 'La minute doit être un nombre entier.']);
-        $this->postJson("/api/matches/{$match->id}/goals", ['player_id' => $this->player($match->home_team_id, 'Avant')->id], $this->as($this->organizer))
+        $this->postJson("/api/v1/matches/{$match->id}/goals", ['player_id' => $this->player($match->home_team_id, 'Avant')->id], $this->as($this->organizer))
             ->assertStatus(422)->assertJsonValidationErrors(['minute' => 'La minute est obligatoire.']);
-        $this->postJson("/api/matches/{$match->id}/penalties", ['home_penalty' => -1], $this->as($this->organizer))
+        $this->postJson("/api/v1/matches/{$match->id}/penalties", ['home_penalty' => -1], $this->as($this->organizer))
             ->assertStatus(422)->assertJsonValidationErrors(['away_penalty' => 'obligatoire', 'home_penalty' => 'négatifs']);
     }
 
@@ -306,7 +306,7 @@ class MatchCenterTest extends TestCase
         // Nul clôturé alors que l'autre demi n'est pas jouée : attend quand même ses tirs au but
         $this->play($semi1, 0, 0)->assertJsonPath('next_step', 'awaiting_penalties');
         $this->assertSame($notificationsBefore, AppNotification::where('type', 'match_result')->count());
-        $this->postJson("/api/matches/{$semi1->id}/penalties", ['home_penalty' => 5, 'away_penalty' => 4], $this->as($this->organizer))
+        $this->postJson("/api/v1/matches/{$semi1->id}/penalties", ['home_penalty' => 5, 'away_penalty' => 4], $this->as($this->organizer))
             ->assertOk()->assertJsonPath('next_step', null); // l'autre demi n'est pas encore jouée
         $notificationsBefore = AppNotification::where('type', 'match_result')->count();
         // Nul clôturé en attente des tirs au but : statut "played", tirs au but encore null
@@ -315,7 +315,7 @@ class MatchCenterTest extends TestCase
             ->assertJsonPath('match.penalties', null);
         $this->assertSame($notificationsBefore, AppNotification::where('type', 'match_result')->count()); // pas encore départagé
 
-        $this->postJson("/api/matches/{$semi2->id}/penalties", ['home_penalty' => 4, 'away_penalty' => 3], $this->as($this->organizer))
+        $this->postJson("/api/v1/matches/{$semi2->id}/penalties", ['home_penalty' => 4, 'away_penalty' => 3], $this->as($this->organizer))
             ->assertOk()
             ->assertJsonPath('next_step', 'final')
             ->assertJsonPath('match.penalties', ['home' => 4, 'away' => 3]);
@@ -370,7 +370,7 @@ class MatchCenterTest extends TestCase
         $this->event($match, ['type' => 'goal', 'team_id' => $match->away_team_id, 'minute' => 70])->assertStatus(422)
             ->assertJsonPath('message', 'La phase finale est déjà programmée : les résultats des poules ne peuvent plus être corrigés.');
         $this->assertSame(0, MatchCorrection::count());
-        $this->assertSame(['home' => 1, 'away' => 0], $this->getJson("/api/matches/{$match->id}")->json('match.score'));
+        $this->assertSame(['home' => 1, 'away' => 0], $this->getJson("/api/v1/matches/{$match->id}")->json('match.score'));
     }
 
     public function test_correction_en_phase_finale_selon_le_tour_suivant(): void
@@ -381,8 +381,8 @@ class MatchCenterTest extends TestCase
 
         // Demi 1 jouée 1-0, finale pas encore créée : changement de vainqueur autorisé
         $this->play($semi1, 1, 0);
-        $homeGoal = collect($this->getJson("/api/matches/{$semi1->id}")->json('match.events'))->firstWhere('type', 'goal');
-        $this->deleteJson("/api/matches/{$semi1->id}/events/{$homeGoal['id']}", [], $this->as($this->organizer))->assertOk();
+        $homeGoal = collect($this->getJson("/api/v1/matches/{$semi1->id}")->json('match.events'))->firstWhere('type', 'goal');
+        $this->deleteJson("/api/v1/matches/{$semi1->id}/events/{$homeGoal['id']}", [], $this->as($this->organizer))->assertOk();
         $this->event($semi1, ['type' => 'goal', 'team_id' => $semi1->away_team_id, 'minute' => 60])->assertCreated()
             ->assertJsonPath('match.score', ['home' => 0, 'away' => 1]);
 
@@ -404,7 +404,7 @@ class MatchCenterTest extends TestCase
 
     private function submitResult(GameMatch $match, array $body)
     {
-        return $this->putJson("/api/matches/{$match->id}/result", $body + ['goals' => [], 'cards' => []], $this->as($this->organizer));
+        return $this->putJson("/api/v1/matches/{$match->id}/result", $body + ['goals' => [], 'cards' => []], $this->as($this->organizer));
     }
 
     public function test_resultat_saisi_d_un_coup_puis_corrige(): void
@@ -593,7 +593,7 @@ class MatchCenterTest extends TestCase
         $this->play($final, 1, 1)->assertJsonPath('next_step', 'awaiting_penalties');
         $this->assertSame(0, AppNotification::where('type', 'competition_finished')->count());
 
-        $this->postJson("/api/matches/{$final->id}/penalties", ['home_penalty' => 3, 'away_penalty' => 4], $this->as($this->organizer))
+        $this->postJson("/api/v1/matches/{$final->id}/penalties", ['home_penalty' => 3, 'away_penalty' => 4], $this->as($this->organizer))
             ->assertOk()->assertJsonPath('next_step', 'finished');
 
         $notifications = AppNotification::where('type', 'competition_finished')->get();
@@ -670,7 +670,7 @@ class MatchCenterTest extends TestCase
         $this->assertSame($announced, $final->match_date->toDateString());
         $this->assertSame($announced, $competition->fresh()->end_date->toDateString());
 
-        $this->getJson("/api/competitions/{$competition->id}/knockout", $this->as($this->organizer))->assertOk()
+        $this->getJson("/api/v1/competitions/{$competition->id}/knockout", $this->as($this->organizer))->assertOk()
             ->assertJsonPath('knockout.third_place.0.id', $third->id)
             ->assertJsonPath('knockout.final.0.id', $final->id);
     }
@@ -728,7 +728,7 @@ class MatchCenterTest extends TestCase
         $this->play($third, 1, 1)->assertJsonPath('next_step', 'awaiting_penalties');
         $this->assertSame('ongoing', $final->competition->fresh()->status);
 
-        $this->postJson("/api/matches/{$third->id}/penalties", ['home_penalty' => 2, 'away_penalty' => 4], $this->as($this->organizer))
+        $this->postJson("/api/v1/matches/{$third->id}/penalties", ['home_penalty' => 2, 'away_penalty' => 4], $this->as($this->organizer))
             ->assertOk()->assertJsonPath('next_step', 'finished');
 
         $competition = $final->competition->fresh();
@@ -745,7 +745,7 @@ class MatchCenterTest extends TestCase
         $this->play($third, 1, 0)->assertJsonPath('next_step', null);
         $this->assertSame('ongoing', $final->competition->fresh()->status);
 
-        $this->postJson("/api/matches/{$final->id}/penalties", ['home_penalty' => 5, 'away_penalty' => 4], $this->as($this->organizer))
+        $this->postJson("/api/v1/matches/{$final->id}/penalties", ['home_penalty' => 5, 'away_penalty' => 4], $this->as($this->organizer))
             ->assertOk()->assertJsonPath('next_step', 'finished');
 
         $this->assertSame($final->home_team_id, $final->competition->fresh()->winner_id);
@@ -759,7 +759,7 @@ class MatchCenterTest extends TestCase
         $this->play($final, 1, 0);
 
         $team = Team::find($third->home_team_id);
-        $this->getJson("/api/competitions/{$final->competition_id}")->assertOk()
+        $this->getJson("/api/v1/competitions/{$final->competition_id}")->assertOk()
             ->assertJsonPath('competition.third_place_id', $team->id)
             ->assertJsonPath('competition.awards.third_place', ['id' => $team->id, 'name' => $team->name, 'logo' => $team->logo]);
     }
@@ -773,7 +773,7 @@ class MatchCenterTest extends TestCase
         $this->assertSame(0, $this->matchesOf($competition, 'third_place')->count());
         $this->play($this->matchesOf($competition, 'final')->sole(), 1, 0)->assertJsonPath('next_step', 'finished');
 
-        $this->getJson("/api/competitions/{$competition->id}")->assertOk()
+        $this->getJson("/api/v1/competitions/{$competition->id}")->assertOk()
             ->assertJsonPath('competition.has_third_place', false)
             ->assertJsonPath('competition.awards.third_place', null);
     }
@@ -799,7 +799,7 @@ class MatchCenterTest extends TestCase
 
         $this->assertSame('finished', $competition->fresh()->status);
         $this->assertSame(0, GameMatch::where('competition_id', $competition->id)->where('round_type', '!=', 'group')->count());
-        $this->getJson("/api/competitions/{$competition->id}")->assertOk()->assertJsonPath('competition.awards.third_place', null);
+        $this->getJson("/api/v1/competitions/{$competition->id}")->assertOk()->assertJsonPath('competition.awards.third_place', null);
     }
 
     // ── Statistiques et classement ────────────────────────────
@@ -807,7 +807,7 @@ class MatchCenterTest extends TestCase
     public function test_total_des_cartons_de_la_competition(): void
     {
         $competition = $this->launched(4);
-        $this->getJson("/api/competitions/{$competition->id}/stats")->assertOk()
+        $this->getJson("/api/v1/competitions/{$competition->id}/stats")->assertOk()
             ->assertExactJson(['success' => true, 'yellow_cards' => 0, 'red_cards' => 0]);
 
         [$first, $second] = $this->matchesOf($competition)->all();
@@ -825,11 +825,11 @@ class MatchCenterTest extends TestCase
             'match_date' => '2026-11-01', 'week_number' => 1, 'day_of_week' => 0, 'match_time' => '16:00', 'round_type' => 'group', 'status' => 'played']);
         MatchCard::create(['match_id' => $otherMatch->id, 'team_id' => $first->home_team_id, 'player_id' => $home->id, 'card_type' => 'red', 'minute' => 1]);
 
-        $this->getJson("/api/competitions/{$competition->id}/stats")->assertOk()
+        $this->getJson("/api/v1/competitions/{$competition->id}/stats")->assertOk()
             ->assertExactJson(['success' => true, 'yellow_cards' => 2, 'red_cards' => 1]);
 
-        $this->getJson('/api/competitions/00000000-0000-0000-0000-000000000000/stats')->assertNotFound()->assertJsonPath('message', 'Compétition introuvable.');
-        $this->getJson('/api/competitions/pas-un-uuid/stats')->assertNotFound()->assertJsonPath('code', 'not_found');
+        $this->getJson('/api/v1/competitions/00000000-0000-0000-0000-000000000000/stats')->assertNotFound()->assertJsonPath('message', 'Compétition introuvable.');
+        $this->getJson('/api/v1/competitions/pas-un-uuid/stats')->assertNotFound()->assertJsonPath('code', 'not_found');
     }
 
     public function test_limite_du_classement_des_buteurs(): void
@@ -845,7 +845,7 @@ class MatchCenterTest extends TestCase
         }
         MatchGoal::create(['match_id' => $match->id, 'team_id' => $team->id, 'player_id' => $player->id, 'minute' => 11]);
 
-        $scorers = fn (string $query = '') => $this->getJson("/api/competitions/{$competition->id}/scorers$query")->assertOk()->json('scorers');
+        $scorers = fn (string $query = '') => $this->getJson("/api/v1/competitions/{$competition->id}/scorers$query")->assertOk()->json('scorers');
 
         $this->assertCount(3, $scorers());
         $this->assertCount(5, $scorers('?limit=5'));
@@ -859,7 +859,7 @@ class MatchCenterTest extends TestCase
         // La limite s'applique après le classement
         $this->assertSame(['Buteur 55', 'Buteur 01'], array_column(array_column($scorers('?limit=2'), 'player'), 'full_name'));
 
-        $this->getJson('/api/competitions/pas-un-uuid/scorers')->assertNotFound();
+        $this->getJson('/api/v1/competitions/pas-un-uuid/scorers')->assertNotFound();
     }
 
     public function test_statistiques_des_joueurs_de_l_equipe(): void
@@ -893,7 +893,7 @@ class MatchCenterTest extends TestCase
         MatchCard::create(['match_id' => $match->id, 'team_id' => $match->away_team_id, 'player_id' => $opponent->id, 'card_type' => 'red', 'minute' => 8]);
 
         // Tous les joueurs de l'équipe, y compris sans statistiques, meilleurs buteurs d'abord
-        $response = $this->getJson("/api/teams/{$team->id}/stats", $this->as($manager))->assertOk();
+        $response = $this->getJson("/api/v1/teams/{$team->id}/stats", $this->as($manager))->assertOk();
         $this->assertSame([
             'success' => true,
             'players' => [
@@ -912,16 +912,16 @@ class MatchCenterTest extends TestCase
 
         $this->app['auth']->forgetGuards();
         $this->app['tymon.jwt']->unsetToken();
-        $this->getJson("/api/teams/{$team->id}/stats")->assertUnauthorized();
+        $this->getJson("/api/v1/teams/{$team->id}/stats")->assertUnauthorized();
 
         foreach ([User::find(Team::find($match->away_team_id)->manager_id), $this->organizer] as $stranger) {
-            $this->getJson("/api/teams/{$team->id}/stats", $this->as($stranger))->assertForbidden()
+            $this->getJson("/api/v1/teams/{$team->id}/stats", $this->as($stranger))->assertForbidden()
                 ->assertExactJson(['success' => false, 'code' => 'forbidden', 'message' => 'Action non autorisée.']);
         }
 
-        $this->getJson('/api/teams/00000000-0000-0000-0000-000000000000/stats', $this->as($this->organizer))->assertNotFound()
+        $this->getJson('/api/v1/teams/00000000-0000-0000-0000-000000000000/stats', $this->as($this->organizer))->assertNotFound()
             ->assertJsonPath('message', 'Équipe introuvable.');
-        $this->getJson('/api/teams/pas-un-uuid/stats', $this->as($this->organizer))->assertNotFound()->assertJsonPath('code', 'not_found');
+        $this->getJson('/api/v1/teams/pas-un-uuid/stats', $this->as($this->organizer))->assertNotFound()->assertJsonPath('code', 'not_found');
     }
 
     public function test_programme_avec_score_des_matchs(): void
@@ -934,7 +934,7 @@ class MatchCenterTest extends TestCase
         $this->at('2026-11-01 16:22:30');
 
         \DB::enableQueryLog();
-        $response = $this->getJson("/api/competitions/{$competition->id}/matches")->assertOk();
+        $response = $this->getJson("/api/v1/competitions/{$competition->id}/matches")->assertOk();
         $queries = count(\DB::getQueryLog());
         \DB::disableQueryLog();
 
@@ -954,7 +954,7 @@ class MatchCenterTest extends TestCase
     public function test_classement_des_buteurs(): void
     {
         $competition = $this->launched(4);
-        $this->getJson("/api/competitions/{$competition->id}/scorers")->assertOk()->assertExactJson(['success' => true, 'scorers' => []]);
+        $this->getJson("/api/v1/competitions/{$competition->id}/scorers")->assertOk()->assertExactJson(['success' => true, 'scorers' => []]);
 
         $match = $this->matchesOf($competition)->first();
         $striker = $this->player($match->home_team_id, 'Avant');
@@ -969,13 +969,13 @@ class MatchCenterTest extends TestCase
         $this->event($match, ['type' => 'goal', 'player_id' => $mid->id, 'own_goal' => true, 'minute' => 8])->assertCreated();
         $this->event($match, ['type' => 'goal', 'team_id' => $match->home_team_id, 'minute' => 9])->assertCreated();
 
-        $response = $this->getJson("/api/competitions/{$competition->id}/scorers")->assertOk();
+        $response = $this->getJson("/api/v1/competitions/{$competition->id}/scorers")->assertOk();
         $this->assertSame([$striker->id, $rival->id], array_column(array_column($response->json('scorers'), 'player'), 'id'));
         $this->assertSame(['player' => ['id' => $striker->id, 'full_name' => $striker->full_name],
             'team' => ['id' => $match->home_team_id, 'name' => $match->homeTeam->name, 'logo' => null], 'goals' => 2],
             $response->json('scorers.0'));
 
-        $this->getJson('/api/competitions/00000000-0000-0000-0000-000000000000/scorers')
+        $this->getJson('/api/v1/competitions/00000000-0000-0000-0000-000000000000/scorers')
             ->assertNotFound()->assertJsonPath('message', 'Compétition introuvable.');
     }
 
@@ -996,9 +996,9 @@ class MatchCenterTest extends TestCase
         }
         $this->close($first)->assertOk();
 
-        $this->patchJson("/api/competitions/{$competition->id}/awards", ['best_player_id' => $striker->id], $this->as($this->organizer))
+        $this->patchJson("/api/v1/competitions/{$competition->id}/awards", ['best_player_id' => $striker->id], $this->as($this->organizer))
             ->assertStatus(422)->assertJsonPath('message', 'Les prix se désignent une fois le tournoi terminé.');
-        $this->getJson("/api/competitions/{$competition->id}")->assertOk()->assertJsonPath('competition.awards', null);
+        $this->getJson("/api/v1/competitions/{$competition->id}")->assertOk()->assertJsonPath('competition.awards', null);
 
         $matches->slice(1)->each(fn ($m) => $this->play($m, 0, 0));
         $competition->refresh();
@@ -1006,7 +1006,7 @@ class MatchCenterTest extends TestCase
         $this->assertSame($striker->id, $competition->top_scorer_id);
 
         // Récompenses lisibles dans le détail de la compétition une fois le tournoi terminé
-        $this->getJson("/api/competitions/{$competition->id}")->assertOk()
+        $this->getJson("/api/v1/competitions/{$competition->id}")->assertOk()
             ->assertJsonPath('competition.awards.winner.id', $competition->winner_id)
             ->assertJsonPath('competition.awards.top_scorer.id', $striker->id)
             ->assertJsonPath('competition.awards.top_scorer.goals', 2)
@@ -1022,23 +1022,23 @@ class MatchCenterTest extends TestCase
         $this->assertNotSame($this->player($first->away_team_id, 'Gardien')->id, $competition->best_goalkeeper_id); // 5 buts encaissés
 
         // Désignation par l'organisateur, avec les identifiants lus dans GET /registrations
-        $players = collect($this->getJson("/api/competitions/{$competition->id}/registrations", $this->as($this->organizer))->assertOk()
+        $players = collect($this->getJson("/api/v1/competitions/{$competition->id}/registrations", $this->as($this->organizer))->assertOk()
             ->json('registrations'))->flatMap(fn ($r) => $r['players']);
         $this->assertSame($clumsy->id, $players->firstWhere('full_name', $clumsy->full_name)['id']);
         $goalkeeper = (object) $players->firstWhere('full_name', $this->player($first->away_team_id, 'Gardien')->full_name);
         $this->assertTrue($goalkeeper->is_goalkeeper);
-        $this->patchJson("/api/competitions/{$competition->id}/awards", ['best_player_id' => $clumsy->id, 'best_goalkeeper_id' => $goalkeeper->id], $this->as($this->organizer))
+        $this->patchJson("/api/v1/competitions/{$competition->id}/awards", ['best_player_id' => $clumsy->id, 'best_goalkeeper_id' => $goalkeeper->id], $this->as($this->organizer))
             ->assertOk()
             ->assertJsonPath('awards.best_player.id', $clumsy->id)
             ->assertJsonPath('awards.best_goalkeeper.id', $goalkeeper->id)
             ->assertJsonPath('awards.top_scorer.goals', 2);
 
-        $this->patchJson("/api/competitions/{$competition->id}/awards", ['best_goalkeeper_id' => $striker->id], $this->as($this->organizer))
+        $this->patchJson("/api/v1/competitions/{$competition->id}/awards", ['best_goalkeeper_id' => $striker->id], $this->as($this->organizer))
             ->assertStatus(422)->assertJsonPath('message', 'Le meilleur gardien doit être un gardien de but.');
         $outsider = Player::create(['team_id' => $first->home_team_id, 'full_name' => 'Non inscrit', 'birth_date' => '2000-01-01', 'is_goalkeeper' => false]);
-        $this->patchJson("/api/competitions/{$competition->id}/awards", ['best_player_id' => $outsider->id], $this->as($this->organizer))
+        $this->patchJson("/api/v1/competitions/{$competition->id}/awards", ['best_player_id' => $outsider->id], $this->as($this->organizer))
             ->assertStatus(422)->assertJsonPath('message', 'Le meilleur joueur doit faire partie des joueurs inscrits à ce Maracana.');
-        $this->patchJson("/api/competitions/{$competition->id}/awards", ['best_player_id' => $striker->id], $this->as($this->user('x@test.com', 'organizer')))
+        $this->patchJson("/api/v1/competitions/{$competition->id}/awards", ['best_player_id' => $striker->id], $this->as($this->user('x@test.com', 'organizer')))
             ->assertForbidden();
     }
 
@@ -1051,7 +1051,7 @@ class MatchCenterTest extends TestCase
         [$at16, $at18] = $this->matchesOf($competition)->filter(fn ($m) => $m->match_date->toDateString() === '2026-11-01')->values()->all();
         $this->start($at18)->assertOk();
 
-        $response = $this->getJson('/api/organizer/matches/today', $this->as($this->organizer))->assertOk()
+        $response = $this->getJson('/api/v1/organizer/matches/today', $this->as($this->organizer))->assertOk()
             ->assertJsonPath('date', '2026-11-01')
             ->assertJsonCount(2, 'matches')
             ->assertJsonPath('matches.0.id', $at18->id)
@@ -1061,6 +1061,6 @@ class MatchCenterTest extends TestCase
             ->assertJsonPath('matches.1.id', $at16->id)
             ->assertJsonPath('matches.1.score', ['home' => 0, 'away' => 0]);
 
-        $this->assertSame([], $this->getJson('/api/organizer/matches/today', $this->as($this->user('autre@test.com', 'organizer')))->json('matches'));
+        $this->assertSame([], $this->getJson('/api/v1/organizer/matches/today', $this->as($this->user('autre@test.com', 'organizer')))->json('matches'));
     }
 }

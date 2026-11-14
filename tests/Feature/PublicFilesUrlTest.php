@@ -55,7 +55,7 @@ class PublicFilesUrlTest extends TestCase
 
     public function test_upload_d_un_logo_renvoie_une_url_complete(): void
     {
-        $logo = $this->post('/api/teams', [
+        $logo = $this->post('/api/v1/teams', [
             'name' => 'Les Étalons', 'players' => $this->players(), 'logo' => UploadedFile::fake()->image('logo.jpg'),
         ], $this->headers())->assertCreated()->json('team.logo');
 
@@ -63,8 +63,8 @@ class PublicFilesUrlTest extends TestCase
         Storage::disk('public')->assertExists($this->pathFromUrl($logo));
 
         // Même URL dans /teams/my et dans le détail de l'équipe
-        $this->getJson('/api/teams/my', $this->headers())->assertJsonPath('teams.0.logo', $logo);
-        $this->getJson('/api/teams/' . Team::first()->id)->assertJsonPath('team.logo', $logo);
+        $this->getJson('/api/v1/teams/my', $this->headers())->assertJsonPath('teams.0.logo', $logo);
+        $this->getJson('/api/v1/teams/' . Team::first()->id)->assertJsonPath('team.logo', $logo);
 
         // La base garde le chemin relatif
         $this->assertSame($this->pathFromUrl($logo), Team::first()->getRawOriginal('logo'));
@@ -72,7 +72,7 @@ class PublicFilesUrlTest extends TestCase
 
     public function test_equipe_sans_logo(): void
     {
-        $this->post('/api/teams', ['name' => 'Sans logo', 'players' => $this->players()], $this->headers())
+        $this->post('/api/v1/teams', ['name' => 'Sans logo', 'players' => $this->players()], $this->headers())
             ->assertCreated()
             ->assertJsonPath('team.logo', null);
     }
@@ -80,7 +80,7 @@ class PublicFilesUrlTest extends TestCase
     public function test_derriere_un_proxy_l_url_suit_le_domaine_et_le_https(): void
     {
         // Comme une requête arrivant par ngrok
-        $logo = $this->post('/api/teams', [
+        $logo = $this->post('/api/v1/teams', [
             'name' => 'Via ngrok', 'players' => $this->players(), 'logo' => UploadedFile::fake()->image('logo.png'),
         ], $this->headers([
             'X-Forwarded-Proto' => 'https',
@@ -92,11 +92,11 @@ class PublicFilesUrlTest extends TestCase
 
     public function test_remplacement_du_logo_supprime_l_ancien_fichier(): void
     {
-        $first = $this->post('/api/teams', [
+        $first = $this->post('/api/v1/teams', [
             'name' => 'Équipe', 'players' => $this->players(), 'logo' => UploadedFile::fake()->image('a.jpg'),
         ], $this->headers())->json('team');
 
-        $second = $this->post("/api/teams/{$first['id']}", ['logo' => UploadedFile::fake()->image('b.jpg')], $this->headers())
+        $second = $this->post("/api/v1/teams/{$first['id']}", ['logo' => UploadedFile::fake()->image('b.jpg')], $this->headers())
             ->assertOk()->json('team.logo');
 
         Storage::disk('public')->assertMissing($this->pathFromUrl($first['logo']));
@@ -121,10 +121,10 @@ class PublicFilesUrlTest extends TestCase
             'status' => 'registration_open',
         ]);
 
-        $this->getJson("/api/competitions/{$avec->id}")
+        $this->getJson("/api/v1/competitions/{$avec->id}")
             ->assertJsonPath('competition.poster_url', 'http://localhost/storage/competitions/posters/affiche.jpg')
             ->assertJsonMissingPath('competition.poster_image');
 
-        $this->getJson("/api/competitions/{$sans->id}")->assertJsonPath('competition.poster_url', null);
+        $this->getJson("/api/v1/competitions/{$sans->id}")->assertJsonPath('competition.poster_url', null);
     }
 }

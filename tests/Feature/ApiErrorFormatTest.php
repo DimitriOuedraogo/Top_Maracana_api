@@ -33,21 +33,21 @@ class ApiErrorFormatTest extends TestCase
     public function test_erreurs_metier_avec_un_code_generique_selon_le_statut(): void
     {
         // 404 levée par un service
-        $this->getJson('/api/competitions/00000000-0000-0000-0000-000000000000')->assertNotFound()
+        $this->getJson('/api/v1/competitions/00000000-0000-0000-0000-000000000000')->assertNotFound()
             ->assertExactJson(['success' => false, 'code' => 'not_found', 'message' => 'Compétition introuvable.']);
 
         // 403 levée par un service (contrôleur qui n'avait pas de code avant)
         $team = Team::create(['manager_id' => $this->user('+22670000001')->id, 'name' => 'Les Lions']);
-        $this->deleteJson("/api/teams/{$team->id}", [], $this->as($this->user('+22670000002')))->assertForbidden()
+        $this->deleteJson("/api/v1/teams/{$team->id}", [], $this->as($this->user('+22670000002')))->assertForbidden()
             ->assertExactJson(['success' => false, 'code' => 'forbidden', 'message' => 'Action non autorisée.']);
     }
 
     public function test_route_inconnue_et_methode_non_autorisee(): void
     {
-        $this->getJson('/api/route-qui-n-existe-pas')->assertNotFound()
+        $this->getJson('/api/v1/route-qui-n-existe-pas')->assertNotFound()
             ->assertExactJson(['success' => false, 'code' => 'not_found', 'message' => 'Ressource introuvable.']);
 
-        $this->putJson('/api/competitions')->assertStatus(405)
+        $this->putJson('/api/v1/competitions')->assertStatus(405)
             ->assertJsonPath('code', 'method_not_allowed')
             ->assertJsonPath('message', 'Méthode non autorisée pour cette adresse.');
     }
@@ -57,18 +57,18 @@ class ApiErrorFormatTest extends TestCase
         $user = $this->user('+22670000001');
         $notFound = ['success' => false, 'code' => 'not_found', 'message' => 'Ressource introuvable.'];
 
-        foreach (['/api/competitions/abc', '/api/competitions/123/matches', '/api/teams/abc', '/api/groups/abc', '/api/matches/abc',
-                  '/api/competitions/abc/scorers', "/api/competitions/' OR 1=1 --/teams"] as $url) {
+        foreach (['/api/v1/competitions/abc', '/api/v1/competitions/123/matches', '/api/v1/teams/abc', '/api/v1/groups/abc', '/api/v1/matches/abc',
+                  '/api/v1/competitions/abc/scorers', "/api/v1/competitions/' OR 1=1 --/teams"] as $url) {
             $this->getJson($url)->assertNotFound()->assertExactJson($notFound);
         }
-        foreach (['/api/registrations/abc/approve', '/api/notifications/abc/read'] as $url) {
+        foreach (['/api/v1/registrations/abc/approve', '/api/v1/notifications/abc/read'] as $url) {
             $this->patchJson($url, [], $this->as($user))->assertNotFound()->assertExactJson($notFound);
         }
-        $this->deleteJson('/api/matches/00000000-0000-0000-0000-000000000000/events/abc', [], $this->as($user))->assertNotFound();
+        $this->deleteJson('/api/v1/matches/00000000-0000-0000-0000-000000000000/events/abc', [], $this->as($user))->assertNotFound();
 
         // « my » reste une route à part, quel que soit l'ordre de déclaration
-        $this->getJson('/api/teams/my', $this->as($user))->assertOk();
-        $this->getJson('/api/competitions/my', $this->as($user))->assertOk();
+        $this->getJson('/api/v1/teams/my', $this->as($user))->assertOk();
+        $this->getJson('/api/v1/competitions/my', $this->as($user))->assertOk();
     }
 
     public function test_erreur_serveur_sans_detail_technique_hors_debug(): void
@@ -77,22 +77,22 @@ class ApiErrorFormatTest extends TestCase
         $this->mock(CompetitionService::class, fn ($m) => $m->shouldReceive('getPublicCompetitions')
             ->andThrow(new \RuntimeException('SQLSTATE[08006] connexion refusée à 10.0.0.5')));
 
-        $this->getJson('/api/competitions')->assertStatus(500)
+        $this->getJson('/api/v1/competitions')->assertStatus(500)
             ->assertExactJson(['success' => false, 'code' => 'server_error', 'message' => 'Erreur serveur. Réessayez plus tard.']);
 
         // En mode debug (local), le détail reste visible pour le développement
         config(['app.debug' => true]);
-        $this->getJson('/api/competitions')->assertStatus(500)
+        $this->getJson('/api/v1/competitions')->assertStatus(500)
             ->assertJsonPath('code', 'server_error')
             ->assertJsonPath('message', 'SQLSTATE[08006] connexion refusée à 10.0.0.5');
     }
 
     public function test_les_formats_existants_sont_conserves(): void
     {
-        $this->getJson('/api/auth/me')->assertUnauthorized()
+        $this->getJson('/api/v1/auth/me')->assertUnauthorized()
             ->assertExactJson(['success' => false, 'code' => 'unauthenticated', 'message' => 'Non authentifié.']);
 
-        $this->postJson('/api/auth/login', [])->assertStatus(422)
+        $this->postJson('/api/v1/auth/login', [])->assertStatus(422)
             ->assertJsonPath('code', 'validation_failed')
             ->assertJsonStructure(['errors' => ['phone', 'pin', 'device_name']]);
     }

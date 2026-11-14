@@ -6,6 +6,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 use App\Exceptions\ApiErrorResponse;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -16,6 +17,13 @@ return Application::configure(basePath: dirname(__DIR__))
         api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
+        // Version de l'API : un changement incompatible passera par /api/v2, sans casser les apps installées
+        apiPrefix: 'api/v1',
+        then: function () {
+            // TODO: alias temporaire /api → mêmes routes que /api/v1, le temps que l'app passe à /api/v1.
+            // À supprimer AVANT la publication de l'app : sinon les anciennes versions en dépendront.
+            Route::middleware('api')->prefix('api')->group(base_path('routes/api.php'));
+        },
     )
     // Autorisation des canaux privés avec le JWT du mobile (et non la session web) :
     // POST /api/broadcasting/auth avec "Authorization: Bearer <jwt>"

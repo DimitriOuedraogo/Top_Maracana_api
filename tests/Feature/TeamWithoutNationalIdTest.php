@@ -75,7 +75,7 @@ class TeamWithoutNationalIdTest extends TestCase
 
     public function test_creation_d_equipe_sans_cnib(): void
     {
-        $response = $this->postJson('/api/teams', ['name' => 'Les Étalons', 'players' => $this->players()], $this->bearer($this->manager))
+        $response = $this->postJson('/api/v1/teams', ['name' => 'Les Étalons', 'players' => $this->players()], $this->bearer($this->manager))
             ->assertCreated();
 
         $this->assertNoNationalId($response->json('team.players'));
@@ -88,7 +88,7 @@ class TeamWithoutNationalIdTest extends TestCase
     public function test_ancienne_app_avec_cnib_et_photo_ignorees_sans_erreur(): void
     {
         // Ancienne version de l'app : multipart, players en JSON avec un numéro, photos national_id_photos[i]
-        $response = $this->post('/api/teams', [
+        $response = $this->post('/api/v1/teams', [
             'name'               => 'Ancienne app',
             'players'            => json_encode($this->players(['national_id_number' => 'B123456'])),
             'national_id_photos' => [UploadedFile::fake()->image('cnib.jpg')],
@@ -101,7 +101,7 @@ class TeamWithoutNationalIdTest extends TestCase
 
     public function test_creation_avec_logo_en_multipart(): void
     {
-        $response = $this->post('/api/teams', [
+        $response = $this->post('/api/v1/teams', [
             'name'    => 'Avec logo',
             'players' => json_encode($this->players()),
             'logo'    => UploadedFile::fake()->image('logo.png'),
@@ -124,20 +124,20 @@ class TeamWithoutNationalIdTest extends TestCase
             'players_per_team' => 2, 'status' => 'registration_open',
         ]);
 
-        $teamId = $this->postJson('/api/teams', ['name' => 'Les Étalons', 'players' => $this->players()], $this->bearer($this->manager))
+        $teamId = $this->postJson('/api/v1/teams', ['name' => 'Les Étalons', 'players' => $this->players()], $this->bearer($this->manager))
             ->json('team.id');
-        $this->postJson("/api/competitions/{$competition->id}/register", [
+        $this->postJson("/api/v1/competitions/{$competition->id}/register", [
             'team_id'    => $teamId,
             'player_ids' => Team::find($teamId)->players->pluck('id')->all(),
         ], $this->bearer($this->manager))->assertSuccessful();
 
         // GET /api/teams/my : joueurs de l'équipe et joueurs de l'inscription
-        $my = $this->getJson('/api/teams/my', $this->bearer($this->manager))->assertOk();
+        $my = $this->getJson('/api/v1/teams/my', $this->bearer($this->manager))->assertOk();
         $this->assertNoNationalId($my->json('teams.0.players'));
         $this->assertNoNationalId($my->json('teams.0.registrations.0.players'));
 
         // Détail des inscriptions côté organisateur
-        $registrations = $this->getJson("/api/competitions/{$competition->id}/registrations", $this->bearer($organizer))
+        $registrations = $this->getJson("/api/v1/competitions/{$competition->id}/registrations", $this->bearer($organizer))
             ->assertOk();
         $this->assertNoNationalId($registrations->json('registrations.0.players'));
     }

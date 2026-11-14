@@ -194,6 +194,32 @@ Elle est générée automatiquement en environnement de développement (`L5_SWAG
 
 ---
 
+## Version de l'API et format des erreurs
+
+Toutes les routes sont sous **`/api/v1`** (ex. `POST /api/v1/auth/login`). Un changement incompatible
+passera par `/api/v2`, sans casser les versions de l'app déjà installées.
+L'autorisation des canaux temps réel reste `POST /api/broadcasting/auth`.
+
+⚠️ **Alias temporaire** : `/api/...` (sans version) répond encore, le temps que l'app passe à `/api/v1`.
+Il est à supprimer dans `bootstrap/app.php` **avant la publication de l'app**.
+Swagger : `L5_SWAGGER_BASE_PATH=/api/v1` dans le `.env` (local et production).
+
+Toutes les erreurs ont le même format :
+
+```json
+{ "success": false, "code": "not_found", "message": "Compétition introuvable." }
+```
+
+- codes précis quand l'app doit réagir (`invalid_pin`, `settings_locked`, `sms_limit_reached`…) ;
+- sinon un code selon le statut : `bad_request` (400), `forbidden` (403), `not_found` (404),
+  `method_not_allowed` (405), `conflict` (409), `unprocessable` (422) ;
+- `validation_failed` (422) avec `errors.{champ}`, `unauthenticated` (401), `too_many_requests` (429) ;
+- `server_error` (500) : message générique hors mode debug, le détail est dans `storage/logs/laravel.log`.
+
+Un identifiant mal formé (`/api/v1/competitions/abc`) donne `404 not_found`.
+
+---
+
 ## Authentification
 
 L'API utilise des tokens **JWT** transmis dans le header :
@@ -264,24 +290,24 @@ leur donne un numéro déjà vérifié (aucun SMS envoyé), en local comme en pr
 
 | Méthode | Endpoint | Auth | Description |
 |---------|----------|------|-------------|
-| POST | `/api/auth/register` | — | Inscription (`name`, `phone`, `role`, `pin`) : un SMS |
-| POST | `/api/auth/login` | — | Connexion (`phone`, `pin`, `device_token?`, `device_name`) → session |
-| POST | `/api/auth/verify-phone` | — | Vérification du numéro (`phone`, `code`, `device_name`) → session |
-| POST | `/api/auth/resend-verification` | — | Renvoi du code de vérification par SMS (`phone`) |
-| POST | `/api/auth/verify-device` | — | Nouveau téléphone (`phone`, `code`, `device_name`) → session |
-| POST | `/api/auth/resend-device-code` | — | Renvoi du code nouveau téléphone par SMS (`phone`) |
-| POST | `/api/auth/forgot-password` | — | Code secret oublié : code par SMS (`phone`), même réponse pour un numéro inconnu |
-| POST | `/api/auth/verify-reset-code` | — | Vérification du code de réinitialisation (`phone`, `code`) |
-| POST | `/api/auth/reset-password` | — | Nouveau code secret (`phone`, `code`, `pin`, `device_name`) → session, autres téléphones révoqués |
-| POST | `/api/auth/biometric` | — | Connexion par empreinte (`device_token`) → session |
-| POST | `/api/auth/logout` | ✅ | Déconnexion |
-| POST | `/api/auth/refresh` | ✅ | Rafraîchir le token |
-| GET | `/api/auth/me` | ✅ | Profil connecté |
-| PATCH | `/api/auth/device-token` | ✅ | Enregistrer le token FCM |
-| POST | `/api/auth/pin` | ✅ | Changer son code secret (`current_pin`, `pin`) |
-| POST | `/api/auth/pin/forgot` | ✅ | Code secret oublié (connecté) : code par SMS |
-| POST | `/api/auth/pin/reset` | ✅ | Nouveau code secret avec le code SMS (`code`, `pin`) |
-| DELETE | `/api/auth/devices/current` | ✅ | Oublier ce téléphone (`X-Device-Token`) |
+| POST | `/api/v1/auth/register` | — | Inscription (`name`, `phone`, `role`, `pin`) : un SMS |
+| POST | `/api/v1/auth/login` | — | Connexion (`phone`, `pin`, `device_token?`, `device_name`) → session |
+| POST | `/api/v1/auth/verify-phone` | — | Vérification du numéro (`phone`, `code`, `device_name`) → session |
+| POST | `/api/v1/auth/resend-verification` | — | Renvoi du code de vérification par SMS (`phone`) |
+| POST | `/api/v1/auth/verify-device` | — | Nouveau téléphone (`phone`, `code`, `device_name`) → session |
+| POST | `/api/v1/auth/resend-device-code` | — | Renvoi du code nouveau téléphone par SMS (`phone`) |
+| POST | `/api/v1/auth/forgot-password` | — | Code secret oublié : code par SMS (`phone`), même réponse pour un numéro inconnu |
+| POST | `/api/v1/auth/verify-reset-code` | — | Vérification du code de réinitialisation (`phone`, `code`) |
+| POST | `/api/v1/auth/reset-password` | — | Nouveau code secret (`phone`, `code`, `pin`, `device_name`) → session, autres téléphones révoqués |
+| POST | `/api/v1/auth/biometric` | — | Connexion par empreinte (`device_token`) → session |
+| POST | `/api/v1/auth/logout` | ✅ | Déconnexion |
+| POST | `/api/v1/auth/refresh` | ✅ | Rafraîchir le token |
+| GET | `/api/v1/auth/me` | ✅ | Profil connecté |
+| PATCH | `/api/v1/auth/device-token` | ✅ | Enregistrer le token FCM |
+| POST | `/api/v1/auth/pin` | ✅ | Changer son code secret (`current_pin`, `pin`) |
+| POST | `/api/v1/auth/pin/forgot` | ✅ | Code secret oublié (connecté) : code par SMS |
+| POST | `/api/v1/auth/pin/reset` | ✅ | Nouveau code secret avec le code SMS (`code`, `pin`) |
+| DELETE | `/api/v1/auth/devices/current` | ✅ | Oublier ce téléphone (`X-Device-Token`) |
 
 #### Actions sensibles (confirmation)
 
@@ -296,63 +322,63 @@ Activé seulement si `CONFIRM_ACTIONS=true`.
 
 | Méthode | Endpoint | Auth | Description |
 |---------|----------|------|-------------|
-| GET | `/api/competitions` | — | Liste des compétitions publiques |
-| GET | `/api/competitions/{id}` | — | Détails |
-| GET | `/api/competitions/{id}/groups` | — | Groupes et équipes |
-| GET | `/api/competitions/{id}/matches` | — | Matchs par semaine |
-| GET | `/api/competitions/{id}/knockout` | — | Phase knockout |
-| GET | `/api/competitions/{id}/statistics` | — | Statistiques |
-| GET | `/api/competitions/{id}/stats` | — | Total des cartons (`yellow_cards`, `red_cards`) |
-| GET | `/api/competitions/{id}/scorers` | — | Classement des buteurs (`?limit=`, 3 par défaut, 50 au maximum) |
-| GET | `/api/competitions/{id}/teams` | — | Équipes approuvées |
-| GET | `/api/competitions/my` | ✅ | Mes compétitions (organisateur) |
-| POST | `/api/competitions` | ✅ | Créer |
-| POST | `/api/competitions/{id}` | ✅ | Modifier |
-| POST | `/api/competitions/{id}/publish` | ✅ | Publier (draft → registration_open) |
-| POST | `/api/competitions/{id}/poster` | ✅ | Uploader l'affiche |
-| DELETE | `/api/competitions/{id}` | ✅ | Supprimer |
-| POST | `/api/competitions/{id}/generate-knockout` | ✅ | Générer le knockout |
-| POST | `/api/competitions/{id}/next-round` | ✅ | Prochain tour knockout |
+| GET | `/api/v1/competitions` | — | Liste des compétitions publiques |
+| GET | `/api/v1/competitions/{id}` | — | Détails |
+| GET | `/api/v1/competitions/{id}/groups` | — | Groupes et équipes |
+| GET | `/api/v1/competitions/{id}/matches` | — | Matchs par semaine |
+| GET | `/api/v1/competitions/{id}/knockout` | — | Phase knockout |
+| GET | `/api/v1/competitions/{id}/statistics` | — | Statistiques |
+| GET | `/api/v1/competitions/{id}/stats` | — | Total des cartons (`yellow_cards`, `red_cards`) |
+| GET | `/api/v1/competitions/{id}/scorers` | — | Classement des buteurs (`?limit=`, 3 par défaut, 50 au maximum) |
+| GET | `/api/v1/competitions/{id}/teams` | — | Équipes approuvées |
+| GET | `/api/v1/competitions/my` | ✅ | Mes compétitions (organisateur) |
+| POST | `/api/v1/competitions` | ✅ | Créer |
+| POST | `/api/v1/competitions/{id}` | ✅ | Modifier |
+| POST | `/api/v1/competitions/{id}/publish` | ✅ | Publier (draft → registration_open) |
+| POST | `/api/v1/competitions/{id}/poster` | ✅ | Uploader l'affiche |
+| DELETE | `/api/v1/competitions/{id}` | ✅ | Supprimer |
+| POST | `/api/v1/competitions/{id}/generate-knockout` | ✅ | Générer le knockout |
+| POST | `/api/v1/competitions/{id}/next-round` | ✅ | Prochain tour knockout |
 
 ### Équipes
 
 | Méthode | Endpoint | Auth | Description |
 |---------|----------|------|-------------|
-| GET | `/api/teams` | — | Liste des équipes |
-| GET | `/api/teams/{id}` | — | Détails |
-| GET | `/api/teams/my` | ✅ | Mes équipes avec inscriptions |
-| GET | `/api/teams/{id}/stats` | ✅ | Buts et cartons des joueurs sur tous les tournois (capitaine) |
-| POST | `/api/teams` | ✅ | Créer une équipe |
-| POST | `/api/teams/{id}` | ✅ | Modifier |
-| DELETE | `/api/teams/{id}` | ✅ | Supprimer |
+| GET | `/api/v1/teams` | — | Liste des équipes |
+| GET | `/api/v1/teams/{id}` | — | Détails |
+| GET | `/api/v1/teams/my` | ✅ | Mes équipes avec inscriptions |
+| GET | `/api/v1/teams/{id}/stats` | ✅ | Buts et cartons des joueurs sur tous les tournois (capitaine) |
+| POST | `/api/v1/teams` | ✅ | Créer une équipe |
+| POST | `/api/v1/teams/{id}` | ✅ | Modifier |
+| DELETE | `/api/v1/teams/{id}` | ✅ | Supprimer |
 
 ### Inscriptions
 
 | Méthode | Endpoint | Auth | Description |
 |---------|----------|------|-------------|
-| POST | `/api/competitions/{id}/register` | ✅ | Inscrire une équipe avec sélection de joueurs |
-| GET | `/api/competitions/{id}/registrations` | ✅ | Liste des inscriptions (organisateur) |
-| PATCH | `/api/registrations/{id}/approve` | ✅ | Approuver une inscription |
-| PATCH | `/api/registrations/{id}/reject` | ✅ | Refuser une inscription |
+| POST | `/api/v1/competitions/{id}/register` | ✅ | Inscrire une équipe avec sélection de joueurs |
+| GET | `/api/v1/competitions/{id}/registrations` | ✅ | Liste des inscriptions (organisateur) |
+| PATCH | `/api/v1/registrations/{id}/approve` | ✅ | Approuver une inscription |
+| PATCH | `/api/v1/registrations/{id}/reject` | ✅ | Refuser une inscription |
 
 ### Groupes
 
 | Méthode | Endpoint | Auth | Description |
 |---------|----------|------|-------------|
-| GET | `/api/groups` | — | Liste des groupes |
-| GET | `/api/groups/{id}` | — | Détails |
-| GET | `/api/groups/{id}/matches` | — | Matchs du groupe |
+| GET | `/api/v1/groups` | — | Liste des groupes |
+| GET | `/api/v1/groups/{id}` | — | Détails |
+| GET | `/api/v1/groups/{id}/matches` | — | Matchs du groupe |
 
 ### Matchs
 
 | Méthode | Endpoint | Auth | Description |
 |---------|----------|------|-------------|
-| GET | `/api/matches` | — | Liste des matchs |
-| GET | `/api/matches/{id}` | — | Détails |
-| POST | `/api/matches/{id}/goals` | ✅ | Ajouter un but |
-| POST | `/api/matches/{id}/cards` | ✅ | Ajouter un carton |
-| POST | `/api/matches/{id}/close` | ✅ | Clôturer le match |
-| POST | `/api/matches/{id}/penalties` | ✅ | Scores des tirs au but |
+| GET | `/api/v1/matches` | — | Liste des matchs |
+| GET | `/api/v1/matches/{id}` | — | Détails |
+| POST | `/api/v1/matches/{id}/goals` | ✅ | Ajouter un but |
+| POST | `/api/v1/matches/{id}/cards` | ✅ | Ajouter un carton |
+| POST | `/api/v1/matches/{id}/close` | ✅ | Clôturer le match |
+| POST | `/api/v1/matches/{id}/penalties` | ✅ | Scores des tirs au but |
 
 ---
 

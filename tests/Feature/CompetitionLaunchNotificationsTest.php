@@ -96,7 +96,7 @@ class CompetitionLaunchNotificationsTest extends TestCase
             Player::create(['team_id' => $team->id, 'full_name' => "Joueur $i", 'birth_date' => '2000-01-01', 'is_goalkeeper' => false]),
         ];
 
-        $id = $this->postJson("/api/competitions/{$competition->id}/register", [
+        $id = $this->postJson("/api/v1/competitions/{$competition->id}/register", [
             'team_id' => $team->id, 'player_ids' => array_map(fn ($p) => $p->id, $players),
         ], $this->as($manager))->assertSuccessful()->json('registration.id');
 
@@ -105,7 +105,7 @@ class CompetitionLaunchNotificationsTest extends TestCase
 
     private function approve(Registration $registration)
     {
-        return $this->patchJson("/api/registrations/{$registration->id}/approve", [], $this->as($this->organizer));
+        return $this->patchJson("/api/v1/registrations/{$registration->id}/approve", [], $this->as($this->organizer));
     }
 
     /** @return list<array> messages FCM envoyés */
@@ -200,7 +200,7 @@ class CompetitionLaunchNotificationsTest extends TestCase
 
         $competition = $this->competition();
         $registrations = collect(range(1, 5))->map(fn ($i) => $this->registerTeam($competition, $i)); // new_registration
-        $this->patchJson("/api/registrations/{$registrations[4]->id}/reject", [], $this->as($this->organizer))->assertOk(); // team_rejected
+        $this->patchJson("/api/v1/registrations/{$registrations[4]->id}/reject", [], $this->as($this->organizer))->assertOk(); // team_rejected
         $registrations->take(4)->each(fn ($r) => $this->approve($r)->assertOk()); // team_validated + competition_launched
 
         $pushes = $this->sentPushes();

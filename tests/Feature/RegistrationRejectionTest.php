@@ -77,14 +77,14 @@ class RegistrationRejectionTest extends TestCase
 
     private function register()
     {
-        return $this->postJson("/api/competitions/{$this->competition->id}/register", [
+        return $this->postJson("/api/v1/competitions/{$this->competition->id}/register", [
             'team_id' => $this->team->id, 'player_ids' => $this->team->players()->pluck('id')->all(),
         ], $this->as($this->manager))->assertSuccessful();
     }
 
     private function reject(array $body)
     {
-        return $this->patchJson("/api/registrations/{$this->registrationId}/reject", $body, $this->as($this->organizer));
+        return $this->patchJson("/api/v1/registrations/{$this->registrationId}/reject", $body, $this->as($this->organizer));
     }
 
     public function test_refus_avec_motif_visible_par_l_organisateur_et_le_chef_d_equipe(): void
@@ -106,16 +106,16 @@ class RegistrationRejectionTest extends TestCase
 
         $expected = $response->json('registration.rejection');
 
-        $this->getJson("/api/competitions/{$this->competition->id}/registrations", $this->as($this->organizer))
+        $this->getJson("/api/v1/competitions/{$this->competition->id}/registrations", $this->as($this->organizer))
             ->assertOk()->assertJsonPath('registrations.0.rejection', $expected);
 
-        $this->getJson('/api/teams/my', $this->as($this->manager))
+        $this->getJson('/api/v1/teams/my', $this->as($this->manager))
             ->assertOk()->assertJsonPath('teams.0.registrations.0.rejection', $expected);
     }
 
     public function test_inscription_non_refusee_sans_rejection(): void
     {
-        $this->getJson('/api/teams/my', $this->as($this->manager))
+        $this->getJson('/api/v1/teams/my', $this->as($this->manager))
             ->assertJsonPath('teams.0.registrations.0.status', 'pending')
             ->assertJsonPath('teams.0.registrations.0.rejection', null);
     }
@@ -135,7 +135,7 @@ class RegistrationRejectionTest extends TestCase
             ->assertJsonValidationErrors(['message' => 'Les précisions ne doivent pas dépasser 500 caractères.']);
 
         // Corps présent mais illisible (ex. accents mal encodés) : 422, pas un refus sans motif
-        $this->call('PATCH', "/api/registrations/{$this->registrationId}/reject", [], [], [], [
+        $this->call('PATCH', "/api/v1/registrations/{$this->registrationId}/reject", [], [], [], [
             'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json',
         ] + $this->serverHeaders($this->as($this->organizer)), "{\"reason\":\"other\",\"message\":\"s\xE9lection\"}")
             ->assertStatus(422)
@@ -209,7 +209,7 @@ class RegistrationRejectionTest extends TestCase
         $this->assertNull($registration->rejection_message);
         $this->assertNull($registration->rejected_at);
 
-        $this->getJson('/api/teams/my', $this->as($this->manager))
+        $this->getJson('/api/v1/teams/my', $this->as($this->manager))
             ->assertJsonPath('teams.0.registrations.0.rejection', null);
     }
 }

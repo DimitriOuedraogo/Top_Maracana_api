@@ -33,6 +33,6 @@ class MatchGoal extends Model
 
     public function player(): BelongsTo
     {
-        return $this->belongsTo(Player::class);
+        return $this->belongsTo(Player::class)->withTrashed();
     }
 }

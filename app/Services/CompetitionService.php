@@ -331,7 +331,7 @@ class CompetitionService
 
         $goals = $this->finisher->goalsByPlayer($id);
 
-        $scorers = \App\Models\Player::with('team')->whereIn('id', array_keys($goals))->get()
+        $scorers = \App\Models\Player::withTrashed()->with('team')->whereIn('id', array_keys($goals))->get()
             ->sortBy([fn ($a, $b) => $goals[$b->id] <=> $goals[$a->id], ['full_name', 'asc']])
             ->take($limit)
             ->map(fn ($p) => [

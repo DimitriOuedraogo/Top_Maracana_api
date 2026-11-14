@@ -2,11 +2,15 @@
 
 namespace App\Services;
 
+use App\Models\Player;
 use App\Models\Team;
 use App\Repositories\TeamRepository;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class TeamService
 {
@@ -134,11 +138,7 @@ class TeamService
 
         if (!empty($data['players'])) {
             $this->checkGoalkeepers($data['players']);
-
-            $team->players()->delete();
-            foreach ($data['players'] as $player) {
-                $team->players()->create($player);
-            }
+            DB::transaction(fn () => $this->syncPlayers($team, $data['players']));
         }
 
         if (isset($data['logo'])) {
@@ -151,6 +151,47 @@ class TeamService
 
         $team = $this->teamRepository->update($team, $data);
         return ['team' => $team];
+    }
+
+    /**
+     * Met l'effectif à jour sans perdre l'historique. Un joueur envoyé est rattaché à un joueur existant :
+     * par son id s'il est fourni, sinon par le même nom et la même date de naissance (y compris un joueur
+     * retiré auparavant, qui est alors réintégré avec ses statistiques). Les autres sont créés.
+     * Les joueurs absents de la liste sont archivés : leurs buts et cartons restent.
+     */
+    private function syncPlayers(Team $team, array $players): void
+    {
+        $existing = $team->players()->withTrashed()->get();
+        $kept = [];
+        $sameIdentity = fn (Player $p, array $data) => mb_strtolower(trim($p->full_name)) === mb_strtolower(trim($data['full_name']))
+            && $p->birth_date->toDateString() === Carbon::parse($data['birth_date'])->toDateString();
+
+        foreach ($players as $data) {
+            $available = $existing->reject(fn (Player $p) => in_array($p->id, $kept, true));
+
+            if (!empty($data['id'])) {
+                $player = $available->firstWhere('id', $data['id'])
+                    ?? throw ValidationException::withMessages(['players' => 'Un joueur envoyé n\'appartient pas à cette équipe.']);
+            } else {
+                // Joueur actif d'abord, puis joueur retiré auparavant
+                $player = $available->sortBy(fn (Player $p) => $p->trashed())->first(fn (Player $p) => $sameIdentity($p, $data));
+            }
+
+            $attributes = array_intersect_key($data, array_flip(['full_name', 'birth_date', 'is_goalkeeper']));
+
+            if ($player) {
+                if ($player->trashed()) {
+                    $player->restore();
+                }
+                $player->update($attributes);
+            } else {
+                $player = $team->players()->create($attributes);
+            }
+
+            $kept[] = $player->id;
+        }
+
+        $team->players()->whereNotIn('id', $kept)->get()->each->delete();
     }
 
     // ── Supprimer une équipe ──────────────────────────────────

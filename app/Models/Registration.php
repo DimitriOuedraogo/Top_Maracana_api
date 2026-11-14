@@ -72,9 +72,11 @@ class Registration extends Model
         return $this->belongsTo(Team::class);
     }
 
+    /** Sélection pour ce Maracana, figée : un joueur retiré ensuite de l'effectif y reste */
     public function players(): BelongsToMany
     {
         return $this->belongsToMany(Player::class, 'registration_players')
+                    ->withTrashed()
                     ->withTimestamps();
     }
 }

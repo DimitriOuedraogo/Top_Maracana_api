@@ -146,17 +146,17 @@ class Competition extends Model
 
     public function topScorer(): BelongsTo
     {
-        return $this->belongsTo(Player::class, 'top_scorer_id');
+        return $this->belongsTo(Player::class, 'top_scorer_id')->withTrashed();
     }
 
     public function bestPlayer(): BelongsTo
     {
-        return $this->belongsTo(Player::class, 'best_player_id');
+        return $this->belongsTo(Player::class, 'best_player_id')->withTrashed();
     }
 
     public function bestGoalkeeper(): BelongsTo
     {
-        return $this->belongsTo(Player::class, 'best_goalkeeper_id');
+        return $this->belongsTo(Player::class, 'best_goalkeeper_id')->withTrashed();
     }
 
 }

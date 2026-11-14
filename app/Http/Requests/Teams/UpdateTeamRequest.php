@@ -25,6 +25,7 @@ class UpdateTeamRequest extends FormRequest
             'name' => 'sometimes|string|max:255',
             'logo' => 'sometimes|image|mimes:jpeg,png,jpg|max:2048',
             'players'                          => 'sometimes|array|min:1',
+            'players.*.id'                     => 'sometimes|nullable|uuid',
             'players.*.full_name'              => 'required_with:players|string|max:255',
             'players.*.birth_date'             => 'required_with:players|date',
             'players.*.is_goalkeeper'          => 'required_with:players|boolean',

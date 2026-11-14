@@ -8,6 +8,7 @@ use App\Support\PhoneNumber;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Facades\URL;
 
@@ -39,7 +40,14 @@ class AppServiceProvider extends ServiceProvider
         // ne pas les ré-enregistrer ici avec Event::listen, sinon ils s'exécutent deux fois.
 
         $this->configureAuthRateLimits();
+
+        // Tous les identifiants sont des UUID : un identifiant mal formé ne correspond à aucune route
+        // (404 not_found) au lieu d'atteindre PostgreSQL (500). « my » n'est donc jamais pris pour un {id}.
+        Route::pattern('id', self::UUID);
+        Route::pattern('eventId', self::UUID);
     }
+
+    private const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 
     /**
      * Limites des routes d'authentification, par numéro visé et par adresse IP

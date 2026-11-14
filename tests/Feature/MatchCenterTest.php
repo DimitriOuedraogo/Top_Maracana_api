@@ -240,7 +240,7 @@ class MatchCenterTest extends TestCase
         foreach ([
             fn () => $this->postJson("/api/matches/{$third->id}/start", [], $this->as($intruder)),
             fn () => $this->postJson("/api/matches/{$first->id}/events", ['type' => 'goal', 'team_id' => $first->home_team_id], $this->as($intruder)),
-            fn () => $this->deleteJson("/api/matches/{$first->id}/events/x", [], $this->as($intruder)),
+            fn () => $this->deleteJson("/api/matches/{$first->id}/events/00000000-0000-0000-0000-000000000000", [], $this->as($intruder)),
             fn () => $this->postJson("/api/matches/{$first->id}/close", [], $this->as($intruder)),
         ] as $request) {
             $request()->assertForbidden()->assertJsonPath('message', 'Seul l\'organisateur peut gérer ce match.');
@@ -828,9 +828,8 @@ class MatchCenterTest extends TestCase
         $this->getJson("/api/competitions/{$competition->id}/stats")->assertOk()
             ->assertExactJson(['success' => true, 'yellow_cards' => 2, 'red_cards' => 1]);
 
-        foreach (['00000000-0000-0000-0000-000000000000', 'pas-un-uuid'] as $unknown) {
-            $this->getJson("/api/competitions/$unknown/stats")->assertNotFound()->assertJsonPath('message', 'Compétition introuvable.');
-        }
+        $this->getJson('/api/competitions/00000000-0000-0000-0000-000000000000/stats')->assertNotFound()->assertJsonPath('message', 'Compétition introuvable.');
+        $this->getJson('/api/competitions/pas-un-uuid/stats')->assertNotFound()->assertJsonPath('code', 'not_found');
     }
 
     public function test_limite_du_classement_des_buteurs(): void
@@ -920,10 +919,9 @@ class MatchCenterTest extends TestCase
                 ->assertExactJson(['success' => false, 'code' => 'forbidden', 'message' => 'Action non autorisée.']);
         }
 
-        foreach (['00000000-0000-0000-0000-000000000000', 'pas-un-uuid'] as $unknown) {
-            $this->getJson("/api/teams/$unknown/stats", $this->as($this->organizer))->assertNotFound()
-                ->assertJsonPath('message', 'Équipe introuvable.');
-        }
+        $this->getJson('/api/teams/00000000-0000-0000-0000-000000000000/stats', $this->as($this->organizer))->assertNotFound()
+            ->assertJsonPath('message', 'Équipe introuvable.');
+        $this->getJson('/api/teams/pas-un-uuid/stats', $this->as($this->organizer))->assertNotFound()->assertJsonPath('code', 'not_found');
     }
 
     public function test_programme_avec_score_des_matchs(): void

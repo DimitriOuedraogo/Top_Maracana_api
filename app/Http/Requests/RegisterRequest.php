@@ -2,11 +2,14 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\ValidatesPhone;
 use App\Rules\StrongPin;
 use Illuminate\Foundation\Http\FormRequest;
 
 class RegisterRequest extends FormRequest
 {
+    use ValidatesPhone;
+
     public function authorize(): bool
     {
         return true;
@@ -14,21 +17,18 @@ class RegisterRequest extends FormRequest
 
     public function rules(): array
     {
-        return [
-            'name'     => 'required|string|max:255',
-            'email'    => 'required|email|unique:users,email',
-            'pin'      => ['required', new StrongPin()],
-            'role'     => 'sometimes|in:organizer,team_manager',
+        return $this->phoneRules(unique: true) + [
+            'name' => 'required|string|max:255',
+            'pin'  => ['required', new StrongPin()],
+            'role' => 'sometimes|in:organizer,team_manager',
         ];
     }
 
     public function messages(): array
     {
-        return [
-            'name.required'      => 'Le nom est obligatoire.',
-            'email.required'     => 'L\'email est obligatoire.',
-            'email.unique'       => 'Cet email est déjà utilisé.',
-            'pin.required'       => 'Le code secret est obligatoire.',
+        return $this->phoneMessages() + [
+            'name.required' => 'Le nom est obligatoire.',
+            'pin.required'  => 'Le code secret est obligatoire.',
         ];
     }
 }

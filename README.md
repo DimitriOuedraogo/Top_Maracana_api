@@ -5,7 +5,7 @@ API REST de gestion de tournois de football, construite avec Laravel 12 et PHP 8
 ## Fonctionnalités
 
 - Gestion complète du cycle de vie des compétitions (inscription → groupes → matchs → knockout → terminé)
-- Authentification JWT avec vérification email par OTP
+- Authentification JWT par numéro de téléphone + code secret, codes de vérification par SMS
 - Génération automatique des groupes et du planning (Round-Robin)
 - Gestion des matchs : buts, cartons, tirs au but
 - Phase knockout (demi-finales, finale)
@@ -204,26 +204,49 @@ Authorization: Bearer <token>
 
 ### Flux d'authentification
 
-Plus de mot de passe : connexion par **e-mail + code secret à 4 chiffres**. Un téléphone
-inconnu est vérifié une fois par un code à 6 chiffres envoyé par e-mail.
+Plus de mot de passe : connexion par **numéro de téléphone + code secret à 4 chiffres**. Les codes à
+6 chiffres (vérification du numéro, nouveau téléphone, code secret oublié) partent **par SMS**.
 
-1. `POST /api/auth/register` `{name, email, role, pin}` — inscription, code envoyé par e-mail
-2. `POST /api/auth/verify-email` `{email, code, device_name}` — **session** (connecté, téléphone reconnu)
-3. `POST /api/auth/login` `{email, pin, device_token?, device_name}` :
-   téléphone connu → **session** ; sinon `403 device_verification_required` + code par e-mail,
-   puis `POST /api/auth/verify-device` `{email, code, device_name}` → **session**
+1. `POST /api/auth/register` `{name, phone, role, pin}` — inscription, un seul SMS de vérification
+2. `POST /api/auth/verify-phone` `{phone, code, device_name}` — **session** (connecté, téléphone reconnu)
+3. `POST /api/auth/login` `{phone, pin, device_token?, device_name}` :
+   téléphone connu → **session** ; sinon, après un bon code secret, `403 device_verification_required` + SMS,
+   puis `POST /api/auth/verify-device` `{phone, code, device_name}` → **session**.
+   Numéro pas encore vérifié : `403 phone_not_verified`, **sans SMS** (le code se redemande par `resend-verification`).
 4. Utiliser `access_token` dans toutes les requêtes protégées
 
-**Session** : `{access_token, token_type, expires_in, user {…, has_pin, must_change_pin}, device_token, device_id}`.
+**Numéro** (`phone`) : « 70 12 34 56 », « 70123456 », « +22670123456 » ou « 0022670123456 », toujours
+enregistré en `+22670123456`. Pays et premiers chiffres autorisés : `config/phone.php` (Burkina Faso,
+8 chiffres commençant par 0, 5, 6 ou 7). Invalide : `422 validation_failed`, `errors.phone`.
+
+**Session** : `{access_token, token_type, expires_in, user {id, name, phone, phone_verified_at, email, role, has_pin, must_change_pin, created_at}, device_token, device_id}`.
 Le `device_token` (jeton du téléphone, stocké hashé) est **renouvelé à chaque session** :
 l'app enregistre celui reçu (connexion suivante, empreinte, `X-Device-Token`).
 
 Toutes les erreurs ont un champ `code` (`invalid_pin` + `attempts_left`, `pin_locked` + `retry_after`,
-`device_verification_required`, `invalid_code`, `code_expired`, `validation_failed`, `too_many_requests`…).
+`device_verification_required`, `phone_not_verified`, `invalid_code`, `code_expired`, `validation_failed`,
+`too_many_requests`, `sms_limit_reached`, `sms_unavailable`…).
 5 mauvais codes secrets (connexion, changement de code ou confirmation) bloquent le code 15 minutes.
 
-En environnement `local`, chaque code envoyé par e-mail est aussi écrit dans `storage/logs/laravel.log`
-(comptes de test sans vraie adresse).
+### SMS : envoi et limites
+
+Chaque SMS est payant (`config/sms.php`) :
+- code valable **15 minutes**, 5 essais ; codes stockés hashés ;
+- **2 minutes** minimum entre deux SMS au même numéro → `429 too_many_requests` + `retry_after` ;
+- **3 SMS par numéro et par 24 h**, tous motifs confondus → `429 sms_limit_reached` + `retry_after` ;
+- par adresse IP (`SMS_PER_IP_PER_HOUR`) → `429 too_many_requests` ;
+- plafond global par jour (`SMS_DAILY_LIMIT`) → `503 sms_unavailable` et alerte `critical` dans le journal ;
+- « code oublié » : même réponse et mêmes limites que le numéro ait un compte ou non (demande comptée, rien d'envoyé).
+
+Les demandes sont journalisées dans la table `sms_messages` (sans le texte, qui contient le code).
+Pilote choisi par `SMS_DRIVER` : `log` (par défaut) écrit le SMS dans `storage/logs/laravel.log` et
+**n'envoie rien** ; le pilote de l'agrégateur viendra ensuite. Les SMS partent en file d'attente :
+en local, le code n'apparaît dans le journal qu'avec `php artisan queue:work` lancé.
+
+⚠️ Ne pas déployer en production avec `SMS_DRIVER=log` : personne ne recevrait de code.
+
+**Comptes créés avant le passage au téléphone** : `php artisan users:set-phone {email} {phone}`
+leur donne un numéro déjà vérifié (aucun SMS envoyé), en local comme en production.
 
 ### Rôles utilisateurs
 
@@ -241,23 +264,23 @@ En environnement `local`, chaque code envoyé par e-mail est aussi écrit dans `
 
 | Méthode | Endpoint | Auth | Description |
 |---------|----------|------|-------------|
-| POST | `/api/auth/register` | — | Inscription (`name`, `email`, `role`, `pin`) |
-| POST | `/api/auth/login` | — | Connexion (`email`, `pin`, `device_token?`, `device_name`) → session |
-| POST | `/api/auth/verify-email` | — | Vérification e-mail (`email`, `code`, `device_name`) → session |
-| POST | `/api/auth/resend-verification` | — | Renvoi du code de vérification |
-| POST | `/api/auth/verify-device` | — | Nouveau téléphone (`email`, `code`, `device_name`) → session |
-| POST | `/api/auth/resend-device-code` | — | Renvoi du code nouveau téléphone (60 s minimum) |
-| POST | `/api/auth/forgot-password` | — | Code secret oublié : code par e-mail |
-| POST | `/api/auth/verify-reset-code` | — | Vérification du code de réinitialisation |
-| POST | `/api/auth/reset-password` | — | Nouveau code secret (`email`, `code`, `pin`, `device_name`) → session, autres téléphones révoqués |
+| POST | `/api/auth/register` | — | Inscription (`name`, `phone`, `role`, `pin`) : un SMS |
+| POST | `/api/auth/login` | — | Connexion (`phone`, `pin`, `device_token?`, `device_name`) → session |
+| POST | `/api/auth/verify-phone` | — | Vérification du numéro (`phone`, `code`, `device_name`) → session |
+| POST | `/api/auth/resend-verification` | — | Renvoi du code de vérification par SMS (`phone`) |
+| POST | `/api/auth/verify-device` | — | Nouveau téléphone (`phone`, `code`, `device_name`) → session |
+| POST | `/api/auth/resend-device-code` | — | Renvoi du code nouveau téléphone par SMS (`phone`) |
+| POST | `/api/auth/forgot-password` | — | Code secret oublié : code par SMS (`phone`), même réponse pour un numéro inconnu |
+| POST | `/api/auth/verify-reset-code` | — | Vérification du code de réinitialisation (`phone`, `code`) |
+| POST | `/api/auth/reset-password` | — | Nouveau code secret (`phone`, `code`, `pin`, `device_name`) → session, autres téléphones révoqués |
 | POST | `/api/auth/biometric` | — | Connexion par empreinte (`device_token`) → session |
 | POST | `/api/auth/logout` | ✅ | Déconnexion |
 | POST | `/api/auth/refresh` | ✅ | Rafraîchir le token |
 | GET | `/api/auth/me` | ✅ | Profil connecté |
 | PATCH | `/api/auth/device-token` | ✅ | Enregistrer le token FCM |
 | POST | `/api/auth/pin` | ✅ | Changer son code secret (`current_pin`, `pin`) |
-| POST | `/api/auth/pin/forgot` | ✅ | Code secret oublié (connecté) : code par e-mail |
-| POST | `/api/auth/pin/reset` | ✅ | Nouveau code secret avec le code e-mail (`code`, `pin`) |
+| POST | `/api/auth/pin/forgot` | ✅ | Code secret oublié (connecté) : code par SMS |
+| POST | `/api/auth/pin/reset` | ✅ | Nouveau code secret avec le code SMS (`code`, `pin`) |
 | DELETE | `/api/auth/devices/current` | ✅ | Oublier ce téléphone (`X-Device-Token`) |
 
 #### Actions sensibles (confirmation)

@@ -3,35 +3,32 @@
 namespace App\Services;
 
 use App\Exceptions\ApiException;
-use App\Mail\DeviceCodeMail;
-use App\Mail\ResetPasswordMail;
-use App\Mail\VerifyEmailMail;
 use App\Models\User;
 use App\Repositories\AuthRepository;
+use App\Support\PhoneNumber;
 use App\Support\UserPresenter;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Tymon\JWTAuth\Facades\JWTAuth;
 
 /**
- * Connexion par e-mail + code secret à 4 chiffres (plus de mot de passe).
- * Un téléphone inconnu est vérifié une fois par un code envoyé par e-mail.
+ * Connexion par numéro de téléphone + code secret à 4 chiffres.
+ * Les codes à 6 chiffres partent par SMS (payants) : seulement quand ils sont indispensables.
  */
 class AuthService
 {
-    /** Nombre de codes e-mail incorrects tolérés avant l'invalidation du code (contre la force brute). */
+    /** Nombre de codes incorrects tolérés avant l'invalidation du code (contre la force brute). */
     private const MAX_CODE_ATTEMPTS = 5;
-
-    /** Délai minimum entre deux envois du code « nouveau téléphone » */
-    private const DEVICE_CODE_RESEND_SECONDS = 60;
 
     public function __construct(
         protected AuthRepository $authRepository,
-        protected SecurityService $security
+        protected SecurityService $security,
+        protected SmsCodeService $sms
     ) {}
 
-    // ── Compteur d'erreurs des codes e-mail ───────────────────
+    // ── Compteur d'erreurs des codes SMS ──────────────────────
 
     private function codeFailuresKey(User $user, string $purpose): string
     {
@@ -47,11 +44,11 @@ class AuthService
     /** Code incorrect : au 5e échec, le code est invalidé et il faut en demander un nouveau. */
     private function failCodeAttempt(User $user, string $purpose): never
     {
-        $failures = RateLimiter::hit($this->codeFailuresKey($user, $purpose), 600);
+        $failures = RateLimiter::hit($this->codeFailuresKey($user, $purpose), SmsCodeService::ttlMinutes() * 60);
 
         if ($failures >= self::MAX_CODE_ATTEMPTS) {
             $user->forceFill(match ($purpose) {
-                'email'  => ['email_verification_code' => null, 'email_verification_expires_at' => null],
+                'phone'  => ['phone_verification_code' => null, 'phone_verification_expires_at' => null],
                 'device' => ['device_code' => null, 'device_code_expires_at' => null],
                 default  => ['password_reset_code' => null, 'password_reset_expires_at' => null],
             })->save();
@@ -74,7 +71,7 @@ class AuthService
             throw new ApiException('Aucun code valide. Veuillez refaire une demande.', 400, 'no_pending_code');
         }
 
-        if (!hash_equals($user->password_reset_code, $code)) {
+        if (!Hash::check($code, $user->password_reset_code)) {
             $this->failCodeAttempt($user, 'reset');
         }
 
@@ -85,110 +82,125 @@ class AuthService
 
     private function sendVerificationCode(User $user): void
     {
-        $code = SecurityService::generateCode();
-        $this->authRepository->setEmailVerificationCode($user, $code);
-        $this->resetCodeFailures($user, 'email');
-        SecurityService::sendCode($user, new VerifyEmailMail($user, $code), 'vérification de l\'e-mail', $code);
+        $this->sms->send($user->phone, 'verification', function (string $code) use ($user) {
+            $user->forceFill([
+                'phone_verification_code'       => Hash::make($code),
+                'phone_verification_expires_at' => now()->addMinutes(SmsCodeService::ttlMinutes()),
+            ])->save();
+            $this->resetCodeFailures($user, 'phone');
+        }, $user->id);
     }
 
-    // ── Inscription et vérification de l'e-mail ───────────────
+    private function sentTo(User|string $phone): string
+    {
+        return PhoneNumber::mask($phone instanceof User ? $phone->phone : $phone);
+    }
 
+    // ── Inscription et vérification du numéro ────────────────
+
+    /** Un seul SMS, une fois toutes les données validées ; rien n'est créé si le SMS est refusé (limites). */
     public function register(array $data): array
     {
-        $user = $this->authRepository->create($data);
-        $this->sendVerificationCode($user);
+        $user = DB::transaction(function () use ($data) {
+            $user = $this->authRepository->create($data);
+            $this->sendVerificationCode($user);
+
+            return $user;
+        });
 
         return [
-            'message' => 'Inscription réussie. Un code de vérification a été envoyé à ' . $user->email,
-            'user'    => UserPresenter::format($user),
+            'message' => 'Inscription réussie. Un code a été envoyé au ' . $this->sentTo($user),
+            'user'    => UserPresenter::format($user->fresh()),
         ];
     }
 
-    /** Code reçu par e-mail → connecté directement, ce téléphone devient reconnu */
-    public function verifyEmail(string $email, string $code, string $deviceName): array
+    /** Code reçu par SMS → connecté directement, ce téléphone devient reconnu */
+    public function verifyPhone(string $phone, string $code, string $deviceName): array
     {
-        $user = $this->authRepository->findByEmail($email)
-            ?? throw new ApiException('Aucun compte associé à cet email.', 404, 'account_not_found');
+        $user = $this->authRepository->findByPhone($phone)
+            ?? throw new ApiException('Aucun compte associé à ce numéro.', 404, 'account_not_found');
 
-        if ($user->email_verified_at) {
-            throw new ApiException('Email déjà vérifié. Connectez-vous avec votre code secret.', 400, 'already_verified');
+        if ($user->phone_verified_at) {
+            throw new ApiException('Numéro déjà vérifié. Connectez-vous avec votre code secret.', 400, 'already_verified');
         }
 
-        if ($user->email_verification_code === null) {
+        if ($user->phone_verification_code === null) {
             throw new ApiException('Aucun code valide. Demandez un nouveau code.', 400, 'no_pending_code');
         }
 
-        if (!hash_equals($user->email_verification_code, $code)) {
-            $this->failCodeAttempt($user, 'email');
+        if (!Hash::check($code, $user->phone_verification_code)) {
+            $this->failCodeAttempt($user, 'phone');
         }
 
-        if (now()->isAfter($user->email_verification_expires_at)) {
+        if (now()->isAfter($user->phone_verification_expires_at)) {
             throw new ApiException('Code expiré. Veuillez en demander un nouveau.', 400, 'code_expired');
         }
 
-        $this->authRepository->markEmailAsVerified($user);
-        $this->resetCodeFailures($user, 'email');
+        $this->authRepository->markPhoneAsVerified($user);
+        $this->resetCodeFailures($user, 'phone');
 
-        return $this->security->startSession($user, null, $deviceName, 'Email vérifié avec succès.');
+        return $this->security->startSession($user, null, $deviceName, 'Numéro vérifié avec succès.');
     }
 
-    public function resendVerificationCode(string $email): array
+    /** Seul moyen de recevoir un nouveau code de vérification : à la demande de l'utilisateur */
+    public function resendVerificationCode(string $phone): array
     {
-        $user = $this->authRepository->findByEmail($email)
-            ?? throw new ApiException('Aucun compte associé à cet email.', 404, 'account_not_found');
+        $user = $this->authRepository->findByPhone($phone)
+            ?? throw new ApiException('Aucun compte associé à ce numéro.', 404, 'account_not_found');
 
-        if ($user->email_verified_at) {
-            throw new ApiException('Cet email est déjà vérifié.', 400, 'already_verified');
+        if ($user->phone_verified_at) {
+            throw new ApiException('Ce numéro est déjà vérifié.', 400, 'already_verified');
         }
 
         $this->sendVerificationCode($user);
 
-        return ['message' => 'Un nouveau code a été envoyé à ' . $email];
+        return ['message' => 'Un nouveau code a été envoyé au ' . $this->sentTo($user)];
     }
 
     // ── Connexion ─────────────────────────────────────────────
 
     /**
-     * E-mail + code secret. Téléphone connu (device_token valide pour ce compte) → session ;
-     * sinon un code est envoyé par e-mail pour vérifier ce téléphone (verify-device).
+     * Numéro + code secret. Téléphone connu (device_token valide pour ce compte) → session ;
+     * sinon un SMS est envoyé pour vérifier ce téléphone (verify-device), seulement après un bon code secret.
      */
     public function login(array $data): array
     {
-        $user = $this->authRepository->findByEmail($data['email']);
+        $user = $this->authRepository->findByPhone($data['phone']);
         if (!$user) {
-            $this->logLocal($data['email'], 'compte inconnu (401 invalid_credentials), aucun code envoyé');
-            throw new ApiException('Email ou code secret incorrect.', 401, 'invalid_credentials');
+            $this->logLocal($data['phone'], 'compte inconnu (401 invalid_credentials), aucun SMS envoyé');
+            throw new ApiException('Numéro ou code secret incorrect.', 401, 'invalid_credentials');
         }
 
         if ($failure = $this->security->verifyPin($user, (string) $data['pin'])) {
             $e = $this->security->pinException($failure, 401);
-            $this->logLocal($user->email, "code secret refusé ({$e->status()} {$e->errorCode}), aucun code nouveau téléphone envoyé");
+            $this->logLocal($user->phone, "code secret refusé ({$e->status()} {$e->errorCode}), aucun SMS envoyé");
             throw $e;
         }
 
-        if (!$user->email_verified_at) {
-            $this->sendVerificationCode($user);
-            throw new ApiException('Email non vérifié. Un nouveau code a été envoyé à ' . $user->email, 403, 'email_not_verified');
+        // Plus d'envoi automatique : le code se redemande par /auth/resend-verification
+        if (!$user->phone_verified_at) {
+            $this->logLocal($user->phone, 'numéro non vérifié (403 phone_not_verified), aucun SMS envoyé');
+            throw new ApiException('Numéro non vérifié. Demandez un code pour le vérifier.', 403, 'phone_not_verified');
         }
 
         if ($device = $this->security->ownedDevice($user, $data['device_token'] ?? null)) {
             return $this->security->startSession($user, $device, $data['device_name'] ?? null);
         }
 
-        // Pas de nouvel envoi si un code vient de partir (l'app peut relancer la connexion)
+        // Pas de nouveau SMS si un code vient de partir (l'app peut relancer la connexion)
         if ($this->deviceCodeRecentlySent($user)) {
-            $this->logLocal($user->email, "code nouveau téléphone déjà envoyé à {$user->device_code_sent_at} (moins de " . self::DEVICE_CODE_RESEND_SECONDS . ' s), pas de nouvel envoi');
+            $this->logLocal($user->phone, "code nouveau téléphone déjà envoyé à {$user->device_code_sent_at}, pas de nouveau SMS");
         } else {
             $this->sendDeviceCode($user);
         }
 
-        throw new ApiException('Nouveau téléphone : un code a été envoyé à ' . $user->email, 403, 'device_verification_required');
+        throw new ApiException('Nouveau téléphone : un code a été envoyé au ' . $this->sentTo($user), 403, 'device_verification_required');
     }
 
     /** Code « nouveau téléphone » → session avec un nouveau device_token */
-    public function verifyDevice(string $email, string $code, string $deviceName): array
+    public function verifyDevice(string $phone, string $code, string $deviceName): array
     {
-        $user = $this->authRepository->findByEmail($email)
+        $user = $this->authRepository->findByPhone($phone)
             ?? throw new ApiException('Code incorrect.', 400, 'invalid_code');
 
         if ($user->device_code === null) {
@@ -210,48 +222,43 @@ class AuthService
     }
 
     /** Renvoi du code « nouveau téléphone », seulement s'il a été demandé par un bon code secret */
-    public function resendDeviceCode(string $email): array
+    public function resendDeviceCode(string $phone): array
     {
-        $user = $this->authRepository->findByEmail($email);
+        $user = $this->authRepository->findByPhone($phone);
 
         if (!$user || $user->device_code === null) {
             throw new ApiException('Aucun code en attente : reconnectez-vous avec votre code secret.', 400, 'no_pending_code');
         }
 
-        if ($this->deviceCodeRecentlySent($user)) {
-            $retryAfter = self::DEVICE_CODE_RESEND_SECONDS - (int) $user->device_code_sent_at->diffInSeconds(now());
-            throw new ApiException("Patientez $retryAfter secondes avant de demander un nouveau code.", 429, 'too_many_requests', ['retry_after' => max(1, $retryAfter)]);
-        }
-
         $this->sendDeviceCode($user);
 
-        return ['message' => 'Un nouveau code a été envoyé à ' . $user->email];
+        return ['message' => 'Un nouveau code a été envoyé au ' . $this->sentTo($user)];
     }
 
-    /** En local : pourquoi la connexion n'a pas envoyé de code (diagnostic depuis le téléphone) */
-    private function logLocal(string $email, string $reason): void
+    /** En local : pourquoi la connexion n'a pas envoyé de SMS (diagnostic depuis le téléphone) */
+    private function logLocal(string $phone, string $reason): void
     {
         if (app()->isLocal()) {
-            Log::info("Connexion de $email : $reason");
+            Log::info("Connexion de $phone : $reason");
         }
     }
 
     private function deviceCodeRecentlySent(User $user): bool
     {
-        return $user->device_code !== null && $user->device_code_sent_at?->gt(now()->subSeconds(self::DEVICE_CODE_RESEND_SECONDS));
+        return $user->device_code !== null
+            && $user->device_code_sent_at?->gt(now()->subSeconds(SmsCodeService::resendAfterSeconds()));
     }
 
     private function sendDeviceCode(User $user): void
     {
-        $code = SecurityService::generateCode();
-        $user->forceFill([
-            'device_code'            => Hash::make($code),
-            'device_code_expires_at' => now()->addMinutes(10),
-            'device_code_sent_at'    => now(),
-        ])->save();
-        $this->resetCodeFailures($user, 'device');
-
-        SecurityService::sendCode($user, new DeviceCodeMail($user, $code), 'nouveau téléphone', $code);
+        $this->sms->send($user->phone, 'device', function (string $code) use ($user) {
+            $user->forceFill([
+                'device_code'            => Hash::make($code),
+                'device_code_expires_at' => now()->addMinutes(SmsCodeService::ttlMinutes()),
+                'device_code_sent_at'    => now(),
+            ])->save();
+            $this->resetCodeFailures($user, 'device');
+        }, $user->id);
     }
 
     public function logout(): array
@@ -277,42 +284,45 @@ class AuthService
 
     // ── Code secret oublié (non connecté) ─────────────────────
 
-    public function forgotPassword(string $email): array
+    /**
+     * Même réponse et mêmes limites que le numéro ait un compte ou non (ne révèle pas l'existence d'un compte) :
+     * la demande est toujours comptée, le SMS ne part que pour un compte.
+     */
+    public function forgotPassword(string $phone): array
     {
-        $user = $this->authRepository->findByEmail($email);
+        $user = $this->authRepository->findByPhone($phone);
 
-        // Toujours retourner le même message pour des raisons de sécurité
-        if (!$user) {
-            return ['message' => 'Si cet email existe, un code a été envoyé.'];
-        }
+        $this->sms->send($phone, 'reset', $user ? function (string $code) use ($user) {
+            $this->authRepository->setPasswordResetCode($user, Hash::make($code), SmsCodeService::ttlMinutes());
+            $this->resetCodeFailures($user, 'reset');
+        } : null, $user?->id);
 
-        $code = SecurityService::generateCode();
-        $this->authRepository->setPasswordResetCode($user, $code);
-        $this->resetCodeFailures($user, 'reset');
-        SecurityService::sendCode($user, new ResetPasswordMail($user, $code), 'code secret oublié', $code);
-
-        return ['message' => 'Un code de réinitialisation a été envoyé à ' . $email];
+        return ['message' => 'Si un compte existe pour le ' . $this->sentTo($phone) . ', un code lui a été envoyé par SMS.'];
     }
 
     /** Vérifier le code de réinitialisation (étape intermédiaire) */
-    public function verifyResetCode(string $email, string $code): array
+    public function verifyResetCode(string $phone, string $code): array
     {
-        $this->checkResetCode($this->authRepository->findByEmail($email), $code);
+        $this->checkResetCode($this->authRepository->findByPhone($phone), $code);
 
         return ['message' => 'Code valide. Vous pouvez maintenant choisir un nouveau code secret.'];
     }
 
     /**
      * Nouveau code secret : compte débloqué, autres téléphones révoqués,
-     * ce téléphone devient reconnu → session.
+     * ce téléphone devient reconnu → session. Le code reçu par SMS prouve aussi la possession du numéro.
      */
     public function resetPassword(array $data): array
     {
-        $user = $this->authRepository->findByEmail($data['email']);
+        $user = $this->authRepository->findByPhone($data['phone']);
         $this->checkResetCode($user, $data['code']);
 
         $this->security->storePin($user, (string) $data['pin']);
-        $user->forceFill(['password_reset_code' => null, 'password_reset_expires_at' => null])->save();
+        $user->forceFill([
+            'password_reset_code'       => null,
+            'password_reset_expires_at' => null,
+            'phone_verified_at'         => $user->phone_verified_at ?? now(),
+        ])->save();
         $this->resetCodeFailures($user, 'reset');
         SecurityService::revokeAllDevices($user);
 

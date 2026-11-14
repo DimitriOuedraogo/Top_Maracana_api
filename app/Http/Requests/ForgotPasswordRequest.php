@@ -2,10 +2,13 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\ValidatesPhone;
 use Illuminate\Foundation\Http\FormRequest;
 
 class ForgotPasswordRequest extends FormRequest
 {
+    use ValidatesPhone;
+
     public function authorize(): bool
     {
         return true;
@@ -13,16 +16,11 @@ class ForgotPasswordRequest extends FormRequest
 
     public function rules(): array
     {
-        return [
-            'email' => 'required|email',
-        ];
+        return $this->phoneRules();
     }
 
     public function messages(): array
     {
-        return [
-            'email.required' => 'L\'email est obligatoire.',
-            'email.email'    => 'Format d\'email invalide.',
-        ];
+        return $this->phoneMessages();
     }
 }

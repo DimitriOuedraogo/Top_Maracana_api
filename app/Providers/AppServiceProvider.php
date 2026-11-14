@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use App\Services\Sms\LogSmsSender;
+use App\Services\Sms\SmsSender;
+use App\Support\PhoneNumber;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -16,7 +19,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Pilote SMS choisi dans le .env (SMS_DRIVER) ; l'agrégateur s'ajoutera ici
+        $this->app->bind(SmsSender::class, fn () => match (config('sms.driver')) {
+            'log'   => new LogSmsSender(),
+            default => throw new \InvalidArgumentException('Pilote SMS inconnu : ' . config('sms.driver')),
+        });
     }
 
     /**
@@ -35,37 +42,34 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Limites des routes d'authentification, par e-mail visé et par adresse IP
-     * (contre la force brute des codes à 6 chiffres et l'envoi massif d'e-mails).
+     * Limites des routes d'authentification, par numéro visé et par adresse IP
+     * (contre la force brute des codes à 6 chiffres). Les SMS ont en plus leurs propres limites (SmsCodeService).
      */
     private function configureAuthRateLimits(): void
     {
-        $email = fn (Request $request) => mb_strtolower(trim((string) $request->input('email')));
+        $phone = fn (Request $request) => PhoneNumber::normalize((string) $request->input('phone')) ?? mb_substr(trim((string) $request->input('phone')), 0, 30);
 
-        // Connexion (envoie aussi un code si le compte n'est pas vérifié)
+        // Connexion
         RateLimiter::for('auth-login', fn (Request $request) => [
-            Limit::perMinute(5)->by('login:' . $email($request) . '|' . $request->ip()),
+            Limit::perMinute(5)->by('login:' . $phone($request) . '|' . $request->ip()),
             Limit::perMinute(30)->by('login-ip:' . $request->ip()),
         ]);
 
-        // Saisie d'un code : vérification d'e-mail, code de réinitialisation, nouveau mot de passe
+        // Saisie d'un code : vérification du numéro, code de réinitialisation, nouveau code secret
         RateLimiter::for('auth-code', fn (Request $request) => [
-            Limit::perMinute(5)->by('code:' . $email($request)),
+            Limit::perMinute(5)->by('code:' . $phone($request)),
             Limit::perMinute(30)->by('code-ip:' . $request->ip()),
         ]);
 
-        // Envoi d'un e-mail : inscription, renvoi du code, mot de passe oublié
-        RateLimiter::for('auth-mail', fn (Request $request) => [
-            Limit::perMinutes(10, 3)->by('mail:' . $email($request)),
-            Limit::perMinute(10)->by('mail-ip:' . $request->ip()),
-        ]);
+        // Routes qui peuvent envoyer un SMS : inscription, renvoi du code, code oublié (délai, 3 par jour… : SmsCodeService)
+        RateLimiter::for('auth-sms', fn (Request $request) => Limit::perMinute(10)->by('sms-ip:' . $request->ip()));
 
         // Connexion par empreinte (jeton d'appareil)
         RateLimiter::for('auth-biometric', fn (Request $request) => Limit::perMinute(10)->by('biometric-ip:' . $request->ip()));
 
-        // Routes connectées qui vérifient un mot de passe ou un code e-mail : par compte
+        // Routes connectées qui vérifient un code secret ou un code SMS : par compte
         $account = fn (Request $request) => (string) (auth('api')->id() ?? $request->ip());
         RateLimiter::for('auth-secure', fn (Request $request) => Limit::perMinute(5)->by('secure:' . $account($request)));
-        RateLimiter::for('auth-secure-mail', fn (Request $request) => Limit::perMinutes(10, 3)->by('secure-mail:' . $account($request)));
+        RateLimiter::for('auth-secure-sms', fn (Request $request) => Limit::perMinute(5)->by('secure-sms:' . $account($request)));
     }
 }

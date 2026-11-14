@@ -14,15 +14,15 @@ use App\Http\Controllers\KnockoutController;
 Route::prefix('auth')->group(function () {
 
     // Limites définies dans AppServiceProvider::configureAuthRateLimits (réponse 429 au-delà)
-    Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:auth-mail');
+    Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:auth-sms');
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:auth-login');
-    Route::post('/verify-email', [AuthController::class, 'verifyEmail'])->middleware('throttle:auth-code');
-    Route::post('/resend-verification', [AuthController::class, 'resendVerification'])->middleware('throttle:auth-mail');
-    Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:auth-mail');
+    Route::post('/verify-phone', [AuthController::class, 'verifyPhone'])->middleware('throttle:auth-code');
+    Route::post('/resend-verification', [AuthController::class, 'resendVerification'])->middleware('throttle:auth-sms');
+    Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:auth-sms');
     Route::post('/verify-reset-code', [AuthController::class, 'verifyResetCode'])->middleware('throttle:auth-code');
     Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:auth-code');
     Route::post('/verify-device', [AuthController::class, 'verifyDevice'])->middleware('throttle:auth-code');
-    Route::post('/resend-device-code', [AuthController::class, 'resendDeviceCode'])->middleware('throttle:auth-mail');
+    Route::post('/resend-device-code', [AuthController::class, 'resendDeviceCode'])->middleware('throttle:auth-sms');
     Route::post('/biometric', [SecurityController::class, 'biometric'])->middleware('throttle:auth-biometric');
 
     Route::middleware('auth:api')->group(function () {
@@ -31,9 +31,9 @@ Route::prefix('auth')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
         Route::patch('/device-token', [AuthController::class, 'updateDeviceToken']);
 
-        // Code secret (code actuel ou code e-mail vérifié : limités par compte)
+        // Code secret (code actuel ou code SMS vérifié : limités par compte)
         Route::post('/pin', [SecurityController::class, 'storePin'])->middleware('throttle:auth-secure');
-        Route::post('/pin/forgot', [SecurityController::class, 'forgotPin'])->middleware('throttle:auth-secure-mail');
+        Route::post('/pin/forgot', [SecurityController::class, 'forgotPin'])->middleware('throttle:auth-secure-sms');
         Route::post('/pin/reset', [SecurityController::class, 'resetPin'])->middleware('throttle:auth-secure');
         Route::delete('/devices/current', [SecurityController::class, 'destroyCurrentDevice']);
     });

@@ -20,6 +20,8 @@ class MaracanaTestSeeder extends Seeder
         $organizer = User::forceCreate([
             'name'              => 'Organisateur Test',
             'email'             => 'organisateur@test.com',
+            'phone'             => '+22670000001',
+            'phone_verified_at' => Carbon::now(),
             'pin_hash'          => Hash::make('2580'),
             'role'              => 'organizer',
             'email_verified_at' => Carbon::now(),
@@ -50,11 +52,11 @@ class MaracanaTestSeeder extends Seeder
 
         // ── 3. ÉQUIPES + JOUEURS ──────────────────────────────────
         $teamsData = [
-            ['name' => 'Les Étalons FC',   'manager_name' => 'Kaboré Issouf',    'email' => 'kabore@test.com'],
-            ['name' => 'Stallions United', 'manager_name' => 'Traoré Moussa',    'email' => 'traore@test.com'],
-            ['name' => 'Black Stars BF',   'manager_name' => 'Sawadogo Abdoul',  'email' => 'sawadogo@test.com'],
-            ['name' => 'Faso Warriors',    'manager_name' => 'Ouédraogo Lamine', 'email' => 'ouedraogo@test.com'],
-            ['name' => 'Desert Lions',     'manager_name' => 'Zongo Issa',       'email' => 'zongo@test.com'],
+            ['name' => 'Les Étalons FC',   'manager_name' => 'Kaboré Issouf',    'email' => 'kabore@test.com',    'phone' => '+22670000002'],
+            ['name' => 'Stallions United', 'manager_name' => 'Traoré Moussa',    'email' => 'traore@test.com',    'phone' => '+22670000003'],
+            ['name' => 'Black Stars BF',   'manager_name' => 'Sawadogo Abdoul',  'email' => 'sawadogo@test.com',  'phone' => '+22670000004'],
+            ['name' => 'Faso Warriors',    'manager_name' => 'Ouédraogo Lamine', 'email' => 'ouedraogo@test.com', 'phone' => '+22670000005'],
+            ['name' => 'Desert Lions',     'manager_name' => 'Zongo Issa',       'email' => 'zongo@test.com',     'phone' => '+22670000006'],
         ];
 
         $teams = [];
@@ -65,6 +67,8 @@ class MaracanaTestSeeder extends Seeder
             $manager = User::forceCreate([
                 'name'              => $data['manager_name'],
                 'email'             => $data['email'],
+                'phone'             => $data['phone'],
+                'phone_verified_at' => Carbon::now(),
                 'pin_hash'          => Hash::make('2580'),
                 'role'              => 'team_manager',
                 'email_verified_at' => Carbon::now(),

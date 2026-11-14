@@ -8,66 +8,39 @@ use Illuminate\Support\Facades\Hash;
 class AuthRepository
 {
     /**
-     * Créer un nouvel utilisateur (connexion par code secret, plus de mot de passe)
+     * Créer un nouvel utilisateur (numéro de téléphone + code secret, numéro à vérifier par SMS)
      */
     public function create(array $data): User
     {
         return User::forceCreate([
             'name'     => $data['name'],
-            'email'    => $data['email'],
+            'phone'    => $data['phone'],
             'role'     => $data['role'] ?? 'team_manager',
             'pin_hash' => Hash::make((string) $data['pin']),
         ]);
     }
 
-    /**
-     * Trouver un utilisateur par email
-     */
-    public function findByEmail(string $email): ?User
+    /** @param string $phone numéro au format E.164 */
+    public function findByPhone(string $phone): ?User
     {
-        return User::where('email', $email)->first();
+        return User::where('phone', $phone)->first();
     }
 
-    /**
-     * Trouver un utilisateur par ID
-     */
-    public function findById(int $id): ?User
+    public function markPhoneAsVerified(User $user): void
     {
-        return User::find($id);
+        $user->forceFill([
+            'phone_verified_at'             => now(),
+            'phone_verification_code'       => null,
+            'phone_verification_expires_at' => null,
+        ])->save();
     }
 
-    /**
-     * Sauvegarder le code OTP de vérification d'email (expire dans 10 min)
-     */
-    public function setEmailVerificationCode(User $user, string $code): void
+    /** @param string $codeHash code de réinitialisation déjà hashé */
+    public function setPasswordResetCode(User $user, string $codeHash, int $ttlMinutes): void
     {
-        $user->update([
-            'email_verification_code'        => $code,
-            'email_verification_expires_at'  => now()->addMinutes(10),
-        ]);
+        $user->forceFill([
+            'password_reset_code'       => $codeHash,
+            'password_reset_expires_at' => now()->addMinutes($ttlMinutes),
+        ])->save();
     }
-
-    /**
-     * Marquer l'email comme vérifié et effacer l'OTP
-     */
-    public function markEmailAsVerified(User $user): void
-    {
-        $user->update([
-            'email_verified_at'              => now(),
-            'email_verification_code'        => null,
-            'email_verification_expires_at'  => null,
-        ]);
-    }
-
-    /**
-     * Sauvegarder le code OTP de réinitialisation du mot de passe (expire dans 10 min)
-     */
-    public function setPasswordResetCode(User $user, string $code): void
-    {
-        $user->update([
-            'password_reset_code'        => $code,
-            'password_reset_expires_at'  => now()->addMinutes(10),
-        ]);
-    }
-
 }

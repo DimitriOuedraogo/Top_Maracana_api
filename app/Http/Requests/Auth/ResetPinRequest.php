@@ -23,8 +23,8 @@ class ResetPinRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'code.required' => 'Le code reçu par e-mail est obligatoire.',
-            'code.size'     => 'Le code reçu par e-mail contient 6 chiffres.',
+            'code.required' => 'Le code reçu par SMS est obligatoire.',
+            'code.size'     => 'Le code reçu par SMS contient 6 chiffres.',
             'pin.required'  => 'Le nouveau code secret est obligatoire.',
         ];
     }

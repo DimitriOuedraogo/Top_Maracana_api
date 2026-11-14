@@ -48,11 +48,13 @@ class SecurityController extends Controller
     /**
      * @OA\Post(
      *     path="/auth/pin/forgot",
-     *     summary="Code secret oublié (connecté) : envoie un code de vérification à 6 chiffres par e-mail (valable 10 minutes)",
+     *     summary="Code secret oublié (connecté) : envoie un code de vérification à 6 chiffres par SMS (valable 15 minutes)",
      *     tags={"Sécurité"},
      *     security={{"bearerAuth":{}}},
-     *     @OA\Response(response=200, description="E-mail envoyé"),
-     *     @OA\Response(response=429, description="Trop de demandes")
+     *     @OA\Response(response=200, description="{ success, message: « Un code de vérification a été envoyé au +226 70 •• •• 56 » }"),
+     *     @OA\Response(response=422, description="phone_missing : compte sans numéro"),
+     *     @OA\Response(response=429, description="too_many_requests ou sms_limit_reached, retry_after"),
+     *     @OA\Response(response=503, description="sms_unavailable")
      * )
      */
     public function forgotPin(Request $request): JsonResponse
@@ -63,7 +65,7 @@ class SecurityController extends Controller
     /**
      * @OA\Post(
      *     path="/auth/pin/reset",
-     *     summary="Remplacer le code secret avec le code reçu par e-mail (connecté ; débloque le code secret)",
+     *     summary="Remplacer le code secret avec le code reçu par SMS (connecté ; débloque le code secret)",
      *     tags={"Sécurité"},
      *     security={{"bearerAuth":{}}},
      *     @OA\RequestBody(required=true, @OA\JsonContent(
@@ -72,7 +74,7 @@ class SecurityController extends Controller
      *         @OA\Property(property="pin", type="string", example="2580")
      *     )),
      *     @OA\Response(response=200, description="{ success, message, has_pin: true }"),
-     *     @OA\Response(response=422, description="Code e-mail faux ou expiré (errors.code), code secret invalide (errors.pin)")
+     *     @OA\Response(response=422, description="Code SMS faux ou expiré (errors.code), code secret invalide (errors.pin)")
      * )
      */
     public function resetPin(ResetPinRequest $request): JsonResponse

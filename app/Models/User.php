@@ -22,11 +22,10 @@ class User extends Authenticatable implements JWTSubject
     protected $fillable = [
         'name',
         'email',
+        'phone',
         'password',
         'role',
         'email_verified_at',
-        'email_verification_code',
-        'email_verification_expires_at',
         'password_reset_code',
         'password_reset_expires_at',
         'fcm_token',
@@ -34,7 +33,7 @@ class User extends Authenticatable implements JWTSubject
 
     protected $hidden = [
         'password',
-        'email_verification_code',
+        'phone_verification_code',
         'password_reset_code',
         'pin_hash',
         'pin_reset_code',
@@ -43,7 +42,8 @@ class User extends Authenticatable implements JWTSubject
 
     protected $casts = [
         'email_verified_at' => 'datetime',
-        'email_verification_expires_at' => 'datetime',
+        'phone_verified_at' => 'datetime',
+        'phone_verification_expires_at' => 'datetime',
         'password_reset_expires_at' => 'datetime',
         'pin_locked_until' => 'datetime',
         'pin_reset_expires_at' => 'datetime',
@@ -97,9 +97,9 @@ class User extends Authenticatable implements JWTSubject
         return $this->role === 'team_manager';
     }
 
-    public function hasVerifiedEmail(): bool
+    public function hasVerifiedPhone(): bool
     {
-        return !is_null($this->email_verified_at);
+        return !is_null($this->phone_verified_at);
     }
 
     public function teams(): HasMany

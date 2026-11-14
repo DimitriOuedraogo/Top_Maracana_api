@@ -16,7 +16,7 @@
                 "tags": [
                     "Auth"
                 ],
-                "summary": "Inscription d'un nouvel utilisateur",
+                "summary": "Inscription : un seul SMS de vérification, une fois toutes les données valides",
                 "operationId": "ed42f392010c301892e640067141676e",
                 "requestBody": {
                     "required": true,
@@ -25,18 +25,17 @@
                             "schema": {
                                 "required": [
                                     "name",
-                                    "email",
+                                    "phone",
                                     "pin"
                                 ],
                                 "properties": {
                                     "name": {
                                         "type": "string",
-                                        "example": "Test User"
+                                        "example": "Awa Traoré"
                                     },
-                                    "email": {
+                                    "phone": {
                                         "type": "string",
-                                        "format": "email",
-                                        "example": "test@example9.com"
+                                        "example": "70 12 34 56"
                                     },
                                     "pin": {
                                         "description": "Code secret de 4 chiffres (0000, 1234, 4321… refusés)",
@@ -44,15 +43,12 @@
                                         "example": "2580"
                                     },
                                     "role": {
-                                        "description": "Rôle de l'utilisateur.",
                                         "type": "string",
-                                        "default": "organizer",
                                         "enum": [
                                             "organizer",
                                             "team_manager"
                                         ],
-                                        "example": "organizer",
-                                        "nullable": true
+                                        "example": "organizer"
                                     }
                                 },
                                 "type": "object"
@@ -62,44 +58,16 @@
                 },
                 "responses": {
                     "201": {
-                        "description": "Inscription réussie",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean",
-                                            "example": true
-                                        },
-                                        "message": {
-                                            "type": "string",
-                                            "example": "Inscription réussie. Vérifiez votre email."
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
+                        "description": "{ success, message: « Inscription réussie. Un code a été envoyé au +226 70 •• •• 56 », user }"
                     },
                     "422": {
-                        "description": "Erreur de validation",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean",
-                                            "example": false
-                                        },
-                                        "message": {
-                                            "type": "string",
-                                            "example": "L'email est déjà utilisé."
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
+                        "description": "validation_failed (errors.phone : invalide, hors pays autorisés ou déjà utilisé ; errors.pin…)"
+                    },
+                    "429": {
+                        "description": "too_many_requests ou sms_limit_reached, avec retry_after"
+                    },
+                    "503": {
+                        "description": "sms_unavailable"
                     }
                 }
             }
@@ -109,8 +77,8 @@
                 "tags": [
                     "Auth"
                 ],
-                "summary": "Connexion par e-mail + code secret",
-                "description": "Téléphone connu (device_token valide pour ce compte) : session. Téléphone inconnu : 403 device_verification_required et code à 6 chiffres envoyé par e-mail (puis /auth/verify-device). Le device_token est renouvelé à chaque session : enregistrer celui reçu.",
+                "summary": "Connexion par numéro + code secret",
+                "description": "Téléphone connu (device_token valide pour ce compte) : session. Téléphone inconnu, après un bon code secret : 403 device_verification_required et code envoyé par SMS (puis /auth/verify-device). Numéro non vérifié : 403 phone_not_verified, sans SMS. Le device_token est renouvelé à chaque session : enregistrer celui reçu.",
                 "operationId": "8cb7742ae98d0990acb2907c4e00bf24",
                 "requestBody": {
                     "required": true,
@@ -118,15 +86,14 @@
                         "application/json": {
                             "schema": {
                                 "required": [
-                                    "email",
+                                    "phone",
                                     "pin",
                                     "device_name"
                                 ],
                                 "properties": {
-                                    "email": {
+                                    "phone": {
                                         "type": "string",
-                                        "format": "email",
-                                        "example": "test@example9.com"
+                                        "example": "+22670123456"
                                     },
                                     "pin": {
                                         "type": "string",
@@ -148,19 +115,22 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "Session : { success, message, access_token, token_type, expires_in, user { …, has_pin, must_change_pin }, device_token, device_id }"
+                        "description": "Session : { success, message, access_token, token_type, expires_in, user, device_token, device_id }"
                     },
                     "401": {
-                        "description": "{ code: invalid_pin, message, attempts_left } ou { code: invalid_credentials } (e-mail inconnu)"
+                        "description": "invalid_pin (attempts_left) ou invalid_credentials (numéro inconnu)"
                     },
                     "403": {
-                        "description": "{ code: device_verification_required } (nouveau téléphone, code envoyé) ou { code: email_not_verified }"
+                        "description": "device_verification_required (SMS envoyé), phone_not_verified (aucun SMS) ou pin_not_set"
                     },
                     "423": {
-                        "description": "{ code: pin_locked, message, retry_after: 900 } après 5 erreurs"
+                        "description": "pin_locked, retry_after"
                     },
                     "429": {
-                        "description": "{ code: too_many_requests, retry_after }"
+                        "description": "too_many_requests ou sms_limit_reached, retry_after"
+                    },
+                    "503": {
+                        "description": "sms_unavailable"
                     }
                 }
             }
@@ -174,44 +144,10 @@
                 "operationId": "0d29c740dc06d77602af8095bf4654cc",
                 "responses": {
                     "200": {
-                        "description": "Déconnexion réussie",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean",
-                                            "example": true
-                                        },
-                                        "message": {
-                                            "type": "string",
-                                            "example": "Déconnexion réussie."
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
+                        "description": "{ success, message: « Déconnexion réussie. » }"
                     },
                     "401": {
-                        "description": "Non authentifié",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean",
-                                            "example": false
-                                        },
-                                        "message": {
-                                            "type": "string",
-                                            "example": "Non authentifié."
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
+                        "description": "unauthenticated"
                     }
                 },
                 "security": [
@@ -230,52 +166,10 @@
                 "operationId": "f6c9683ed975ace7d035a09e6e2a9332",
                 "responses": {
                     "200": {
-                        "description": "Token rafraîchi avec succès",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean",
-                                            "example": true
-                                        },
-                                        "token": {
-                                            "type": "string",
-                                            "example": "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9..."
-                                        },
-                                        "token_type": {
-                                            "type": "string",
-                                            "example": "bearer"
-                                        },
-                                        "expires_in": {
-                                            "type": "integer",
-                                            "example": 3600
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
+                        "description": "{ success, access_token, token_type, expires_in }"
                     },
                     "401": {
-                        "description": "Non authentifié",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean",
-                                            "example": false
-                                        },
-                                        "message": {
-                                            "type": "string",
-                                            "example": "Non authentifié."
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
+                        "description": "unauthenticated"
                     }
                 },
                 "security": [
@@ -290,11 +184,11 @@
                 "tags": [
                     "Auth"
                 ],
-                "summary": "Récupérer les informations de l'utilisateur connecté",
+                "summary": "Utilisateur connecté",
                 "operationId": "a9c495788506b114956e3f509e5d90a2",
                 "responses": {
                     "200": {
-                        "description": "Informations de l'utilisateur",
+                        "description": "Utilisateur",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -304,47 +198,7 @@
                                             "example": true
                                         },
                                         "user": {
-                                            "properties": {
-                                                "id": {
-                                                    "type": "string",
-                                                    "format": "uuid",
-                                                    "example": "550e8400-e29b-41d4-a716-446655440000"
-                                                },
-                                                "name": {
-                                                    "type": "string",
-                                                    "example": "Dimitri Ouedraogo"
-                                                },
-                                                "email": {
-                                                    "type": "string",
-                                                    "format": "email",
-                                                    "example": "dimitri@test.com"
-                                                },
-                                                "role": {
-                                                    "type": "string",
-                                                    "enum": [
-                                                        "organizer",
-                                                        "team_manager"
-                                                    ],
-                                                    "example": "organizer"
-                                                },
-                                                "email_verified_at": {
-                                                    "type": "string",
-                                                    "format": "date-time",
-                                                    "example": "2026-03-07T14:00:00.000000Z",
-                                                    "nullable": true
-                                                },
-                                                "created_at": {
-                                                    "type": "string",
-                                                    "format": "date-time",
-                                                    "example": "2026-03-07T13:00:00.000000Z"
-                                                },
-                                                "updated_at": {
-                                                    "type": "string",
-                                                    "format": "date-time",
-                                                    "example": "2026-03-07T13:00:00.000000Z"
-                                                }
-                                            },
-                                            "type": "object"
+                                            "$ref": "#/components/schemas/AuthUser"
                                         }
                                     },
                                     "type": "object"
@@ -353,24 +207,7 @@
                         }
                     },
                     "401": {
-                        "description": "Non authentifié",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean",
-                                            "example": false
-                                        },
-                                        "message": {
-                                            "type": "string",
-                                            "example": "Non authentifié."
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
+                        "description": "unauthenticated"
                     }
                 },
                 "security": [
@@ -380,437 +217,27 @@
                 ]
             }
         },
-        "/auth/verify-email": {
+        "/auth/verify-phone": {
             "post": {
                 "tags": [
                     "Auth"
                 ],
-                "summary": "Vérifier l'email avec le code OTP",
-                "operationId": "f850270928d7b6849e4357b866318987",
+                "summary": "Vérifier le numéro avec le code reçu par SMS → session (ce téléphone devient reconnu)",
+                "operationId": "4d5546605fabe206e15c78c9602229da",
                 "requestBody": {
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
                                 "required": [
-                                    "email",
+                                    "phone",
                                     "code",
                                     "device_name"
                                 ],
                                 "properties": {
-                                    "email": {
+                                    "phone": {
                                         "type": "string",
-                                        "format": "email",
-                                        "example": "test@example9.com"
-                                    },
-                                    "code": {
-                                        "description": "Code OTP reçu par email",
-                                        "type": "string",
-                                        "example": "123456"
-                                    },
-                                    "device_name": {
-                                        "type": "string",
-                                        "example": "Samsung A54"
-                                    }
-                                },
-                                "type": "object"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Email vérifié : session (connecté directement, ce téléphone devient reconnu)",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean",
-                                            "example": true
-                                        },
-                                        "message": {
-                                            "type": "string",
-                                            "example": "Email vérifié avec succès."
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Code invalide ou expiré",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean",
-                                            "example": false
-                                        },
-                                        "message": {
-                                            "type": "string",
-                                            "example": "Code invalide ou expiré."
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Utilisateur introuvable",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean",
-                                            "example": false
-                                        },
-                                        "message": {
-                                            "type": "string",
-                                            "example": "Utilisateur introuvable."
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/auth/resend-verification": {
-            "post": {
-                "tags": [
-                    "Auth"
-                ],
-                "summary": "Renvoyer le code OTP de vérification",
-                "operationId": "326a3f4523dbd57a5ef77a023d4caadb",
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "required": [
-                                    "email"
-                                ],
-                                "properties": {
-                                    "email": {
-                                        "type": "string",
-                                        "format": "email",
-                                        "example": "dimitri@test.com"
-                                    }
-                                },
-                                "type": "object"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Code renvoyé avec succès",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean",
-                                            "example": true
-                                        },
-                                        "message": {
-                                            "type": "string",
-                                            "example": "Code renvoyé avec succès."
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Utilisateur introuvable",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean",
-                                            "example": false
-                                        },
-                                        "message": {
-                                            "type": "string",
-                                            "example": "Utilisateur introuvable."
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/auth/forgot-password": {
-            "post": {
-                "tags": [
-                    "Auth"
-                ],
-                "summary": "Code secret oublié (non connecté) : demander un code de réinitialisation par e-mail",
-                "operationId": "b13d5efc90e1de6d4e9900240fce9b4d",
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "required": [
-                                    "email"
-                                ],
-                                "properties": {
-                                    "email": {
-                                        "type": "string",
-                                        "format": "email",
-                                        "example": "dimitri@test.com"
-                                    }
-                                },
-                                "type": "object"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Code de réinitialisation envoyé",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean",
-                                            "example": true
-                                        },
-                                        "message": {
-                                            "type": "string",
-                                            "example": "Code de réinitialisation envoyé."
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Utilisateur introuvable",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean",
-                                            "example": false
-                                        },
-                                        "message": {
-                                            "type": "string",
-                                            "example": "Utilisateur introuvable."
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/auth/verify-reset-code": {
-            "post": {
-                "tags": [
-                    "Auth"
-                ],
-                "summary": "Vérifier le code de réinitialisation avant de choisir un nouveau code secret",
-                "operationId": "58f77f348b39ab3f2a94643c769e6dbe",
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "required": [
-                                    "email",
-                                    "code"
-                                ],
-                                "properties": {
-                                    "email": {
-                                        "type": "string",
-                                        "format": "email",
-                                        "example": "dimitri@test.com"
-                                    },
-                                    "code": {
-                                        "description": "Code OTP reçu par email",
-                                        "type": "string",
-                                        "example": "123456"
-                                    }
-                                },
-                                "type": "object"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Code valide",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean",
-                                            "example": true
-                                        },
-                                        "message": {
-                                            "type": "string",
-                                            "example": "Code valide."
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Code invalide ou expiré",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean",
-                                            "example": false
-                                        },
-                                        "message": {
-                                            "type": "string",
-                                            "example": "Code invalide ou expiré."
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/auth/reset-password": {
-            "post": {
-                "tags": [
-                    "Auth"
-                ],
-                "summary": "Code secret oublié : nouveau code secret avec le code reçu par e-mail → session",
-                "description": "Débloque le compte, révoque les autres téléphones ; ce téléphone devient reconnu.",
-                "operationId": "bbf02faac4cfbb998aad2b63a843b88c",
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "required": [
-                                    "email",
-                                    "code",
-                                    "pin",
-                                    "device_name"
-                                ],
-                                "properties": {
-                                    "email": {
-                                        "type": "string",
-                                        "format": "email",
-                                        "example": "dimitri@test.com"
-                                    },
-                                    "code": {
-                                        "description": "Code OTP reçu par email",
-                                        "type": "string",
-                                        "example": "123456"
-                                    },
-                                    "pin": {
-                                        "type": "string",
-                                        "example": "2580"
-                                    },
-                                    "device_name": {
-                                        "type": "string",
-                                        "example": "Samsung A54"
-                                    }
-                                },
-                                "type": "object"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Session",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean",
-                                            "example": true
-                                        },
-                                        "message": {
-                                            "type": "string",
-                                            "example": "Mot de passe réinitialisé avec succès."
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Code invalide ou expiré",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean",
-                                            "example": false
-                                        },
-                                        "message": {
-                                            "type": "string",
-                                            "example": "Code invalide ou expiré."
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/auth/verify-device": {
-            "post": {
-                "tags": [
-                    "Auth"
-                ],
-                "summary": "Vérifier un nouveau téléphone avec le code reçu par e-mail → session (nouveau device_token)",
-                "description": "Le code n'existe qu'après un bon code secret sur /auth/login. Erreurs 400 : invalid_code (attempts_left), code_invalidated, code_expired, no_pending_code.",
-                "operationId": "c0c9fafc80e41e4e6c6458b840810c52",
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "required": [
-                                    "email",
-                                    "code",
-                                    "device_name"
-                                ],
-                                "properties": {
-                                    "email": {
-                                        "type": "string",
-                                        "format": "email"
+                                        "example": "+22670123456"
                                     },
                                     "code": {
                                         "type": "string",
@@ -831,7 +258,235 @@
                         "description": "Session"
                     },
                     "400": {
-                        "description": "{ code, message } (ex. « Code incorrect. Il vous reste 4 essai(s). »)"
+                        "description": "invalid_code (attempts_left), code_invalidated, code_expired, no_pending_code, already_verified"
+                    },
+                    "404": {
+                        "description": "account_not_found"
+                    }
+                }
+            }
+        },
+        "/auth/resend-verification": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Renvoyer le code de vérification du numéro par SMS (seul moyen d'en recevoir un nouveau)",
+                "operationId": "326a3f4523dbd57a5ef77a023d4caadb",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "phone"
+                                ],
+                                "properties": {
+                                    "phone": {
+                                        "type": "string",
+                                        "example": "+22670123456"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "{ success, message: « Un nouveau code a été envoyé au +226 70 •• •• 56 » }"
+                    },
+                    "400": {
+                        "description": "already_verified"
+                    },
+                    "404": {
+                        "description": "account_not_found"
+                    },
+                    "429": {
+                        "description": "too_many_requests ou sms_limit_reached, retry_after"
+                    },
+                    "503": {
+                        "description": "sms_unavailable"
+                    }
+                }
+            }
+        },
+        "/auth/forgot-password": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Code secret oublié (non connecté) : code par SMS si le numéro a un compte",
+                "description": "Même réponse, et mêmes limites, que le numéro ait un compte ou non.",
+                "operationId": "b13d5efc90e1de6d4e9900240fce9b4d",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "phone"
+                                ],
+                                "properties": {
+                                    "phone": {
+                                        "type": "string",
+                                        "example": "+22670123456"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "{ success, message: « Si un compte existe pour le +226 70 •• •• 56, un code lui a été envoyé par SMS. » }"
+                    },
+                    "429": {
+                        "description": "too_many_requests ou sms_limit_reached, retry_after"
+                    },
+                    "503": {
+                        "description": "sms_unavailable"
+                    }
+                }
+            }
+        },
+        "/auth/verify-reset-code": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Vérifier le code de réinitialisation avant de choisir un nouveau code secret",
+                "operationId": "58f77f348b39ab3f2a94643c769e6dbe",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "phone",
+                                    "code"
+                                ],
+                                "properties": {
+                                    "phone": {
+                                        "type": "string",
+                                        "example": "+22670123456"
+                                    },
+                                    "code": {
+                                        "type": "string",
+                                        "example": "482913"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Code valide"
+                    },
+                    "400": {
+                        "description": "invalid_code (attempts_left), code_invalidated, code_expired, no_pending_code"
+                    }
+                }
+            }
+        },
+        "/auth/reset-password": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Code secret oublié : nouveau code secret avec le code reçu par SMS → session",
+                "description": "Débloque le compte, révoque les autres téléphones ; ce téléphone devient reconnu et le numéro est considéré comme vérifié.",
+                "operationId": "bbf02faac4cfbb998aad2b63a843b88c",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "phone",
+                                    "code",
+                                    "pin",
+                                    "device_name"
+                                ],
+                                "properties": {
+                                    "phone": {
+                                        "type": "string",
+                                        "example": "+22670123456"
+                                    },
+                                    "code": {
+                                        "type": "string",
+                                        "example": "482913"
+                                    },
+                                    "pin": {
+                                        "type": "string",
+                                        "example": "2580"
+                                    },
+                                    "device_name": {
+                                        "type": "string",
+                                        "example": "Samsung A54"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Session"
+                    },
+                    "400": {
+                        "description": "invalid_code (attempts_left), code_invalidated, code_expired, no_pending_code"
+                    }
+                }
+            }
+        },
+        "/auth/verify-device": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Vérifier un nouveau téléphone avec le code reçu par SMS → session (nouveau device_token)",
+                "description": "Le code n'existe qu'après un bon code secret sur /auth/login.",
+                "operationId": "c0c9fafc80e41e4e6c6458b840810c52",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "phone",
+                                    "code",
+                                    "device_name"
+                                ],
+                                "properties": {
+                                    "phone": {
+                                        "type": "string",
+                                        "example": "+22670123456"
+                                    },
+                                    "code": {
+                                        "type": "string",
+                                        "example": "482913"
+                                    },
+                                    "device_name": {
+                                        "type": "string",
+                                        "example": "Samsung A54"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Session"
+                    },
+                    "400": {
+                        "description": "invalid_code (attempts_left), code_invalidated, code_expired, no_pending_code"
                     }
                 }
             }
@@ -841,7 +496,7 @@
                 "tags": [
                     "Auth"
                 ],
-                "summary": "Renvoyer le code « nouveau téléphone » (60 s minimum entre deux envois)",
+                "summary": "Renvoyer le code « nouveau téléphone » par SMS",
                 "operationId": "6d06111d41af751920d5cfd9d160392a",
                 "requestBody": {
                     "required": true,
@@ -849,12 +504,12 @@
                         "application/json": {
                             "schema": {
                                 "required": [
-                                    "email"
+                                    "phone"
                                 ],
                                 "properties": {
-                                    "email": {
+                                    "phone": {
                                         "type": "string",
-                                        "format": "email"
+                                        "example": "+22670123456"
                                     }
                                 },
                                 "type": "object"
@@ -867,10 +522,13 @@
                         "description": "Code renvoyé"
                     },
                     "400": {
-                        "description": "{ code: no_pending_code } : se reconnecter avec le code secret"
+                        "description": "no_pending_code : se reconnecter avec le code secret"
                     },
                     "429": {
-                        "description": "{ code: too_many_requests, retry_after }"
+                        "description": "too_many_requests ou sms_limit_reached, retry_after"
+                    },
+                    "503": {
+                        "description": "sms_unavailable"
                     }
                 }
             }
@@ -5895,14 +5553,20 @@
                 "tags": [
                     "Sécurité"
                 ],
-                "summary": "Code secret oublié (connecté) : envoie un code de vérification à 6 chiffres par e-mail (valable 10 minutes)",
+                "summary": "Code secret oublié (connecté) : envoie un code de vérification à 6 chiffres par SMS (valable 15 minutes)",
                 "operationId": "30a63615556696a215de7d1fdc28d925",
                 "responses": {
                     "200": {
-                        "description": "E-mail envoyé"
+                        "description": "{ success, message: « Un code de vérification a été envoyé au +226 70 •• •• 56 » }"
+                    },
+                    "422": {
+                        "description": "phone_missing : compte sans numéro"
                     },
                     "429": {
-                        "description": "Trop de demandes"
+                        "description": "too_many_requests ou sms_limit_reached, retry_after"
+                    },
+                    "503": {
+                        "description": "sms_unavailable"
                     }
                 },
                 "security": [
@@ -5917,7 +5581,7 @@
                 "tags": [
                     "Sécurité"
                 ],
-                "summary": "Remplacer le code secret avec le code reçu par e-mail (connecté ; débloque le code secret)",
+                "summary": "Remplacer le code secret avec le code reçu par SMS (connecté ; débloque le code secret)",
                 "operationId": "4cd564a683249a22df08e62be2192692",
                 "requestBody": {
                     "required": true,
@@ -5948,7 +5612,7 @@
                         "description": "{ success, message, has_pin: true }"
                     },
                     "422": {
-                        "description": "Code e-mail faux ou expiré (errors.code), code secret invalide (errors.pin)"
+                        "description": "Code SMS faux ou expiré (errors.code), code secret invalide (errors.pin)"
                     }
                 },
                 "security": [
@@ -6755,6 +6419,56 @@
     },
     "components": {
         "schemas": {
+            "AuthUser": {
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Awa Traoré"
+                    },
+                    "phone": {
+                        "description": "Format E.164",
+                        "type": "string",
+                        "example": "+22670123456",
+                        "nullable": true
+                    },
+                    "phone_verified_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "email": {
+                        "description": "Comptes créés avant le passage au téléphone uniquement",
+                        "type": "string",
+                        "example": null,
+                        "nullable": true
+                    },
+                    "role": {
+                        "type": "string",
+                        "enum": [
+                            "organizer",
+                            "team_manager",
+                            "admin"
+                        ]
+                    },
+                    "has_pin": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "must_change_pin": {
+                        "type": "boolean",
+                        "example": false
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "type": "object"
+            },
             "Prize": {
                 "description": "Récompense d'une compétition. Au moins amount ou item doit être renseigné.",
                 "required": [
@@ -6808,7 +6522,7 @@
     "tags": [
         {
             "name": "Auth",
-            "description": "Gestion de l'authentification"
+            "description": "Authentification par numéro de téléphone + code secret, codes à 6 chiffres par SMS"
         },
         {
             "name": "Compétitions",

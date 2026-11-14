@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\RegisterRequest;
 use App\Http\Requests\LoginRequest;
-use App\Http\Requests\VerifyEmailRequest;
+use App\Http\Requests\VerifyPhoneRequest;
 use App\Http\Requests\ResendVerificationRequest;
 use App\Http\Requests\ForgotPasswordRequest;
 use App\Http\Requests\VerifyResetCodeRequest;
@@ -30,7 +30,25 @@ use Illuminate\Support\Facades\DB;
  *     scheme="bearer",
  *     bearerFormat="JWT"
  * )
- * @OA\Tag(name="Auth", description="Gestion de l'authentification")
+ * @OA\Tag(name="Auth", description="Authentification par numéro de téléphone + code secret, codes à 6 chiffres par SMS")
+ * @OA\Schema(
+ *     schema="AuthUser",
+ *     @OA\Property(property="id", type="string", format="uuid"),
+ *     @OA\Property(property="name", type="string", example="Awa Traoré"),
+ *     @OA\Property(property="phone", type="string", nullable=true, example="+22670123456", description="Format E.164"),
+ *     @OA\Property(property="phone_verified_at", type="string", format="date-time", nullable=true),
+ *     @OA\Property(property="email", type="string", nullable=true, example=null, description="Comptes créés avant le passage au téléphone uniquement"),
+ *     @OA\Property(property="role", type="string", enum={"organizer","team_manager","admin"}),
+ *     @OA\Property(property="has_pin", type="boolean", example=true),
+ *     @OA\Property(property="must_change_pin", type="boolean", example=false),
+ *     @OA\Property(property="created_at", type="string", format="date-time")
+ * )
+ *
+ * Numéro (champ phone) : « 70 12 34 56 », « 70123456 », « +22670123456 » ou « 0022670123456 », enregistré en +22670123456.
+ * Invalide : 422 validation_failed, errors.phone.
+ * Limites des SMS (toutes routes) : 2 min entre deux SMS au même numéro (429 too_many_requests, retry_after),
+ * 3 par numéro et par 24 h (429 sms_limit_reached, retry_after), par IP (429 too_many_requests),
+ * plafond global par jour (503 sms_unavailable).
  */
 class AuthController extends Controller
 {
@@ -41,40 +59,19 @@ class AuthController extends Controller
     /**
      * @OA\Post(
      *     path="/auth/register",
-     *     summary="Inscription d'un nouvel utilisateur",
+     *     summary="Inscription : un seul SMS de vérification, une fois toutes les données valides",
      *     tags={"Auth"},
-     *     @OA\RequestBody(
-     *         required=true,
-     *         @OA\JsonContent(
-     *             required={"name","email","pin"},
-     *             @OA\Property(property="name", type="string", example="Test User"),
-     *             @OA\Property(property="email", type="string", format="email", example="test@example9.com"),
-     *             @OA\Property(property="pin", type="string", example="2580", description="Code secret de 4 chiffres (0000, 1234, 4321… refusés)"),
-     *             @OA\Property(
-     *                 property="role",
-     *                 type="string",
-     *                 nullable=true,
-     *                 enum={"organizer","team_manager"},
-     *                 default="organizer",
-     *                 example="organizer",
-     *                 description="Rôle de l'utilisateur."
-     *             )
-     *         )
-     *     ),
-     *     @OA\Response(
-     *         response=201,
-     *         description="Inscription réussie",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="success", type="boolean", example=true),
-     *             @OA\Property(property="message", type="string", example="Inscription réussie. Vérifiez votre email.")
-     *         )
-     *     ),
-     *     @OA\Response(response=422, description="Erreur de validation",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="L'email est déjà utilisé.")
-     *         )
-     *     )
+     *     @OA\RequestBody(required=true, @OA\JsonContent(
+     *         required={"name","phone","pin"},
+     *         @OA\Property(property="name", type="string", example="Awa Traoré"),
+     *         @OA\Property(property="phone", type="string", example="70 12 34 56"),
+     *         @OA\Property(property="pin", type="string", example="2580", description="Code secret de 4 chiffres (0000, 1234, 4321… refusés)"),
+     *         @OA\Property(property="role", type="string", enum={"organizer","team_manager"}, example="organizer")
+     *     )),
+     *     @OA\Response(response=201, description="{ success, message: « Inscription réussie. Un code a été envoyé au +226 70 •• •• 56 », user }"),
+     *     @OA\Response(response=422, description="validation_failed (errors.phone : invalide, hors pays autorisés ou déjà utilisé ; errors.pin…)"),
+     *     @OA\Response(response=429, description="too_many_requests ou sms_limit_reached, avec retry_after"),
+     *     @OA\Response(response=503, description="sms_unavailable")
      * )
      */
     public function register(RegisterRequest $request): JsonResponse
@@ -90,24 +87,22 @@ class AuthController extends Controller
     /**
      * @OA\Post(
      *     path="/auth/login",
-     *     summary="Connexion par e-mail + code secret",
-     *     description="Téléphone connu (device_token valide pour ce compte) : session. Téléphone inconnu : 403 device_verification_required et code à 6 chiffres envoyé par e-mail (puis /auth/verify-device). Le device_token est renouvelé à chaque session : enregistrer celui reçu.",
+     *     summary="Connexion par numéro + code secret",
+     *     description="Téléphone connu (device_token valide pour ce compte) : session. Téléphone inconnu, après un bon code secret : 403 device_verification_required et code envoyé par SMS (puis /auth/verify-device). Numéro non vérifié : 403 phone_not_verified, sans SMS. Le device_token est renouvelé à chaque session : enregistrer celui reçu.",
      *     tags={"Auth"},
-     *     @OA\RequestBody(
-     *         required=true,
-     *         @OA\JsonContent(
-     *             required={"email","pin","device_name"},
-     *             @OA\Property(property="email", type="string", format="email", example="test@example9.com"),
-     *             @OA\Property(property="pin", type="string", example="2580"),
-     *             @OA\Property(property="device_token", type="string", nullable=true),
-     *             @OA\Property(property="device_name", type="string", example="Samsung A54")
-     *         )
-     *     ),
-     *     @OA\Response(response=200, description="Session : { success, message, access_token, token_type, expires_in, user { …, has_pin, must_change_pin }, device_token, device_id }"),
-     *     @OA\Response(response=401, description="{ code: invalid_pin, message, attempts_left } ou { code: invalid_credentials } (e-mail inconnu)"),
-     *     @OA\Response(response=403, description="{ code: device_verification_required } (nouveau téléphone, code envoyé) ou { code: email_not_verified }"),
-     *     @OA\Response(response=423, description="{ code: pin_locked, message, retry_after: 900 } après 5 erreurs"),
-     *     @OA\Response(response=429, description="{ code: too_many_requests, retry_after }")
+     *     @OA\RequestBody(required=true, @OA\JsonContent(
+     *         required={"phone","pin","device_name"},
+     *         @OA\Property(property="phone", type="string", example="+22670123456"),
+     *         @OA\Property(property="pin", type="string", example="2580"),
+     *         @OA\Property(property="device_token", type="string", nullable=true),
+     *         @OA\Property(property="device_name", type="string", example="Samsung A54")
+     *     )),
+     *     @OA\Response(response=200, description="Session : { success, message, access_token, token_type, expires_in, user, device_token, device_id }"),
+     *     @OA\Response(response=401, description="invalid_pin (attempts_left) ou invalid_credentials (numéro inconnu)"),
+     *     @OA\Response(response=403, description="device_verification_required (SMS envoyé), phone_not_verified (aucun SMS) ou pin_not_set"),
+     *     @OA\Response(response=423, description="pin_locked, retry_after"),
+     *     @OA\Response(response=429, description="too_many_requests ou sms_limit_reached, retry_after"),
+     *     @OA\Response(response=503, description="sms_unavailable")
      * )
      */
     public function login(LoginRequest $request): JsonResponse
@@ -126,20 +121,8 @@ class AuthController extends Controller
      *     summary="Déconnexion de l'utilisateur connecté",
      *     tags={"Auth"},
      *     security={{"bearerAuth":{}}},
-     *     @OA\Response(
-     *         response=200,
-     *         description="Déconnexion réussie",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="success", type="boolean", example=true),
-     *             @OA\Property(property="message", type="string", example="Déconnexion réussie.")
-     *         )
-     *     ),
-     *     @OA\Response(response=401, description="Non authentifié",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Non authentifié.")
-     *         )
-     *     )
+     *     @OA\Response(response=200, description="{ success, message: « Déconnexion réussie. » }"),
+     *     @OA\Response(response=401, description="unauthenticated")
      * )
      */
     public function logout(): JsonResponse
@@ -158,22 +141,8 @@ class AuthController extends Controller
      *     summary="Rafraîchir le token JWT",
      *     tags={"Auth"},
      *     security={{"bearerAuth":{}}},
-     *     @OA\Response(
-     *         response=200,
-     *         description="Token rafraîchi avec succès",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="success", type="boolean", example=true),
-     *             @OA\Property(property="token", type="string", example="eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9..."),
-     *             @OA\Property(property="token_type", type="string", example="bearer"),
-     *             @OA\Property(property="expires_in", type="integer", example=3600)
-     *         )
-     *     ),
-     *     @OA\Response(response=401, description="Non authentifié",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Non authentifié.")
-     *         )
-     *     )
+     *     @OA\Response(response=200, description="{ success, access_token, token_type, expires_in }"),
+     *     @OA\Response(response=401, description="unauthenticated")
      * )
      */
     public function refresh(): JsonResponse
@@ -189,31 +158,16 @@ class AuthController extends Controller
     /**
      * @OA\Get(
      *     path="/auth/me",
-     *     summary="Récupérer les informations de l'utilisateur connecté",
+     *     summary="Utilisateur connecté",
      *     tags={"Auth"},
      *     security={{"bearerAuth":{}}},
-     *     @OA\Response(
-     *         response=200,
-     *         description="Informations de l'utilisateur",
+     *     @OA\Response(response=200, description="Utilisateur",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=true),
-     *             @OA\Property(property="user", type="object",
-     *                 @OA\Property(property="id", type="string", format="uuid", example="550e8400-e29b-41d4-a716-446655440000"),
-     *                 @OA\Property(property="name", type="string", example="Dimitri Ouedraogo"),
-     *                 @OA\Property(property="email", type="string", format="email", example="dimitri@test.com"),
-     *                 @OA\Property(property="role", type="string", enum={"organizer","team_manager"}, example="organizer"),
-     *                 @OA\Property(property="email_verified_at", type="string", format="date-time", nullable=true, example="2026-03-07T14:00:00.000000Z"),
-     *                 @OA\Property(property="created_at", type="string", format="date-time", example="2026-03-07T13:00:00.000000Z"),
-     *                 @OA\Property(property="updated_at", type="string", format="date-time", example="2026-03-07T13:00:00.000000Z")
-     *             )
+     *             @OA\Property(property="user", ref="#/components/schemas/AuthUser")
      *         )
      *     ),
-     *     @OA\Response(response=401, description="Non authentifié",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Non authentifié.")
-     *         )
-     *     )
+     *     @OA\Response(response=401, description="unauthenticated")
      * )
      */
     public function me(): JsonResponse
@@ -228,44 +182,24 @@ class AuthController extends Controller
 
     /**
      * @OA\Post(
-     *     path="/auth/verify-email",
-     *     summary="Vérifier l'email avec le code OTP",
+     *     path="/auth/verify-phone",
+     *     summary="Vérifier le numéro avec le code reçu par SMS → session (ce téléphone devient reconnu)",
      *     tags={"Auth"},
-     *     @OA\RequestBody(
-     *         required=true,
-     *         @OA\JsonContent(
-     *             required={"email","code","device_name"},
-     *             @OA\Property(property="email", type="string", format="email", example="test@example9.com"),
-     *             @OA\Property(property="code", type="string", example="123456", description="Code OTP reçu par email"),
-     *             @OA\Property(property="device_name", type="string", example="Samsung A54")
-     *         )
-     *     ),
-     *     @OA\Response(
-     *         response=200,
-     *         description="Email vérifié : session (connecté directement, ce téléphone devient reconnu)",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="success", type="boolean", example=true),
-     *             @OA\Property(property="message", type="string", example="Email vérifié avec succès.")
-     *         )
-     *     ),
-     *     @OA\Response(response=400, description="Code invalide ou expiré",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Code invalide ou expiré.")
-     *         )
-     *     ),
-     *     @OA\Response(response=404, description="Utilisateur introuvable",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Utilisateur introuvable.")
-     *         )
-     *     )
+     *     @OA\RequestBody(required=true, @OA\JsonContent(
+     *         required={"phone","code","device_name"},
+     *         @OA\Property(property="phone", type="string", example="+22670123456"),
+     *         @OA\Property(property="code", type="string", example="482913"),
+     *         @OA\Property(property="device_name", type="string", example="Samsung A54")
+     *     )),
+     *     @OA\Response(response=200, description="Session"),
+     *     @OA\Response(response=400, description="invalid_code (attempts_left), code_invalidated, code_expired, no_pending_code, already_verified"),
+     *     @OA\Response(response=404, description="account_not_found")
      * )
      */
-    public function verifyEmail(VerifyEmailRequest $request): JsonResponse
+    public function verifyPhone(VerifyPhoneRequest $request): JsonResponse
     {
         try {
-            $result = $this->authService->verifyEmail($request->email, $request->code, $request->device_name);
+            $result = $this->authService->verifyPhone($request->phone, $request->code, $request->device_name);
             return response()->json(['success' => true, ...$result], 200);
         } catch (\Exception $e) {
             return $this->handleException($e);
@@ -275,35 +209,20 @@ class AuthController extends Controller
     /**
      * @OA\Post(
      *     path="/auth/resend-verification",
-     *     summary="Renvoyer le code OTP de vérification",
+     *     summary="Renvoyer le code de vérification du numéro par SMS (seul moyen d'en recevoir un nouveau)",
      *     tags={"Auth"},
-     *     @OA\RequestBody(
-     *         required=true,
-     *         @OA\JsonContent(
-     *             required={"email"},
-     *             @OA\Property(property="email", type="string", format="email", example="dimitri@test.com")
-     *         )
-     *     ),
-     *     @OA\Response(
-     *         response=200,
-     *         description="Code renvoyé avec succès",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="success", type="boolean", example=true),
-     *             @OA\Property(property="message", type="string", example="Code renvoyé avec succès.")
-     *         )
-     *     ),
-     *     @OA\Response(response=404, description="Utilisateur introuvable",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Utilisateur introuvable.")
-     *         )
-     *     )
+     *     @OA\RequestBody(required=true, @OA\JsonContent(required={"phone"}, @OA\Property(property="phone", type="string", example="+22670123456"))),
+     *     @OA\Response(response=200, description="{ success, message: « Un nouveau code a été envoyé au +226 70 •• •• 56 » }"),
+     *     @OA\Response(response=400, description="already_verified"),
+     *     @OA\Response(response=404, description="account_not_found"),
+     *     @OA\Response(response=429, description="too_many_requests ou sms_limit_reached, retry_after"),
+     *     @OA\Response(response=503, description="sms_unavailable")
      * )
      */
     public function resendVerification(ResendVerificationRequest $request): JsonResponse
     {
         try {
-            $result = $this->authService->resendVerificationCode($request->email);
+            $result = $this->authService->resendVerificationCode($request->phone);
             return response()->json(['success' => true, ...$result], 200);
         } catch (\Exception $e) {
             return $this->handleException($e);
@@ -313,35 +232,19 @@ class AuthController extends Controller
     /**
      * @OA\Post(
      *     path="/auth/forgot-password",
-     *     summary="Code secret oublié (non connecté) : demander un code de réinitialisation par e-mail",
+     *     summary="Code secret oublié (non connecté) : code par SMS si le numéro a un compte",
+     *     description="Même réponse, et mêmes limites, que le numéro ait un compte ou non.",
      *     tags={"Auth"},
-     *     @OA\RequestBody(
-     *         required=true,
-     *         @OA\JsonContent(
-     *             required={"email"},
-     *             @OA\Property(property="email", type="string", format="email", example="dimitri@test.com")
-     *         )
-     *     ),
-     *     @OA\Response(
-     *         response=200,
-     *         description="Code de réinitialisation envoyé",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="success", type="boolean", example=true),
-     *             @OA\Property(property="message", type="string", example="Code de réinitialisation envoyé.")
-     *         )
-     *     ),
-     *     @OA\Response(response=404, description="Utilisateur introuvable",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Utilisateur introuvable.")
-     *         )
-     *     )
+     *     @OA\RequestBody(required=true, @OA\JsonContent(required={"phone"}, @OA\Property(property="phone", type="string", example="+22670123456"))),
+     *     @OA\Response(response=200, description="{ success, message: « Si un compte existe pour le +226 70 •• •• 56, un code lui a été envoyé par SMS. » }"),
+     *     @OA\Response(response=429, description="too_many_requests ou sms_limit_reached, retry_after"),
+     *     @OA\Response(response=503, description="sms_unavailable")
      * )
      */
     public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
     {
         try {
-            $result = $this->authService->forgotPassword($request->email);
+            $result = $this->authService->forgotPassword($request->phone);
             return response()->json(['success' => true, ...$result], 200);
         } catch (\Exception $e) {
             return $this->handleException($e);
@@ -353,34 +256,19 @@ class AuthController extends Controller
      *     path="/auth/verify-reset-code",
      *     summary="Vérifier le code de réinitialisation avant de choisir un nouveau code secret",
      *     tags={"Auth"},
-     *     @OA\RequestBody(
-     *         required=true,
-     *         @OA\JsonContent(
-     *             required={"email","code"},
-     *             @OA\Property(property="email", type="string", format="email", example="dimitri@test.com"),
-     *             @OA\Property(property="code", type="string", example="123456", description="Code OTP reçu par email")
-     *         )
-     *     ),
-     *     @OA\Response(
-     *         response=200,
-     *         description="Code valide",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="success", type="boolean", example=true),
-     *             @OA\Property(property="message", type="string", example="Code valide.")
-     *         )
-     *     ),
-     *     @OA\Response(response=400, description="Code invalide ou expiré",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Code invalide ou expiré.")
-     *         )
-     *     )
+     *     @OA\RequestBody(required=true, @OA\JsonContent(
+     *         required={"phone","code"},
+     *         @OA\Property(property="phone", type="string", example="+22670123456"),
+     *         @OA\Property(property="code", type="string", example="482913")
+     *     )),
+     *     @OA\Response(response=200, description="Code valide"),
+     *     @OA\Response(response=400, description="invalid_code (attempts_left), code_invalidated, code_expired, no_pending_code")
      * )
      */
     public function verifyResetCode(VerifyResetCodeRequest $request): JsonResponse
     {
         try {
-            $result = $this->authService->verifyResetCode($request->email, $request->code);
+            $result = $this->authService->verifyResetCode($request->phone, $request->code);
             return response()->json(['success' => true, ...$result], 200);
         } catch (\Exception $e) {
             return $this->handleException($e);
@@ -390,40 +278,25 @@ class AuthController extends Controller
     /**
      * @OA\Post(
      *     path="/auth/reset-password",
-     *     summary="Code secret oublié : nouveau code secret avec le code reçu par e-mail → session",
-     *     description="Débloque le compte, révoque les autres téléphones ; ce téléphone devient reconnu.",
+     *     summary="Code secret oublié : nouveau code secret avec le code reçu par SMS → session",
+     *     description="Débloque le compte, révoque les autres téléphones ; ce téléphone devient reconnu et le numéro est considéré comme vérifié.",
      *     tags={"Auth"},
-     *     @OA\RequestBody(
-     *         required=true,
-     *         @OA\JsonContent(
-     *             required={"email","code","pin","device_name"},
-     *             @OA\Property(property="email", type="string", format="email", example="dimitri@test.com"),
-     *             @OA\Property(property="code", type="string", example="123456", description="Code OTP reçu par email"),
-     *             @OA\Property(property="pin", type="string", example="2580"),
-     *             @OA\Property(property="device_name", type="string", example="Samsung A54")
-     *         )
-     *     ),
-     *     @OA\Response(
-     *         response=200,
-     *         description="Session",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="success", type="boolean", example=true),
-     *             @OA\Property(property="message", type="string", example="Mot de passe réinitialisé avec succès.")
-     *         )
-     *     ),
-     *     @OA\Response(response=400, description="Code invalide ou expiré",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Code invalide ou expiré.")
-     *         )
-     *     )
+     *     @OA\RequestBody(required=true, @OA\JsonContent(
+     *         required={"phone","code","pin","device_name"},
+     *         @OA\Property(property="phone", type="string", example="+22670123456"),
+     *         @OA\Property(property="code", type="string", example="482913"),
+     *         @OA\Property(property="pin", type="string", example="2580"),
+     *         @OA\Property(property="device_name", type="string", example="Samsung A54")
+     *     )),
+     *     @OA\Response(response=200, description="Session"),
+     *     @OA\Response(response=400, description="invalid_code (attempts_left), code_invalidated, code_expired, no_pending_code")
      * )
      */
     public function resetPassword(ResetPasswordRequest $request): JsonResponse
     {
         try {
             $result = $this->authService->resetPassword(
-                $request->only('email', 'code', 'pin', 'device_name')
+                $request->only('phone', 'code', 'pin', 'device_name')
             );
             return response()->json(['success' => true, ...$result], 200);
         } catch (\Exception $e) {
@@ -434,23 +307,23 @@ class AuthController extends Controller
     /**
      * @OA\Post(
      *     path="/auth/verify-device",
-     *     summary="Vérifier un nouveau téléphone avec le code reçu par e-mail → session (nouveau device_token)",
-     *     description="Le code n'existe qu'après un bon code secret sur /auth/login. Erreurs 400 : invalid_code (attempts_left), code_invalidated, code_expired, no_pending_code.",
+     *     summary="Vérifier un nouveau téléphone avec le code reçu par SMS → session (nouveau device_token)",
+     *     description="Le code n'existe qu'après un bon code secret sur /auth/login.",
      *     tags={"Auth"},
      *     @OA\RequestBody(required=true, @OA\JsonContent(
-     *         required={"email","code","device_name"},
-     *         @OA\Property(property="email", type="string", format="email"),
+     *         required={"phone","code","device_name"},
+     *         @OA\Property(property="phone", type="string", example="+22670123456"),
      *         @OA\Property(property="code", type="string", example="482913"),
      *         @OA\Property(property="device_name", type="string", example="Samsung A54")
      *     )),
      *     @OA\Response(response=200, description="Session"),
-     *     @OA\Response(response=400, description="{ code, message } (ex. « Code incorrect. Il vous reste 4 essai(s). »)")
+     *     @OA\Response(response=400, description="invalid_code (attempts_left), code_invalidated, code_expired, no_pending_code")
      * )
      */
     public function verifyDevice(VerifyDeviceRequest $request): JsonResponse
     {
         try {
-            $result = $this->authService->verifyDevice($request->email, $request->code, $request->device_name);
+            $result = $this->authService->verifyDevice($request->phone, $request->code, $request->device_name);
             return response()->json(['success' => true, ...$result], 200);
         } catch (\Exception $e) {
             return $this->handleException($e);
@@ -460,18 +333,19 @@ class AuthController extends Controller
     /**
      * @OA\Post(
      *     path="/auth/resend-device-code",
-     *     summary="Renvoyer le code « nouveau téléphone » (60 s minimum entre deux envois)",
+     *     summary="Renvoyer le code « nouveau téléphone » par SMS",
      *     tags={"Auth"},
-     *     @OA\RequestBody(required=true, @OA\JsonContent(required={"email"}, @OA\Property(property="email", type="string", format="email"))),
+     *     @OA\RequestBody(required=true, @OA\JsonContent(required={"phone"}, @OA\Property(property="phone", type="string", example="+22670123456"))),
      *     @OA\Response(response=200, description="Code renvoyé"),
-     *     @OA\Response(response=400, description="{ code: no_pending_code } : se reconnecter avec le code secret"),
-     *     @OA\Response(response=429, description="{ code: too_many_requests, retry_after }")
+     *     @OA\Response(response=400, description="no_pending_code : se reconnecter avec le code secret"),
+     *     @OA\Response(response=429, description="too_many_requests ou sms_limit_reached, retry_after"),
+     *     @OA\Response(response=503, description="sms_unavailable")
      * )
      */
     public function resendDeviceCode(ResendDeviceCodeRequest $request): JsonResponse
     {
         try {
-            $result = $this->authService->resendDeviceCode($request->email);
+            $result = $this->authService->resendDeviceCode($request->phone);
             return response()->json(['success' => true, ...$result], 200);
         } catch (\Exception $e) {
             return $this->handleException($e);
@@ -504,7 +378,7 @@ class AuthController extends Controller
 
         $code = in_array($e->getCode(), [400, 401, 403, 404, 422]) ? $e->getCode() : 500;
         if ($code === 500) {
-            report($e); // ex. échec d'envoi d'e-mail : visible dans storage/logs/laravel.log
+            report($e); // visible dans storage/logs/laravel.log
         }
         return response()->json(['success' => false, 'code' => $code === 500 ? 'server_error' : 'error', 'message' => $e->getMessage()], $code);
     }

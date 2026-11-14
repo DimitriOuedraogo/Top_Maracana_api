@@ -25,20 +25,22 @@ class UserFactory extends Factory
     {
         return [
             'name' => fake()->name(),
-            'email' => fake()->unique()->safeEmail(),
-            'email_verified_at' => now(),
+            'email' => null,
+            // Numéro burkinabè fictif, déjà vérifié
+            'phone' => '+2267' . fake()->unique()->numerify('#######'),
+            'phone_verified_at' => now(),
             'pin_hash' => static::$pinHash ??= Hash::make('2580'),
             'remember_token' => Str::random(10),
         ];
     }
 
     /**
-     * Indicate that the model's email address should be unverified.
+     * Numéro pas encore vérifié par SMS.
      */
     public function unverified(): static
     {
         return $this->state(fn (array $attributes) => [
-            'email_verified_at' => null,
+            'phone_verified_at' => null,
         ]);
     }
 }

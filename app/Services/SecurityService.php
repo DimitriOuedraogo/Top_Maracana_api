@@ -3,15 +3,12 @@
 namespace App\Services;
 
 use App\Exceptions\ApiException;
-use App\Mail\ResetPinMail;
 use App\Models\User;
 use App\Models\UserDevice;
+use App\Support\PhoneNumber;
 use App\Support\UserPresenter;
-use Illuminate\Mail\Mailable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -19,15 +16,20 @@ use Tymon\JWTAuth\Facades\JWTAuth;
 
 /**
  * Code secret (connexion et confirmation des actions sensibles), sessions et
- * appareils de confiance. Code secret, codes e-mail et jetons d'appareil ne sont stockés que hashés.
+ * appareils de confiance. Code secret, codes SMS et jetons d'appareil ne sont stockés que hashés.
  */
 class SecurityService
 {
+    public function __construct(
+        private SmsCodeService $sms
+    ) {
+    }
+
     /** Mauvais codes secrets avant blocage (connexion, changement de code et confirmation confondus) */
     public const MAX_PIN_ATTEMPTS = 5;
     public const PIN_LOCK_SECONDS = 900;
 
-    /** Mauvais codes e-mail avant invalidation du code */
+    /** Mauvais codes SMS avant invalidation du code */
     private const MAX_CODE_ATTEMPTS = 5;
 
     // ── Session ───────────────────────────────────────────────
@@ -152,17 +154,20 @@ class SecurityService
 
     public function forgotPin(User $user): array
     {
-        $code = self::generateCode();
+        // Ancien compte sans numéro (session ouverte avant le passage au téléphone)
+        if (!$user->phone) {
+            throw new ApiException('Aucun numéro de téléphone sur ce compte : impossible d\'envoyer un code.', 422, 'phone_missing');
+        }
 
-        $user->forceFill(['pin_reset_code' => Hash::make($code), 'pin_reset_expires_at' => now()->addMinutes(10)])->save();
-        RateLimiter::clear($this->codeFailuresKey($user));
+        $this->sms->send($user->phone, 'pin_reset', function (string $code) use ($user) {
+            $user->forceFill(['pin_reset_code' => Hash::make($code), 'pin_reset_expires_at' => now()->addMinutes(SmsCodeService::ttlMinutes())])->save();
+            RateLimiter::clear($this->codeFailuresKey($user));
+        }, $user->id);
 
-        self::sendCode($user, new ResetPinMail($user, $code), 'code secret oublié', $code);
-
-        return ['message' => 'Un code de vérification a été envoyé à ' . $user->email];
+        return ['message' => 'Un code de vérification a été envoyé au ' . PhoneNumber::mask($user->phone)];
     }
 
-    /** Code reçu par e-mail (connecté) → nouveau code secret, compteur d'erreurs et blocage remis à zéro */
+    /** Code reçu par SMS (connecté) → nouveau code secret, compteur d'erreurs et blocage remis à zéro */
     public function resetPin(User $user, string $code, string $pin): array
     {
         if ($user->pin_reset_code === null) {
@@ -173,7 +178,7 @@ class SecurityService
             throw ValidationException::withMessages(['code' => 'Code expiré. Demandez-en un nouveau.']);
         }
         if (!Hash::check($code, $user->pin_reset_code)) {
-            $failures = RateLimiter::hit($this->codeFailuresKey($user), 600);
+            $failures = RateLimiter::hit($this->codeFailuresKey($user), SmsCodeService::ttlMinutes() * 60);
             if ($failures >= self::MAX_CODE_ATTEMPTS) {
                 $user->forceFill(['pin_reset_code' => null, 'pin_reset_expires_at' => null])->save();
                 RateLimiter::clear($this->codeFailuresKey($user));
@@ -221,23 +226,6 @@ class SecurityService
     public static function revokeAllDevices(User $user): void
     {
         $user->devices()->active()->update(['revoked_at' => now()]);
-    }
-
-    // ── Codes e-mail ──────────────────────────────────────────
-
-    public static function generateCode(): string
-    {
-        return str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-    }
-
-    /** Envoie un code par e-mail ; en local, l'écrit aussi dans les logs (comptes de test sans vraie adresse) */
-    public static function sendCode(User $user, Mailable $mail, string $purpose, string $code): void
-    {
-        Mail::to($user->email)->send($mail);
-
-        if (app()->isLocal()) {
-            Log::info("Code « $purpose » pour {$user->email} : $code");
-        }
     }
 
     private function codeFailuresKey(User $user): string

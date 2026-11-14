@@ -6,7 +6,9 @@ use App\Models\GameMatch;
 use App\Models\Team;
 use App\Services\FcmService;
 use App\Services\NotificationService;
+use App\Notifications\ResultatMatch;
 use App\Support\MatchPresenter;
+use App\Support\SmsNotifications;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -41,6 +43,10 @@ class NotifyMatchCaptains implements ShouldQueue
         $score = MatchPresenter::score($match);
         $penalties = MatchPresenter::penalties($match);
         $line = "{$match->homeTeam->name} {$score['home']} – {$score['away']} {$match->awayTeam->name}";
+
+        if ($this->kind === self::MATCH_RESULT) {
+            SmsNotifications::toTeams('result', [$match->homeTeam, $match->awayTeam], fn () => new ResultatMatch($match));
+        }
 
         foreach ([
             [$match->homeTeam, $match->awayTeam, $score['home'], $score['away'], $penalties['home'] ?? null, $penalties['away'] ?? null],

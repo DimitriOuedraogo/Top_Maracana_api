@@ -24,4 +24,11 @@ return [
 
     // Plafond global de SMS envoyés par jour : au-delà, 503 sms_unavailable et alerte dans le journal
     'daily_limit' => (int) env('SMS_DAILY_LIMIT', 300),
+
+    // Notifications par SMS aux managers (payantes, en plus des push gratuits) : désactivées par défaut
+    'notifications' => [
+        'convocation' => (bool) env('SMS_NOTIFY_CONVOCATION', false),
+        'reminder'    => (bool) env('SMS_NOTIFY_REMINDER', false),
+        'result'      => (bool) env('SMS_NOTIFY_RESULT', false),
+    ],
 ];

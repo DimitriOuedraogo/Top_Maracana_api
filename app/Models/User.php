@@ -72,6 +72,12 @@ class User extends Authenticatable implements JWTSubject
     // Helper methods
     // -----------------------------------------------
 
+    /** SMS d'un utilisateur ($user->notify(...)) */
+    public function routeNotificationForAqilas(): ?string
+    {
+        return $this->phone;
+    }
+
     public function devices(): HasMany
     {
         return $this->hasMany(UserDevice::class);

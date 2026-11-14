@@ -8,7 +8,9 @@ use App\Models\Registration;
 use App\Models\User;
 use App\Services\FcmService;
 use App\Services\NotificationService;
+use App\Notifications\ConvocationMatch;
 use App\Support\FrenchDate;
+use App\Support\SmsNotifications;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -60,6 +62,10 @@ class NotifyCompetitionLaunched implements ShouldQueue
 
             $this->send($notifications, $fcm, $team->manager, "C'est parti !", $body,
                 ['competition_id' => $competition->id, 'team_id' => $team->id], 'team.' . $team->id);
+
+            if ($first) {
+                SmsNotifications::toTeams('convocation', [$team], fn () => new ConvocationMatch($first));
+            }
         }
 
         // ── Organisateur ──

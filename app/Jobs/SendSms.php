@@ -3,13 +3,15 @@
 namespace App\Jobs;
 
 use App\Services\Sms\SmsSender;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
  * Envoi d'un SMS en file d'attente. Une seule tentative : un SMS relancé serait payé deux fois.
+ * Contenu chiffré dans la file (le texte contient le code de vérification).
  */
-class SendSms implements ShouldQueue
+class SendSms implements ShouldQueue, ShouldBeEncrypted
 {
     use Queueable;
 

@@ -271,6 +271,33 @@ en local, le code n'apparaît dans le journal qu'avec `php artisan queue:work` l
 
 ⚠️ Ne pas déployer en production avec `SMS_DRIVER=log` : personne ne recevrait de code.
 
+### SMS par AQILAS
+
+`SMS_DRIVER=aqilas` envoie les SMS par l'agrégateur AQILAS (`app/Services/AqilasSmsService.php`).
+Configuration dans le `.env` (jamais dans le code ni dans un commit) :
+
+```
+AQILAS_API_TOKEN=...                 # fourni par AQILAS
+AQILAS_BASE_URL=https://www.aqilas.com/api/v1
+AQILAS_SENDER_ID=MARACANA            # une fois validé par AQILAS
+AQILAS_CREDIT_ALERT_THRESHOLD=5000   # alerte sous ce crédit (XOF)
+```
+
+1. `php artisan aqilas:sender-id MARACANA` : demande du Sender ID (3 à 11 caractères), validé à la main par AQILAS ;
+2. une fois validé : `AQILAS_SENDER_ID`, puis `SMS_DRIVER=aqilas` ;
+3. `php artisan aqilas:credit` : solde du compte.
+
+- Chaque SMS transmis est tracé dans `sms_logs` (coût, statut de remise, réponse brute, match ou équipe concerné).
+  Les codes de vérification y sont masqués (`votre code est ••••••`).
+- `aqilas:sync-statuses` (toutes les 10 min) met à jour les statuts `PENDING` des envois de moins de 48 h ;
+  `aqilas:credit` (toutes les heures) alerte une fois par jour sous le seuil (journal `critical` + notification
+  aux comptes `admin`). Les deux nécessitent `schedule:work`.
+- Les envois ne sont **jamais retentés** (un SMS relancé serait payé deux fois) ; les lectures (crédit, statuts) le sont.
+- Notifications SMS aux managers, **désactivées par défaut** (chaque SMS est payant, les push sont gratuits) :
+  `SMS_NOTIFY_CONVOCATION` (premier match et tours de phase finale), `SMS_NOTIFY_REMINDER` (veille à 18h),
+  `SMS_NOTIFY_RESULT` (résultat). Textes en alphabet GSM-7, un seul SMS (`App\Support\SmsText`).
+- Les tests n'envoient jamais de vrai SMS : toute requête HTTP non simulée échoue (`Http::preventStrayRequests()`).
+
 **Comptes créés avant le passage au téléphone** : `php artisan users:set-phone {email} {phone}`
 leur donne un numéro déjà vérifié (aucun SMS envoyé), en local comme en production.
 

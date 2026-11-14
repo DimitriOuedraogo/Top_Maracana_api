@@ -42,4 +42,14 @@ return [
         'android_channel' => env('FIREBASE_ANDROID_CHANNEL', 'maracana_channel'),
     ],
 
+    // Agrégateur SMS (utilisé quand SMS_DRIVER=aqilas). Le token ne s'écrit que dans le .env.
+    'aqilas' => [
+        'token'           => env('AQILAS_API_TOKEN'),
+        'base_url'        => env('AQILAS_BASE_URL', 'https://www.aqilas.com/api/v1'),
+        'sender_id'       => env('AQILAS_SENDER_ID'),
+        'timeout'         => (int) env('AQILAS_TIMEOUT', 15),
+        // Crédit (XOF) sous lequel aqilas:credit déclenche une alerte
+        'credit_alert_threshold' => (float) env('AQILAS_CREDIT_ALERT_THRESHOLD', 5000),
+    ],
+
 ];

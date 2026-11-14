@@ -9,10 +9,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Notifications\Notifiable;
 
 class Team extends Model
 {
-    use HasUuids;
+    use HasUuids, Notifiable;
 
     protected $keyType = 'string';
     public $incrementing = false;
@@ -35,6 +36,12 @@ class Team extends Model
     public function manager(): BelongsTo
     {
         return $this->belongsTo(User::class, 'manager_id');
+    }
+
+    /** SMS de l'équipe ($team->notify(...)) : numéro de son manager */
+    public function routeNotificationForAqilas(): ?string
+    {
+        return $this->manager?->phone;
     }
 
     public function players(): HasMany

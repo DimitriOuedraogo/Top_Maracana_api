@@ -10,3 +10,7 @@ Artisan::command('inspire', function () {
 
 // Rappels avant le match : nécessite `php artisan schedule:work` (ou le cron de schedule:run)
 Schedule::command('matches:send-reminders')->everyFiveMinutes()->withoutOverlapping();
+
+// AQILAS : statuts de remise et crédit, seulement quand le token est configuré
+Schedule::command('aqilas:sync-statuses')->everyTenMinutes()->withoutOverlapping()->when(fn () => filled(config('services.aqilas.token')));
+Schedule::command('aqilas:credit')->hourly()->when(fn () => filled(config('services.aqilas.token')));

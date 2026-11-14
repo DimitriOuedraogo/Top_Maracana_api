@@ -12,7 +12,9 @@ use App\Events\MatchClosed;
 use App\Events\ScoreUpdated;
 use App\Jobs\NotifyKnockoutStarted;
 use App\Jobs\NotifyMatchCaptains;
+use App\Notifications\ConvocationMatch;
 use App\Support\MatchPresenter;
+use App\Support\SmsNotifications;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -348,6 +350,9 @@ class KnockoutService
         foreach ($placements as $placement) {
             $created = GameMatch::create($placement + SchedulePlanner::calendarFields($start, $placement['match_date']));
             $createdMatches[] = $created->load(['homeTeam', 'awayTeam']);
+
+            SmsNotifications::toTeams('convocation', [$created->homeTeam, $created->awayTeam],
+                fn () => (new ConvocationMatch($created))->afterCommit());
         }
 
         $this->scheduler->refreshEndDate($competition);

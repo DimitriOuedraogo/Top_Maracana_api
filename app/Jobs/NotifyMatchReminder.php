@@ -6,7 +6,9 @@ use App\Models\GameMatch;
 use App\Models\Team;
 use App\Services\FcmService;
 use App\Services\NotificationService;
+use App\Notifications\RappelVeilleMatch;
 use App\Support\FrenchDate;
+use App\Support\SmsNotifications;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -45,6 +47,11 @@ class NotifyMatchReminder implements ShouldQueue
         $title = self::TITLES[$this->kind];
         $body = "{$match->homeTeam->name} contre {$match->awayTeam->name}, "
             . FrenchDate::day($match->match_date) . ' à ' . FrenchDate::time($match->match_time) . '.';
+
+        // SMS (payant, désactivé par défaut) seulement pour le rappel de la veille
+        if ($this->kind === self::DAY_BEFORE) {
+            SmsNotifications::toTeams('reminder', [$match->homeTeam, $match->awayTeam], fn () => new RappelVeilleMatch($match));
+        }
 
         // Un manager des deux équipes ne reçoit qu'un rappel
         foreach (collect([$match->homeTeam, $match->awayTeam])->unique('manager_id') as $team) {

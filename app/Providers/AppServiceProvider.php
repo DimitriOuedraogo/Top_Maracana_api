@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Services\Sms\AqilasSmsSender;
 use App\Services\Sms\LogSmsSender;
 use App\Services\Sms\SmsSender;
 use App\Support\PhoneNumber;
@@ -20,9 +21,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        // Pilote SMS choisi dans le .env (SMS_DRIVER) ; l'agrégateur s'ajoutera ici
-        $this->app->bind(SmsSender::class, fn () => match (config('sms.driver')) {
-            'log'   => new LogSmsSender(),
+        // Pilote SMS choisi dans le .env (SMS_DRIVER) : log (rien n'est envoyé) ou aqilas
+        $this->app->bind(SmsSender::class, fn ($app) => match (config('sms.driver')) {
+            'log'    => new LogSmsSender(),
+            'aqilas' => $app->make(AqilasSmsSender::class),
             default => throw new \InvalidArgumentException('Pilote SMS inconnu : ' . config('sms.driver')),
         });
     }

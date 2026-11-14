@@ -7,6 +7,8 @@ use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use App\Exceptions\ApiErrorResponse;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -66,6 +68,20 @@ return Application::configure(basePath: dirname(__DIR__))
                     'message' => $e->getMessage(),
                     'errors'  => $e->errors(),
                 ], $e->status);
+            }
+        });
+
+        // Route inconnue (dont un identifiant mal formé), méthode non autorisée… : même format
+        $exceptions->render(function (HttpExceptionInterface $e, Request $request) {
+            if ($request->is('api/*')) {
+                return ApiErrorResponse::fromHttp($e);
+            }
+        });
+
+        // Toute autre erreur : 500 server_error, sans détail technique hors mode debug
+        $exceptions->render(function (\Throwable $e, Request $request) {
+            if ($request->is('api/*')) {
+                return ApiErrorResponse::serverError($e);
             }
         });
     })->create();

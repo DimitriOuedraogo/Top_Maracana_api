@@ -250,10 +250,4 @@ class KnockoutController extends Controller
             return $this->handleException($e);
         }
     }
-
-    private function handleException(\Exception $e): JsonResponse
-    {
-        $code = in_array($e->getCode(), [400, 401, 403, 404, 422]) ? $e->getCode() : 500;
-        return response()->json(['success' => false, 'message' => $e->getMessage()], $code);
-    }
 }

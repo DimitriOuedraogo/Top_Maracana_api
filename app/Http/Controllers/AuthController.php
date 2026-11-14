@@ -11,7 +11,6 @@ use App\Http\Requests\VerifyResetCodeRequest;
 use App\Http\Requests\ResetPasswordRequest;
 use App\Http\Requests\VerifyDeviceRequest;
 use App\Http\Requests\ResendDeviceCodeRequest;
-use App\Exceptions\ApiException;
 use App\Models\User;
 use App\Services\AuthService;
 use Illuminate\Http\JsonResponse;
@@ -368,18 +367,5 @@ class AuthController extends Controller
         });
 
         return response()->json(['success' => true, 'message' => 'Token enregistré.']);
-    }
-
-    private function handleException(\Exception $e): JsonResponse
-    {
-        if ($e instanceof ApiException) {
-            return $e->render();
-        }
-
-        $code = in_array($e->getCode(), [400, 401, 403, 404, 422]) ? $e->getCode() : 500;
-        if ($code === 500) {
-            report($e); // visible dans storage/logs/laravel.log
-        }
-        return response()->json(['success' => false, 'code' => $code === 500 ? 'server_error' : 'error', 'message' => $e->getMessage()], $code);
     }
 }

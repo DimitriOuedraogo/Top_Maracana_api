@@ -917,7 +917,7 @@ class MatchCenterTest extends TestCase
 
         foreach ([User::find(Team::find($match->away_team_id)->manager_id), $this->organizer] as $stranger) {
             $this->getJson("/api/teams/{$team->id}/stats", $this->as($stranger))->assertForbidden()
-                ->assertExactJson(['success' => false, 'message' => 'Action non autorisée.']);
+                ->assertExactJson(['success' => false, 'code' => 'forbidden', 'message' => 'Action non autorisée.']);
         }
 
         foreach (['00000000-0000-0000-0000-000000000000', 'pas-un-uuid'] as $unknown) {

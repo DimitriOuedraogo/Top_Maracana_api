@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\Competitions\StoreCompetitionRequest;
 use App\Http\Requests\Competitions\UpdateCompetitionRequest;
-use App\Exceptions\ApiException;
 use App\Http\Requests\Competitions\UploadPosterRequest;
 use App\Http\Requests\Competitions\UpdateAwardsRequest;
 use App\Services\CompetitionFinisher;
@@ -910,15 +909,5 @@ class CompetitionController extends Controller
         } catch (\Exception $e) {
             return $this->handleException($e);
         }
-    }
-
-    private function handleException(\Exception $e): JsonResponse
-    {
-        if ($e instanceof ApiException) {
-            return $e->render();
-        }
-
-        $code = in_array($e->getCode(), [400, 401, 403, 404, 422]) ? $e->getCode() : 500;
-        return response()->json(['success' => false, 'message' => $e->getMessage()], $code);
     }
 }

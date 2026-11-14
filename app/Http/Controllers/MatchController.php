@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Exceptions\ApiException;
 use App\Models\GameMatch;
 use Illuminate\Http\JsonResponse;
 use App\Http\Requests\Matches\AddCardRequest;
@@ -513,15 +512,5 @@ class MatchController extends Controller
         } catch (\Exception $e) {
             return $this->handleException($e);
         }
-    }
-
-    private function handleException(\Exception $e): JsonResponse
-    {
-        if ($e instanceof ApiException) {
-            return $e->render();
-        }
-
-        $code = in_array($e->getCode(), [400, 401, 403, 404, 422]) ? $e->getCode() : 500;
-        return response()->json(['success' => false, 'message' => $e->getMessage()], $code);
     }
 }

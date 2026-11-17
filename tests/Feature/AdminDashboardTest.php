@@ -80,7 +80,7 @@ class AdminDashboardTest extends TestCase
 
     // ── Accès ─────────────────────────────────────────────────
 
-    public function test_acces_reserve_aux_admins_avec_double_authentification(): void
+    public function test_acces_reserve_aux_admins(): void
     {
         $this->get('/admin')->assertRedirect('/admin/login');
 
@@ -88,9 +88,10 @@ class AdminDashboardTest extends TestCase
         $this->member->forceFill(['email' => 'awa@test.com', 'password' => Hash::make('mot-de-passe-solide')])->save();
         $this->actingAsWeb($this->member)->get('/admin')->assertForbidden();
 
-        // Admin sans Google Authenticator : configuration obligatoire avant tout
-        $newAdmin = User::forceCreate(['name' => 'Nouveau', 'email' => 'nouveau@top-maracana.test', 'password' => Hash::make('mot-de-passe-solide'), 'role' => 'admin']);
-        $this->actingAsWeb($newAdmin)->get('/admin/users')->assertRedirect('/admin/multi-factor-authentication/set-up');
+        // Pour l'instant (ADMIN_MFA=false) : e-mail + mot de passe suffisent, pas de Google Authenticator
+        $this->assertFalse(config('admin.mfa'));
+        $newAdmin = User::forceCreate(['name' => 'Nouveau', 'email' => 'nouveau@top-maracana.test', 'password' => Hash::make('abc123'), 'role' => 'admin']);
+        $this->actingAsWeb($newAdmin)->get('/admin/users')->assertOk();
 
         $this->asAdmin()->get('/admin')->assertOk();
         $this->get('/admin/users')->assertOk();
@@ -103,19 +104,19 @@ class AdminDashboardTest extends TestCase
     public function test_commande_de_creation_d_un_admin(): void
     {
         $this->artisan('admin:create', ['email' => 'support@top-maracana.test', '--name' => 'Support'])
-            ->expectsQuestion('Mot de passe (12 caractères minimum)', 'court')
-            ->expectsQuestion('Confirmez le mot de passe', 'court')
-            ->expectsOutput('Le mot de passe doit contenir au moins 12 caractères.')
+            ->expectsQuestion('Mot de passe (6 caractères minimum)', 'abc12')
+            ->expectsQuestion('Confirmez le mot de passe', 'abc12')
+            ->expectsOutput('Le mot de passe doit contenir au moins 6 caractères.')
             ->assertFailed();
 
         $this->artisan('admin:create', ['email' => 'Support@Top-Maracana.test', '--name' => 'Support'])
-            ->expectsQuestion('Mot de passe (12 caractères minimum)', 'un-mot-de-passe-long')
-            ->expectsQuestion('Confirmez le mot de passe', 'un-mot-de-passe-long')
+            ->expectsQuestion('Mot de passe (6 caractères minimum)', 'abc123')
+            ->expectsQuestion('Confirmez le mot de passe', 'abc123')
             ->assertSuccessful();
 
         $support = User::where('email', 'support@top-maracana.test')->sole();
         $this->assertSame('admin', $support->role);
-        $this->assertTrue(Hash::check('un-mot-de-passe-long', $support->password));
+        $this->assertTrue(Hash::check('abc123', $support->password));
         $this->assertTrue($support->canAccessPanel(Filament::getPanel('admin')));
     }
 

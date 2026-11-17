@@ -315,11 +315,12 @@ leur donne un numéro déjà vérifié (aucun SMS envoyé), en local comme en pr
 
 Panneau web [Filament](https://filamentphp.com) dans le même projet : `http://localhost:8000/admin`.
 
-**Connexion** : e-mail + mot de passe, puis **Google Authenticator obligatoire** (configuré à la première
-connexion, codes de secours fournis). Réservé aux comptes `admin` non bloqués ; aucun admin ne se crée depuis l'app :
+**Connexion** : e-mail + mot de passe (6 caractères minimum, `ADMIN_PASSWORD_MIN_LENGTH`). Réservé aux comptes
+`admin` non bloqués ; aucun admin ne se crée depuis l'app. ⚠️ Avant la mise en production : `ADMIN_MFA=true`
+(Google Authenticator obligatoire, configuré à la première connexion) et un mot de passe plus long.
 
 ```bash
-php artisan admin:create ton@email.com --name="Ton nom"   # demande le mot de passe (12 caractères min.)
+php artisan admin:create ton@email.com --name="Ton nom"   # demande le mot de passe (6 caractères min.)
 ```
 
 | Page | Contenu |

@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Validator;
 
 /**
  * Crée (ou promeut) un compte admin du tableau de bord /admin. Seul moyen de créer un admin :
- * jamais depuis l'app. Google Authenticator est configuré à la première connexion.
+ * jamais depuis l'app. Si ADMIN_MFA=true, Google Authenticator est configuré à la première connexion.
  */
 class CreateAdmin extends Command
 {
@@ -20,15 +20,16 @@ class CreateAdmin extends Command
     public function handle(): int
     {
         $email = mb_strtolower(trim($this->argument('email') ?? (string) $this->ask('E-mail')));
-        $password = (string) $this->secret('Mot de passe (12 caractères minimum)');
+        $min = (int) config('admin.password_min_length');
+        $password = (string) $this->secret("Mot de passe ($min caractères minimum)");
         $confirmation = (string) $this->secret('Confirmez le mot de passe');
 
         $validator = Validator::make(
             ['email' => $email, 'password' => $password, 'password_confirmation' => $confirmation],
-            ['email' => 'required|email', 'password' => 'required|string|min:12|confirmed'],
+            ['email' => 'required|email', 'password' => "required|string|min:$min|confirmed"],
             [
                 'email.email'        => 'E-mail invalide.',
-                'password.min'       => 'Le mot de passe doit contenir au moins 12 caractères.',
+                'password.min'       => "Le mot de passe doit contenir au moins $min caractères.",
                 'password.confirmed' => 'Les deux mots de passe ne correspondent pas.',
             ]
         );
@@ -52,7 +53,8 @@ class CreateAdmin extends Command
             'password' => Hash::make($password),
         ])->save();
 
-        $this->info("Admin prêt : $email. Connectez-vous sur " . url('/admin') . ' et configurez Google Authenticator.');
+        $this->info("Admin prêt : $email. Connectez-vous sur " . url('/admin')
+            . (config('admin.mfa') ? ' et configurez Google Authenticator.' : '.'));
 
         return self::SUCCESS;
     }

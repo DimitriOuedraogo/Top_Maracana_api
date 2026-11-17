@@ -21,13 +21,20 @@ use Illuminate\Session\Middleware\StartSession;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 /**
- * Tableau de bord admin (/admin) : e-mail + mot de passe, puis Google Authenticator obligatoire.
+ * Tableau de bord admin (/admin) : e-mail + mot de passe ; Google Authenticator en plus si ADMIN_MFA=true.
  * Accès réservé aux comptes admin non bloqués (User::canAccessPanel), créés par php artisan admin:create.
  */
 class AdminPanelProvider extends PanelProvider
 {
     public function panel(Panel $panel): Panel
     {
+        // Double authentification (Google Authenticator) : désactivée pour l'instant, à réactiver avant la production
+        if (config('admin.mfa')) {
+            $panel->multiFactorAuthentication([
+                AppAuthentication::make()->recoverable()->brandName('Top Maracana'),
+            ], isRequired: true);
+        }
+
         return $panel
             ->default()
             ->id('admin')
@@ -36,9 +43,6 @@ class AdminPanelProvider extends PanelProvider
             ->authGuard('web')
             ->login()
             ->profile(isSimple: false)
-            ->multiFactorAuthentication([
-                AppAuthentication::make()->recoverable()->brandName('Top Maracana'),
-            ], isRequired: true)
             ->colors([
                 'primary' => Color::Green,
             ])

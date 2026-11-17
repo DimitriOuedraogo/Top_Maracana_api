@@ -6,6 +6,7 @@ use App\Filament\Resources\SmsLogs\Pages\ListSmsLogs;
 use App\Filament\Resources\SmsLogs\Tables\SmsLogsTable;
 use App\Models\SmsLog;
 use BackedEnum;
+use UnitEnum;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
@@ -23,7 +24,9 @@ class SmsLogResource extends Resource
 
     protected static ?string $navigationLabel = 'SMS';
 
-    protected static ?int $navigationSort = 3;
+    protected static string|UnitEnum|null $navigationGroup = 'SMS';
+
+    protected static ?int $navigationSort = 1;
 
     public static function table(Table $table): Table
     {

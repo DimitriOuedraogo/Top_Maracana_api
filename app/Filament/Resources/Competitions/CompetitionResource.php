@@ -9,7 +9,9 @@ use App\Filament\Resources\Competitions\RelationManagers\RegistrationsRelationMa
 use App\Filament\Resources\Competitions\Schemas\CompetitionInfolist;
 use App\Filament\Resources\Competitions\Tables\CompetitionsTable;
 use App\Models\Competition;
+use App\Services\Admin\SystemHealth;
 use BackedEnum;
+use UnitEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -26,9 +28,28 @@ class CompetitionResource extends Resource
 
     protected static ?string $navigationLabel = 'Compétitions';
 
-    protected static ?int $navigationSort = 2;
+    protected static string|UnitEnum|null $navigationGroup = 'Modération';
+
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $recordTitleAttribute = 'name';
+
+    public static function getNavigationBadge(): ?string
+    {
+        $count = SystemHealth::competitionsToVerify()->count();
+
+        return $count ? (string) $count : null;
+    }
+
+    public static function getNavigationBadgeColor(): ?string
+    {
+        return 'warning';
+    }
+
+    public static function getNavigationBadgeTooltip(): ?string
+    {
+        return 'Tournois à vérifier';
+    }
 
     public static function infolist(Schema $schema): Schema
     {

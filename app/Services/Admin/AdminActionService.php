@@ -4,6 +4,7 @@ namespace App\Services\Admin;
 
 use App\Models\AdminAction;
 use App\Models\Competition;
+use App\Models\FailedJob;
 use App\Models\SmsMessage;
 use App\Models\User;
 use App\Services\FcmService;
@@ -11,6 +12,7 @@ use App\Services\NotificationService;
 use App\Services\SecurityService;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -128,6 +130,25 @@ class AdminActionService
         });
 
         $this->notifyOrganizer($competition, 'Tournoi de nouveau visible', "Ton tournoi {$competition->name} est de nouveau visible par tous.");
+    }
+
+    // ── Tâches en échec ───────────────────────────────────────
+
+    /** Remise dans la file d'attente (jamais pour un SMS de code : expiré et payé à chaque envoi) */
+    public function retryFailedJob(User $admin, FailedJob $job): void
+    {
+        if (!$job->isRetryable()) {
+            throw ValidationException::withMessages(['job' => 'Un SMS de code ne se relance pas : il a expiré, et l\'utilisateur peut en redemander un depuis l\'app.']);
+        }
+
+        $this->run($admin, 'job_retried', $job, ['job' => $job->jobClass(), 'error' => $job->errorSummary()],
+            fn () => Artisan::call('queue:retry', ['id' => [$job->uuid]]));
+    }
+
+    public function deleteFailedJob(User $admin, FailedJob $job): void
+    {
+        $this->run($admin, 'job_deleted', $job, ['job' => $job->jobClass(), 'error' => $job->errorSummary()],
+            fn () => Artisan::call('queue:forget', ['id' => $job->uuid]));
     }
 
     // ── Outils ────────────────────────────────────────────────

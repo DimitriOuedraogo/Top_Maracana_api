@@ -13,6 +13,8 @@ use Illuminate\Support\Facades\Log;
 /** SMS du jour et du mois, coût, taux d'échec et crédit AQILAS (mis en cache 10 minutes) */
 class SmsStatsOverview extends StatsOverviewWidget
 {
+    protected ?string $pollingInterval = '30s';
+
     protected static ?int $sort = 2;
 
     protected ?string $heading = 'SMS';

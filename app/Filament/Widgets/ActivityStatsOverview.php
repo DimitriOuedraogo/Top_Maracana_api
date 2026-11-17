@@ -11,6 +11,8 @@ use Filament\Widgets\StatsOverviewWidget\Stat;
 /** Vue d'ensemble : utilisateurs, tournois, matchs du jour */
 class ActivityStatsOverview extends StatsOverviewWidget
 {
+    protected ?string $pollingInterval = '30s';
+
     protected static ?int $sort = 1;
 
     protected ?string $heading = 'Activité';

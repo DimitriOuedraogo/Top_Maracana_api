@@ -23,6 +23,8 @@ class AdminAction extends Model
         'competition_unverified' => 'Vérification retirée',
         'competition_hidden'     => 'Compétition masquée',
         'competition_unhidden'   => 'Compétition réaffichée',
+        'job_retried'            => 'Tâche relancée',
+        'job_deleted'            => 'Tâche supprimée',
     ];
 
     protected $fillable = ['admin_id', 'action', 'subject_type', 'subject_id', 'subject_label', 'details', 'ip'];

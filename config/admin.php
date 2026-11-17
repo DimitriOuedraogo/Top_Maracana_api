@@ -10,4 +10,21 @@ return [
 
     // Longueur minimale du mot de passe d'un admin (php artisan admin:create)
     'password_min_length' => (int) env('ADMIN_PASSWORD_MIN_LENGTH', 6),
+
+    // Seuils d'alerte de la page « Santé du système » et du bandeau d'alertes
+    'health' => [
+        // Une tâche qui attend depuis plus longtemps : queue:work est probablement arrêté
+        'queue_stalled_minutes' => 5,
+        // Rappels de match non lancés depuis plus longtemps : schedule:work est probablement arrêté
+        'scheduler_late_minutes' => 15,
+        // SMS non remis sur 24 h : alerte à partir de ce nombre ET de ce pourcentage
+        'sms_failure_min_count' => 3,
+        'sms_failure_rate_percent' => 30,
+    ],
+
+    // Match programmé dont le coup d'envoi est dépassé de plus de N minutes : « En retard »
+    'late_match_minutes' => 15,
+
+    // Inscription en attente depuis plus de N jours : signalée dans la modération
+    'stale_registration_days' => 3,
 ];

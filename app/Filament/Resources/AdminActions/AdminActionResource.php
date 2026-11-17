@@ -5,6 +5,7 @@ namespace App\Filament\Resources\AdminActions;
 use App\Filament\Resources\AdminActions\Pages\ListAdminActions;
 use App\Models\AdminAction;
 use BackedEnum;
+use UnitEnum;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -22,7 +23,9 @@ class AdminActionResource extends Resource
 
     protected static ?string $navigationLabel = 'Journal des actions';
 
-    protected static ?int $navigationSort = 4;
+    protected static string|UnitEnum|null $navigationGroup = 'Comptes';
+
+    protected static ?int $navigationSort = 2;
 
     public static function table(Table $table): Table
     {

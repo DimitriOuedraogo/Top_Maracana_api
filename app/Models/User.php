@@ -133,6 +133,12 @@ class User extends Authenticatable implements JWTSubject, FilamentUser, HasAppAu
         return $this->hasMany(Competition::class, 'organizer_id');
     }
 
+    /** Corrections de résultats qu'il a faites */
+    public function corrections(): HasMany
+    {
+        return $this->hasMany(MatchCorrection::class);
+    }
+
     /** SMS transmis à son numéro */
     public function smsLogs(): HasMany
     {

@@ -323,13 +323,20 @@ Panneau web [Filament](https://filamentphp.com) dans le même projet : `http://l
 php artisan admin:create ton@email.com --name="Ton nom"   # demande le mot de passe (6 caractères min.)
 ```
 
-| Page | Contenu |
-|---|---|
-| Tableau de bord | Utilisateurs, tournois en cours, matchs du jour, SMS (jour, mois, coût, échecs), crédit AQILAS, courbes sur 30 jours |
-| Utilisateurs | Recherche nom / numéro / e-mail ; fiche (téléphones, équipes, tournois, SMS reçus) ; actions : bloquer / débloquer, débloquer le code secret, révoquer les téléphones, corriger le numéro, remettre à zéro le compteur SMS |
-| Compétitions | Vérifier (badge `is_verified` dans l'app), masquer avec un motif (organisateur prévenu) / réafficher ; inscriptions et matchs |
-| SMS | Chaque SMS transmis à AQILAS : statut, coût, erreur ; filtres par statut, type, période |
-| Journal des actions | Qui a fait quoi, quand, sur quel élément (lecture seule) |
+| Menu | Page | Contenu |
+|---|---|---|
+| — | Tableau de bord | **Bandeau d'alertes** (file d'attente bloquée, planificateur arrêté, tâches en échec, SMS rejetés, crédit bas, tournois à vérifier), indicateurs, courbes 30 jours, **activité récente** (rafraîchie toutes les 30 s) |
+| Supervision | Matchs | Onglets **En direct** (score, minute, rafraîchi toutes les 10 s), **Aujourd'hui** (badge « En retard »), Tous |
+| Supervision | Santé du système | File d'attente (alerte au-delà de 5 min), dernier passage de chaque tâche planifiée, SMS non remis, **tâches en échec** : relancer (sauf SMS de code) ou supprimer |
+| Modération | Compétitions | Onglets Toutes / **À vérifier** (compteur dans le menu) / Masquées ; vérifier, masquer avec un motif, réafficher |
+| Modération | Inscriptions | Toutes, en attente, **en attente depuis plus de 3 jours** |
+| Modération | Corrections de résultats | Score avant → après, par organisateur ; **organisateurs qui corrigent le plus** (30 jours) |
+| Comptes | Utilisateurs | Recherche nom / numéro / e-mail ; fiche (téléphones, équipes, tournois, SMS reçus) ; bloquer, débloquer le code secret, révoquer les téléphones, corriger le numéro, remettre à zéro le compteur SMS |
+| Comptes | Journal des actions | Qui a fait quoi, quand, sur quel élément (lecture seule) |
+| SMS | SMS | Chaque SMS transmis à AQILAS : statut, coût, erreur |
+
+Seuils d'alerte : `config/admin.php`. Le suivi du planificateur repose sur le dernier passage enregistré par
+chaque tâche (`routes/console.php`) : sans `schedule:work`, la page Santé et le bandeau le signalent.
 
 Effets côté API :
 - **compte bloqué** : `403 account_blocked` sur toute requête avec son jeton, à la connexion, à l'empreinte ;

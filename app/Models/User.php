@@ -2,6 +2,12 @@
 
 namespace App\Models;
 
+use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthentication;
+use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthenticationRecovery;
+use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
+use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthenticationRecovery;
+use Filament\Models\Contracts\FilamentUser;
+use Filament\Panel;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Tymon\JWTAuth\Contracts\JWTSubject;
@@ -11,10 +17,11 @@ use App\Models\AppNotification;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 
-class User extends Authenticatable implements JWTSubject
+class User extends Authenticatable implements JWTSubject, FilamentUser, HasAppAuthentication, HasAppAuthenticationRecovery
 {
     use Notifiable;
     use HasUuids;
+    use InteractsWithAppAuthentication, InteractsWithAppAuthenticationRecovery;
 
     protected $keyType = 'string';
     public $incrementing = false;
@@ -43,6 +50,7 @@ class User extends Authenticatable implements JWTSubject
     protected $casts = [
         'email_verified_at' => 'datetime',
         'phone_verified_at' => 'datetime',
+        'blocked_at' => 'datetime',
         'phone_verification_expires_at' => 'datetime',
         'password_reset_expires_at' => 'datetime',
         'pin_locked_until' => 'datetime',
@@ -88,6 +96,17 @@ class User extends Authenticatable implements JWTSubject
         return $this->pin_hash !== null;
     }
 
+    /** Tableau de bord /admin : comptes admin avec e-mail, non bloqués (connexion e-mail + mot de passe + Google Authenticator) */
+    public function canAccessPanel(Panel $panel): bool
+    {
+        return $this->isAdmin() && !$this->isBlocked() && filled($this->email) && filled($this->password);
+    }
+
+    public function isBlocked(): bool
+    {
+        return $this->blocked_at !== null;
+    }
+
     public function isAdmin(): bool
     {
         return $this->role === 'admin';
@@ -106,6 +125,18 @@ class User extends Authenticatable implements JWTSubject
     public function hasVerifiedPhone(): bool
     {
         return !is_null($this->phone_verified_at);
+    }
+
+    /** Compétitions dont il est l'organisateur */
+    public function organizedCompetitions(): HasMany
+    {
+        return $this->hasMany(Competition::class, 'organizer_id');
+    }
+
+    /** SMS transmis à son numéro */
+    public function smsLogs(): HasMany
+    {
+        return $this->hasMany(SmsLog::class, 'recipient', 'phone');
     }
 
     public function teams(): HasMany

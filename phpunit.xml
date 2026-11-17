@@ -36,6 +36,12 @@
         <env name="DB_PASSWORD" value="secret"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
+        <env name="SMS_DRIVER" value="log"/>
+        <env name="AQILAS_API_TOKEN" value=""/>
+        <env name="AQILAS_SENDER_ID" value=""/>
+        <env name="SMS_NOTIFY_CONVOCATION" value="false"/>
+        <env name="SMS_NOTIFY_REMINDER" value="false"/>
+        <env name="SMS_NOTIFY_RESULT" value="false"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>

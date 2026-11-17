@@ -311,6 +311,35 @@ leur donne un numéro déjà vérifié (aucun SMS envoyé), en local comme en pr
 
 ---
 
+## Tableau de bord admin (`/admin`)
+
+Panneau web [Filament](https://filamentphp.com) dans le même projet : `http://localhost:8000/admin`.
+
+**Connexion** : e-mail + mot de passe, puis **Google Authenticator obligatoire** (configuré à la première
+connexion, codes de secours fournis). Réservé aux comptes `admin` non bloqués ; aucun admin ne se crée depuis l'app :
+
+```bash
+php artisan admin:create ton@email.com --name="Ton nom"   # demande le mot de passe (12 caractères min.)
+```
+
+| Page | Contenu |
+|---|---|
+| Tableau de bord | Utilisateurs, tournois en cours, matchs du jour, SMS (jour, mois, coût, échecs), crédit AQILAS, courbes sur 30 jours |
+| Utilisateurs | Recherche nom / numéro / e-mail ; fiche (téléphones, équipes, tournois, SMS reçus) ; actions : bloquer / débloquer, débloquer le code secret, révoquer les téléphones, corriger le numéro, remettre à zéro le compteur SMS |
+| Compétitions | Vérifier (badge `is_verified` dans l'app), masquer avec un motif (organisateur prévenu) / réafficher ; inscriptions et matchs |
+| SMS | Chaque SMS transmis à AQILAS : statut, coût, erreur ; filtres par statut, type, période |
+| Journal des actions | Qui a fait quoi, quand, sur quel élément (lecture seule) |
+
+Effets côté API :
+- **compte bloqué** : `403 account_blocked` sur toute requête avec son jeton, à la connexion, à l'empreinte ;
+  « code oublié » lui répond comme à un numéro inconnu (aucun SMS) ;
+- **compétition masquée** : absente de `GET /competitions`, `GET /competitions/{id}` en 404 sauf pour son organisateur.
+
+Les fichiers CSS / JS de Filament (`public/css|js/filament`) ne sont pas versionnés : `composer install`
+les génère (`filament:upgrade`), sinon `php artisan filament:assets`.
+
+---
+
 ## Endpoints
 
 ### Authentification

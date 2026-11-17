@@ -41,6 +41,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Actions sensibles : X-Confirm-Pin ou X-Device-Token exigé (config security.confirm_actions)
         $middleware->alias(['confirm' => \App\Http\Middleware\ConfirmSensitiveAction::class]);
+
+        // Compte bloqué depuis le tableau de bord admin : 403 account_blocked sur toute requête avec son jeton
+        $middleware->api(append: [\App\Http\Middleware\EnsureAccountNotBlocked::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
           $exceptions->render(function (AuthenticationException $e, Request $request) {

@@ -45,7 +45,8 @@ class CompetitionService
     {
         $competition = $this->competitionRepository->findById($id);
 
-        if (!$competition) {
+        // Masquée par un admin : seul son organisateur la voit encore
+        if (!$competition || ($competition->hidden_at && $competition->organizer_id !== auth('api')->id())) {
             throw new \Exception('Compétition introuvable.', 404);
         }
 

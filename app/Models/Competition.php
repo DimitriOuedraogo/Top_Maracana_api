@@ -56,13 +56,14 @@ class Competition extends Model
         'end_date' => 'date',
         'registration_fee' => 'decimal:2',
         'is_verified' => 'boolean',
+        'hidden_at' => 'datetime',
         'knockout_matches_per_day' => 'integer',
         'has_third_place' => 'boolean',
         'prizes' => 'array',
     ];
 
     protected $hidden = [
-        'is_verified',
+        'hidden_reason',
         'created_at',
         'updated_at',
         'poster_image',

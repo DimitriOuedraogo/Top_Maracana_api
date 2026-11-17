@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\ApiException;
+use App\Http\Middleware\EnsureAccountNotBlocked;
 use App\Models\User;
 use App\Models\UserDevice;
 use App\Support\PhoneNumber;
@@ -40,6 +41,10 @@ class SecurityService
      */
     public function startSession(User $user, ?UserDevice $device, ?string $deviceName, string $message = 'Connexion réussie.'): array
     {
+        if ($user->isBlocked()) {
+            throw EnsureAccountNotBlocked::exception();
+        }
+
         $token = Str::random(64);
 
         if ($device) {

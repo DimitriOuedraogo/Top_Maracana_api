@@ -18,6 +18,7 @@ class CompetitionRepository
     {
         return Competition::with(['organizer', 'days', 'timeSlots'])
             ->whereIn('status', ['registration_open', 'ongoing', 'finished'])
+            ->whereNull('hidden_at') // masquée par un admin
             ->latest()
             ->paginate($perPage);
     }

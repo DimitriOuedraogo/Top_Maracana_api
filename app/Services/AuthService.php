@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\ApiException;
+use App\Http\Middleware\EnsureAccountNotBlocked;
 use App\Models\User;
 use App\Repositories\AuthRepository;
 use App\Support\PhoneNumber;
@@ -151,6 +152,9 @@ class AuthService
         if ($user->phone_verified_at) {
             throw new ApiException('Ce numéro est déjà vérifié.', 400, 'already_verified');
         }
+        if ($user->isBlocked()) {
+            throw EnsureAccountNotBlocked::exception();
+        }
 
         $this->sendVerificationCode($user);
 
@@ -175,6 +179,11 @@ class AuthService
             $e = $this->security->pinException($failure, 401);
             $this->logLocal($user->phone, "code secret refusé ({$e->status()} {$e->errorCode}), aucun SMS envoyé");
             throw $e;
+        }
+
+        // Compte suspendu : refusé avant tout SMS
+        if ($user->isBlocked()) {
+            throw EnsureAccountNotBlocked::exception();
         }
 
         // Plus d'envoi automatique : le code se redemande par /auth/resend-verification
@@ -290,7 +299,9 @@ class AuthService
      */
     public function forgotPassword(string $phone): array
     {
+        // Compte suspendu : traité comme un numéro sans compte (même réponse, aucun SMS payé)
         $user = $this->authRepository->findByPhone($phone);
+        $user = $user?->isBlocked() ? null : $user;
 
         $this->sms->send($phone, 'reset', $user ? function (string $code) use ($user) {
             $this->authRepository->setPasswordResetCode($user, Hash::make($code), SmsCodeService::ttlMinutes());

@@ -106,6 +106,7 @@ class CompetitionService
         if ($competition->organizer_id !== Auth::id()) {
             throw new \Exception('Action non autorisée.', 403);
         }
+        $competition->ensureNotSuspended();
 
         // On empêche l'organisateur de changer le status manuellement
         unset($data['status']);
@@ -211,6 +212,7 @@ class CompetitionService
         if ($competition->organizer_id !== Auth::id()) {
             throw new \Exception('Action non autorisée.', 403);
         }
+        $competition->ensureNotSuspended();
 
         if ($competition->status !== 'draft') {
             throw new \Exception('Seules les compétitions en brouillon peuvent être publiées.', 400);

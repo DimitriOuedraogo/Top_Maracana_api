@@ -49,6 +49,8 @@ final class MatchPresenter
             'match_date'     => $match->match_date?->toDateString(),
             'match_time'     => $match->match_time,
             'status'         => $match->status,
+            'status_reason'  => $match->status_reason,
+            'forfeit_winner_id' => $match->forfeit_winner_id,
             'started_at'     => self::date($match->started_at),
             'current_minute' => $match->currentMinute(),
             'home_team'      => self::team($match->homeTeam),
@@ -65,6 +67,8 @@ final class MatchPresenter
             'match_id'       => $match->id,
             'competition_id' => $match->competition_id,
             'status'         => $match->status,
+            'status_reason'  => $match->status_reason,
+            'forfeit_winner_id' => $match->forfeit_winner_id,
             'started_at'     => self::date($match->started_at),
             'current_minute' => $match->currentMinute(),
             'score'          => self::score($match),
@@ -86,8 +90,17 @@ final class MatchPresenter
     }
 
     /** @return array{home: int, away: int} calculé à partir des buts */
+    /** Score réglementaire d'un forfait */
+    public const FORFEIT_SCORE = 3;
+
     public static function score(GameMatch $match): array
     {
+        if ($match->forfeit_winner_id) {
+            $homeWins = $match->forfeit_winner_id === $match->home_team_id;
+
+            return ['home' => $homeWins ? self::FORFEIT_SCORE : 0, 'away' => $homeWins ? 0 : self::FORFEIT_SCORE];
+        }
+
         $goals = $match->relationLoaded('goals') ? $match->goals : $match->goals()->get();
 
         return [

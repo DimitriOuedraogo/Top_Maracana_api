@@ -17,7 +17,7 @@ class MatchesRelationManager extends RelationManager
 
     public function isReadOnly(): bool
     {
-        return true;
+        return false; // décisions admin sur les matchs (aucune création ni modification directe)
     }
 
     public function table(Table $table): Table
@@ -33,9 +33,11 @@ class MatchesRelationManager extends RelationManager
                     ->state(fn ($record) => in_array($record->status, ['ongoing', 'played'], true)
                         ? implode(' - ', MatchPresenter::score($record)) : '—'),
                 TextColumn::make('awayTeam.name')->label('Extérieur'),
-                TextColumn::make('status')->label('Statut')->badge()
-                    ->formatStateUsing(fn (string $state) => ['scheduled' => 'Programmé', 'ongoing' => 'En cours', 'played' => 'Joué', 'postponed' => 'Reporté'][$state] ?? $state),
+                TextColumn::make('status')->label('Statut')->html()->state(fn ($record) => \App\Filament\Support\Ui::matchStatus($record))
+                    ->description(fn ($record) => $record->status_reason),
             ])
-            ->defaultSort('match_date');
+            ->recordActions([\App\Filament\Support\MatchActions::make()])
+            ->defaultSort('match_date')
+            ->poll('15s');
     }
 }

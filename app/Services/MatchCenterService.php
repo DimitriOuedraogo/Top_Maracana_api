@@ -302,6 +302,8 @@ class MatchCenterService
             throw new \Exception('Seul l\'organisateur peut gérer ce match.', 403);
         }
 
+        $match->ensureEditableByOrganizer();
+
         return $match;
     }
 

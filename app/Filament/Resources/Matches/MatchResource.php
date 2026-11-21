@@ -34,7 +34,7 @@ class MatchResource extends Resource
 
     protected static ?string $slug = 'matchs';
 
-    public const STATUSES = ['scheduled' => 'Programmé', 'ongoing' => 'En cours', 'played' => 'Terminé', 'postponed' => 'Reporté'];
+    public const STATUSES = ['scheduled' => 'Programmé', 'ongoing' => 'En cours', 'played' => 'Terminé', 'postponed' => 'Reporté', 'cancelled' => 'Annulé'];
 
     public static function getNavigationBadge(): ?string
     {
@@ -76,9 +76,11 @@ class MatchResource extends Resource
                     ->state(fn (GameMatch $record) => in_array($record->status, ['ongoing', 'played'], true) ? implode(' - ', MatchPresenter::score($record)) : '—'),
                 TextColumn::make('awayTeam.name')->label('Extérieur')->searchable()->weight('bold'),
                 ImageColumn::make('away_avatar')->label('')->circular()->imageSize(28)->state(fn (GameMatch $record) => Ui::teamAvatarUrl($record->awayTeam)),
-                TextColumn::make('status')->label('Statut')->html()->state(fn (GameMatch $record) => Ui::matchStatus($record)),
+                TextColumn::make('status')->label('Statut')->html()->state(fn (GameMatch $record) => Ui::matchStatus($record))
+                    ->description(fn (GameMatch $record) => $record->status_reason),
             ])
             ->defaultSort('match_date')
+            ->recordActions([\App\Filament\Support\MatchActions::make()])
             ->filters([
                 SelectFilter::make('competition_id')->label('Tournoi')->relationship('competition', 'name')->searchable()->preload(),
                 SelectFilter::make('status')->label('Statut')->options(self::STATUSES),

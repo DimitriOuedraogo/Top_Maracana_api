@@ -92,6 +92,8 @@ Route::middleware('auth:api')->group(function () {
     Route::post('/matches/{id}/events', [MatchController::class, 'storeEvent'])->middleware('confirm');
     Route::delete('/matches/{id}/events/{eventId}', [MatchController::class, 'destroyEvent'])->middleware('confirm');
     Route::put('/matches/{id}/result', [MatchController::class, 'submitResult'])->middleware('confirm');
+    // Nouvelle date d'un match reporté par l'équipe Top Maracana
+    Route::patch('/matches/{id}/schedule', [MatchController::class, 'reschedule'])->middleware('confirm');
     Route::get('/organizer/matches/today', [MatchController::class, 'today']);
     Route::patch('/competitions/{id}/awards', [CompetitionController::class, 'updateAwards'])->middleware('confirm');
     Route::post('/matches/{id}/penalties', [KnockoutController::class, 'addPenalties'])->middleware('confirm');

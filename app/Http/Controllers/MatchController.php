@@ -513,4 +513,42 @@ class MatchController extends Controller
             return $this->handleException($e);
         }
     }
+
+    /**
+     * @OA\Patch(
+     *     path="/matches/{id}/schedule",
+     *     summary="Reprogrammer un match reporté (organisateur)",
+     *     description="Seul un match au statut postponed (reporté par l'équipe Top Maracana) peut recevoir une nouvelle date. Les capitaines sont prévenus.",
+     *     tags={"Matchs"},
+     *     security={{"bearerAuth":{}}},
+     *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string", format="uuid")),
+     *     @OA\RequestBody(required=true, @OA\JsonContent(
+     *         required={"match_date", "match_time"},
+     *         @OA\Property(property="match_date", type="string", format="date", example="2026-12-05"),
+     *         @OA\Property(property="match_time", type="string", example="16:00")
+     *     )),
+     *     @OA\Response(response=200, description="{ success, message, match }"),
+     *     @OA\Response(response=422, description="validation_failed (match pas reporté, date passée…), competition_suspended")
+     * )
+     */
+    public function reschedule(\Illuminate\Http\Request $request, string $id): \Illuminate\Http\JsonResponse
+    {
+        $data = $request->validate([
+            'match_date' => 'required|date_format:Y-m-d',
+            'match_time' => 'required|date_format:H:i',
+        ], [
+            'match_date.required' => 'La date est obligatoire.',
+            'match_time.required' => 'L\'heure est obligatoire.',
+        ]);
+
+        try {
+            $match = app(\App\Services\MatchCenterService::class)->findForOrganizer($id);
+            app(\App\Services\Admin\CompetitionOperations::class)->reschedule($request->user(), $match, $data['match_date'], $data['match_time']);
+
+            return response()->json(['success' => true, 'message' => 'Match reprogrammé.',
+                'match' => \App\Support\MatchPresenter::detail($match->fresh(\App\Support\MatchPresenter::RELATIONS))]);
+        } catch (\Exception $e) {
+            return $this->handleException($e);
+        }
+    }
 }

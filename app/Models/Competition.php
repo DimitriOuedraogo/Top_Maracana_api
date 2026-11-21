@@ -57,6 +57,7 @@ class Competition extends Model
         'registration_fee' => 'decimal:2',
         'is_verified' => 'boolean',
         'hidden_at' => 'datetime',
+        'suspended_at' => 'datetime',
         'knockout_matches_per_day' => 'integer',
         'has_third_place' => 'boolean',
         'prizes' => 'array',
@@ -98,6 +99,23 @@ class Competition extends Model
     public function getPosterUrlAttribute(): ?string
     {
         return PublicFile::url($this->poster_image);
+    }
+
+    public function isSuspended(): bool
+    {
+        return $this->suspended_at !== null;
+    }
+
+    /** Maracana suspendu par l'équipe Top Maracana : inscriptions, matchs et réglages bloqués (422 competition_suspended) */
+    public function ensureNotSuspended(): void
+    {
+        if ($this->isSuspended()) {
+            throw new \App\Exceptions\ApiException(
+                'Ce Maracana est suspendu par l\'équipe Top Maracana' . ($this->suspended_reason ? " ({$this->suspended_reason})" : '') . '. Aucune action n\'est possible pour l\'instant.',
+                422,
+                'competition_suspended'
+            );
+        }
     }
 
     public function organizer(): BelongsTo

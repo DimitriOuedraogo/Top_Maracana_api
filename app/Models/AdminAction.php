@@ -24,6 +24,13 @@ class AdminAction extends Model
         'competition_unverified' => 'Vérification retirée',
         'competition_hidden'     => 'Compétition masquée',
         'competition_unhidden'   => 'Compétition réaffichée',
+        'competition_suspended'  => 'Maracana suspendu',
+        'competition_resumed'    => 'Maracana repris',
+        'competition_messaged'   => 'Message aux participants',
+        'match_postponed'        => 'Match reporté',
+        'match_rescheduled'      => 'Match reprogrammé',
+        'match_forfeit'          => 'Forfait',
+        'match_cancelled'        => 'Match annulé',
         'job_retried'            => 'Tâche relancée',
         'job_deleted'            => 'Tâche supprimée',
     ];

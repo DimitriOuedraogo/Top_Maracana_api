@@ -21,7 +21,7 @@ return [
  
     // Demandes de SMS par adresse IP sur 1 h glissante (attention : beaucoup d'abonnés mobiles partagent une IP)
     'per_ip_per_hour' => (int) env('SMS_PER_IP_PER_HOUR', 10),
-
+ 
     // Plafond global de SMS envoyés par jour : au-delà, 503 sms_unavailable et alerte dans le journal
     'daily_limit' => (int) env('SMS_DAILY_LIMIT', 300),
 

@@ -30,6 +30,8 @@ class GameMatch extends Model
         'round_type',
         'status',
         'started_at',
+        'forfeit_winner_id',
+        'status_reason',
     ];
 
     protected $casts = [
@@ -71,6 +73,30 @@ class GameMatch extends Model
         }
 
         return intdiv(max(0, (int) $this->started_at->diffInSeconds(now())), 60) + 1;
+    }
+
+    /** Match perdu par forfait (décision admin) : score 3-0, plus modifiable par l'organisateur */
+    public function isForfeit(): bool
+    {
+        return $this->forfeit_winner_id !== null;
+    }
+
+    /** Refuse toute action de l'organisateur sur un match tranché par l'admin ou dans un Maracana suspendu */
+    public function ensureEditableByOrganizer(): void
+    {
+        $this->competition->ensureNotSuspended();
+
+        if ($this->isForfeit()) {
+            throw new \App\Exceptions\ApiException('Ce match a été perdu par forfait sur décision de l\'équipe Top Maracana : il ne peut plus être modifié.', 422, 'match_forfeited');
+        }
+        if ($this->status === 'cancelled') {
+            throw new \App\Exceptions\ApiException('Ce match a été annulé par l\'équipe Top Maracana.', 422, 'match_cancelled');
+        }
+    }
+
+    public function forfeitWinner(): BelongsTo
+    {
+        return $this->belongsTo(Team::class, 'forfeit_winner_id');
     }
 
     public function competition(): BelongsTo

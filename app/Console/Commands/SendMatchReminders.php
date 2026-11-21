@@ -31,7 +31,7 @@ class SendMatchReminders extends Command
         $sent = 0;
 
         $matches = GameMatch::where('status', 'scheduled')
-            ->whereHas('competition', fn ($q) => $q->where('status', 'ongoing'))
+            ->whereHas('competition', fn ($q) => $q->where('status', 'ongoing')->whereNull('suspended_at'))
             ->whereNotNull(['home_team_id', 'away_team_id', 'match_time'])
             ->whereBetween('match_date', [$now->toDateString(), $now->addDay()->toDateString()])
             ->get();

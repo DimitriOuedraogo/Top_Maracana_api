@@ -86,9 +86,10 @@ class KnockoutService
 
         // ── Phase de groupes ──
         if ($match->round_type === 'group') {
+            // Un match annulé (décision admin) compte comme fait
             $groupStageOver = !GameMatch::where('competition_id', $competition->id)
                 ->where('round_type', 'group')
-                ->where('status', '!=', 'played')
+                ->whereNotIn('status', ['played', 'cancelled'])
                 ->exists();
 
             if (!$groupStageOver) {
@@ -247,7 +248,7 @@ class KnockoutService
     {
         $unplayedCount = GameMatch::where('competition_id', $competition->id)
             ->where('round_type', 'group')
-            ->where('status', '!=', 'played')
+            ->whereNotIn('status', ['played', 'cancelled'])
             ->count();
 
         if ($unplayedCount > 0) {
@@ -449,6 +450,8 @@ class KnockoutService
         if (!$match) {
             throw new \Exception('Match introuvable.', 404);
         }
+
+        $match->ensureEditableByOrganizer();
 
         if ($match->competition->organizer_id !== Auth::id()) {
             throw new \Exception('Seul l\'organisateur peut saisir les tirs au but.', 403);

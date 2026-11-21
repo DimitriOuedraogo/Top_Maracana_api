@@ -19,8 +19,43 @@ class ViewCompetition extends ViewRecord
     protected function getHeaderActions(): array
     {
         $service = app(AdminActionService::class);
+        $ops = app(\App\Services\Admin\CompetitionOperations::class);
 
         return [
+            Action::make('message')
+                ->label('Écrire aux participants')
+                ->icon(Heroicon::OutlinedChatBubbleLeftEllipsis)
+                ->color('gray')
+                ->modalDescription('L\'organisateur et les capitaines des équipes inscrites reçoivent une notification (gratuite). Le SMS en plus est payant : 1 SMS par destinataire.')
+                ->schema([
+                    TextInput::make('title')->label('Titre')->required()->maxLength(60)->placeholder('Matchs de samedi reportés'),
+                    \Filament\Forms\Components\Textarea::make('body')->label('Message')->required()->maxLength(300)->rows(3)
+                        ->placeholder('Le terrain est inondé : les matchs de samedi sont reportés. Nouvelle date bientôt.'),
+                    \Filament\Forms\Components\Toggle::make('sms')->label('Envoyer aussi par SMS (payant)'),
+                ])
+                ->action(fn (Action $action, Competition $record, array $data) => RunsAdminActions::run($action,
+                    fn ($admin) => $ops->messageParticipants($admin, $record, $data['title'], $data['body'], (bool) ($data['sms'] ?? false)),
+                    'Message envoyé aux participants.')),
+
+            Action::make('suspend')
+                ->label('Suspendre')
+                ->icon(Heroicon::OutlinedPauseCircle)
+                ->color('danger')
+                ->visible(fn (Competition $record) => !$record->isSuspended())
+                ->modalDescription('Plus d\'inscription, plus de match ni de saisie de résultat. Le Maracana reste visible avec la mention « Suspendu ». L\'organisateur et les capitaines sont prévenus.')
+                ->schema([TextInput::make('reason')->label('Motif (envoyé aux participants)')->required()->maxLength(255)])
+                ->action(fn (Action $action, Competition $record, array $data) => RunsAdminActions::run($action,
+                    fn ($admin) => $ops->suspendCompetition($admin, $record, $data['reason']), 'Maracana suspendu.')),
+
+            Action::make('resume')
+                ->label('Reprendre')
+                ->icon(Heroicon::OutlinedPlayCircle)
+                ->color('success')
+                ->visible(fn (Competition $record) => $record->isSuspended())
+                ->requiresConfirmation()
+                ->action(fn (Action $action, Competition $record) => RunsAdminActions::run($action,
+                    fn ($admin) => $ops->resumeCompetition($admin, $record), 'Le Maracana reprend.')),
+
             Action::make('verify')
                 ->label('Vérifier')
                 ->icon(Heroicon::OutlinedCheckBadge)

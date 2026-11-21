@@ -50,6 +50,7 @@ final class Ui
     {
         [$label, $color] = match (true) {
             $match->status === 'ongoing'   => ['EN DIRECT' . ($match->currentMinute() !== null ? ' · ' . $match->currentMinute() . "'" : ''), '#EF4444'],
+            $match->isForfeit()            => ['FORFAIT · ' . mb_strtoupper((string) $match->forfeitWinner?->name), '#B45309'],
             $match->status === 'played'    => ['TERMINÉ', '#6B7280'],
             $match->status === 'cancelled' => ['ANNULÉ', '#6B7280'],
             $match->status === 'postponed' => ['REPORTÉ' . ($match->match_date ? '' : ' · DATE À FIXER'), '#B45309'],

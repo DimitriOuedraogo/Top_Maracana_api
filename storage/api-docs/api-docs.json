@@ -5137,6 +5137,65 @@
                 ]
             }
         },
+        "/matches/{id}/schedule": {
+            "patch": {
+                "tags": [
+                    "Matchs"
+                ],
+                "summary": "Reprogrammer un match reporté (organisateur)",
+                "description": "Seul un match au statut postponed (reporté par l'équipe Top Maracana) peut recevoir une nouvelle date. Les capitaines sont prévenus.",
+                "operationId": "b99fd47ce2d16b213d89d1e8c21cad6a",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "match_date",
+                                    "match_time"
+                                ],
+                                "properties": {
+                                    "match_date": {
+                                        "type": "string",
+                                        "format": "date",
+                                        "example": "2026-12-05"
+                                    },
+                                    "match_time": {
+                                        "type": "string",
+                                        "example": "16:00"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "{ success, message, match }"
+                    },
+                    "422": {
+                        "description": "validation_failed (match pas reporté, date passée…), competition_suspended"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/competitions/{id}/register": {
             "post": {
                 "tags": [

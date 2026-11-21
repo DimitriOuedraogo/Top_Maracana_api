@@ -189,6 +189,12 @@ class AdminActionService
         }
     }
 
+    /** Applique un changement et l'enregistre dans le journal, dans la même transaction (aussi pour CompetitionOperations) */
+    public function record(User $admin, string $action, Model $subject, array $details, callable $change): void
+    {
+        $this->run($admin, $action, $subject, $details, $change);
+    }
+
     private function run(User $admin, string $action, Model $subject, array $details, callable $change): void
     {
         DB::transaction(function () use ($admin, $action, $subject, $details, $change) {
@@ -199,7 +205,9 @@ class AdminActionService
                 'action'        => $action,
                 'subject_type'  => $subject->getMorphClass(),
                 'subject_id'    => (string) $subject->getKey(),
-                'subject_label' => $subject->name ?? (string) $subject->getKey(),
+                'subject_label' => $subject instanceof \App\Models\GameMatch
+                    ? $subject->loadMissing(['homeTeam', 'awayTeam'])->homeTeam?->name . ' – ' . $subject->awayTeam?->name
+                    : ($subject->name ?? (string) $subject->getKey()),
                 'details'       => $details ?: null,
                 'ip'            => request()?->ip(),
             ]);

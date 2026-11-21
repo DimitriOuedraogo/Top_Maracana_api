@@ -41,7 +41,7 @@ class CompetitionsTable
                 TextColumn::make('organizer.name')->label('Organisateur')->searchable()
                     ->description(fn ($record) => Ui::phone($record->organizer?->phone)),
                 TextColumn::make('status')->label('Statut')->html()
-                    ->formatStateUsing(fn (string $state, $record) => Ui::competitionStatus($state, hidden: $record->hidden_at !== null)),
+                    ->formatStateUsing(fn (string $state, $record) => Ui::competitionStatus($state, $record->suspended_at !== null, $record->hidden_at !== null)),
                 TextColumn::make('start_date')->label('Début')->date('d/m/Y')->sortable(),
                 TextColumn::make('approved_count')->label('Équipes')->state(fn ($record) => "{$record->approved_count} / {$record->max_teams}"),
                 TextColumn::make('registration_fee')->label('Inscription')->formatStateUsing(fn ($state) => Money::fcfa($state)),

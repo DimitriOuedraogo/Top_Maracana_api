@@ -27,6 +27,7 @@ class RegistrationService
         if (!$competition) {
             throw new \Exception('Compétition introuvable.', 404);
         }
+        $competition->ensureNotSuspended();
         if ($competition->status !== 'registration_open') {
             throw new \Exception('Les inscriptions sont fermées pour cette compétition.', 400);
         }
@@ -210,6 +211,7 @@ class RegistrationService
         if ($registration->competition->organizer_id !== Auth::id()) {
             throw new \Exception('Action non autorisée.', 403);
         }
+        $registration->competition->ensureNotSuspended();
 
         if ($registration->status !== 'pending') {
             throw new \Exception('Seules les inscriptions en attente peuvent être approuvées.', 400);
@@ -266,6 +268,7 @@ class RegistrationService
         if ($registration->competition->organizer_id !== Auth::id()) {
             throw new \Exception('Action non autorisée.', 403);
         }
+        $registration->competition->ensureNotSuspended();
 
         if ($registration->status !== 'pending') {
             throw new \Exception('Seules les inscriptions en attente peuvent être refusées.', 400);

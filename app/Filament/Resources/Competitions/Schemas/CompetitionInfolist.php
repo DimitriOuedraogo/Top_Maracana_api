@@ -30,18 +30,13 @@ class CompetitionInfolist
 
         return $schema
             ->components([
-                Section::make()
-                    ->columns(5)
-                    ->schema([
-                        ImageEntry::make('poster_url')->label('')->imageHeight(110)->extraImgAttributes(['style' => 'border-radius:12px'])
-                            ->visible(fn (Competition $record) => filled($record->poster_url)),
-                        TextEntry::make('name')->label('Maracana')->weight('black')->size('lg')->columnSpan(2)
-                            ->belowContent(fn (Competition $record) => "{$record->location} · {$record->max_teams} équipes"),
-                        TextEntry::make('status')->label('Statut')->html()
-                            ->formatStateUsing(fn (string $state, Competition $record) => Ui::competitionStatus($state, $record->suspended_at !== null, $record->hidden_at !== null)),
-                        TextEntry::make('organizer.name')->label('Organisateur')->color('primary')
-                            ->url(fn (Competition $record) => $record->organizer ? OrganizerResource::getUrl('view', ['record' => $record->organizer]) : null)
-                            ->belowContent(fn (Competition $record) => Ui::phone($record->organizer?->phone)),
+                // En-tête : carte de tournoi de l'app (affiche, nom, statut, infos, organisateur)
+                View::make('filament.competition.header')
+                    ->columnSpanFull()
+                    ->viewData(fn (Competition $record) => [
+                        'competition'  => $record,
+                        'approved'     => $record->registrations()->where('status', 'approved')->count(),
+                        'organizerUrl' => $record->organizer ? OrganizerResource::getUrl('view', ['record' => $record->organizer]) : null,
                     ]),
 
                 Tabs::make('fiche')

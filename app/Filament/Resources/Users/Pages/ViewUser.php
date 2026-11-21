@@ -12,6 +12,12 @@ use Filament\Resources\Pages\ViewRecord;
 class ViewUser extends ViewRecord
 {
     protected static string $resource = UserResource::class;
+    /** Titre : le nom (et non « Afficher … ») */
+    public function getTitle(): string
+    {
+        return $this->getRecord()->name;
+    }
+
 
     protected function getHeaderActions(): array
     {

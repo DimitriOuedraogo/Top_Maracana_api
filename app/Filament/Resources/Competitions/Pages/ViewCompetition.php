@@ -16,7 +16,29 @@ class ViewCompetition extends ViewRecord
 {
     protected static string $resource = CompetitionResource::class;
 
+    /** Titre : le nom du Maracana (et non « Afficher … ») */
+    public function getTitle(): string
+    {
+        return $this->getRecord()->name;
+    }
+
+    /** Toujours visibles : écrire aux participants, vérifier ; le reste dans le menu « Modération » */
     protected function getHeaderActions(): array
+    {
+        $actions = collect($this->allHeaderActions())->keyBy(fn (Action $action) => $action->getName());
+
+        return [
+            $actions['message'],
+            $actions['verify'],
+            \Filament\Actions\ActionGroup::make($actions->except(['message', 'verify'])->values()->all())
+                ->label('Modération')
+                ->icon(Heroicon::OutlinedShieldExclamation)
+                ->color('gray')
+                ->button(),
+        ];
+    }
+
+    private function allHeaderActions(): array
     {
         $service = app(AdminActionService::class);
         $ops = app(\App\Services\Admin\CompetitionOperations::class);
@@ -26,6 +48,7 @@ class ViewCompetition extends ViewRecord
                 ->label('Écrire aux participants')
                 ->icon(Heroicon::OutlinedChatBubbleLeftEllipsis)
                 ->color('gray')
+                ->outlined()
                 ->modalDescription('L\'organisateur et les capitaines des équipes inscrites reçoivent une notification (gratuite). Le SMS en plus est payant : 1 SMS par destinataire.')
                 ->schema([
                     TextInput::make('title')->label('Titre')->required()->maxLength(60)->placeholder('Matchs de samedi reportés'),

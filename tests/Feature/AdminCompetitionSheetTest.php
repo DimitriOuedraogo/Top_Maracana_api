@@ -101,7 +101,7 @@ class AdminCompetitionSheetTest extends TestCase
             ->assertSee('Palmarès')->assertSee('200 000 FCFA + Trophée')->assertSee('Buts par match');
 
         Livewire::test(ViewCompetition::class, ['record' => $this->competition->getRouteKey()])
-            ->assertSee('Faso Coupe')->assertSee('TERMINÉ')->assertSee('Terrain de Somgandé · 8 équipes')
+            ->assertSee('Faso Coupe')->assertSee('TERMINÉ')->assertSee('Terrain de Somgandé')->assertSee('/ 8 équipes')
             ->assertSee('Groupe A')->assertSee('Réal de Ouidi')
             ->assertSee('FINALE')
             ->assertSee('Maracana créé par Orga')

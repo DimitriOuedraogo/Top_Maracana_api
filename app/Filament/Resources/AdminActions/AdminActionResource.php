@@ -25,7 +25,7 @@ class AdminActionResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Comptes';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 9;
 
     public static function table(Table $table): Table
     {

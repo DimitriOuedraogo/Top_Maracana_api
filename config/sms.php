@@ -32,4 +32,4 @@ return [
         'result'      => (bool) env('SMS_NOTIFY_RESULT', false),
     ],
 ];
-    
+         

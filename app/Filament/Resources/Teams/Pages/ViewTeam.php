@@ -10,6 +10,12 @@ use Filament\Resources\Pages\ViewRecord;
 class ViewTeam extends ViewRecord
 {
     protected static string $resource = TeamResource::class;
+    /** Titre : le nom (et non « Afficher … ») */
+    public function getTitle(): string
+    {
+        return $this->getRecord()->name;
+    }
+
 
     protected function getFooterWidgets(): array
     {

@@ -13,12 +13,14 @@ use App\Filament\Resources\Users\UserResource;
 use App\Filament\Support\Ui;
 use App\Models\Team;
 use App\Services\Admin\TeamStats;
+use App\Services\Admin\Timeline;
 use BackedEnum;
 use Filament\Actions\ViewAction;
 use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\ImageColumn;
@@ -95,6 +97,12 @@ class TeamResource extends Resource
                     $stat('titles', 'Titres'),
                     $stat('yellow', 'Cartons jaunes'),
                     $stat('red', 'Cartons rouges'),
+                ]),
+            Section::make('Historique')
+                ->collapsible()
+                ->collapsed()
+                ->schema([
+                    View::make('filament.components.timeline')->viewData(fn (Team $record) => ['events' => app(Timeline::class)->team($record)]),
                 ]),
         ]);
     }

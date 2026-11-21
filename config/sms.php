@@ -18,7 +18,7 @@ return [
 
     // SMS par numéro sur 24 h glissantes, tous motifs confondus
     'per_phone_per_day' => 3,
-
+ 
     // Demandes de SMS par adresse IP sur 1 h glissante (attention : beaucoup d'abonnés mobiles partagent une IP)
     'per_ip_per_hour' => (int) env('SMS_PER_IP_PER_HOUR', 10),
 

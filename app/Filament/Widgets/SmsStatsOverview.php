@@ -63,6 +63,6 @@ class SmsStatsOverview extends StatsOverviewWidget
 
     private static function money(float $amount, string $currency = 'XOF'): string
     {
-        return number_format($amount, 0, ',', ' ') . " $currency";
+        return number_format($amount, 0, ',', ' ') . ' FCFA'; // XOF = FCFA, affiché comme dans l'app
     }
 }

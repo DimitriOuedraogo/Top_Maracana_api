@@ -5,11 +5,13 @@ namespace App\Filament\Resources\Matches;
 use App\Filament\Resources\Competitions\CompetitionResource;
 use App\Filament\Resources\Competitions\Tables\CompetitionsTable;
 use App\Filament\Resources\Matches\Pages\ListMatches;
+use App\Filament\Support\Ui;
 use App\Models\GameMatch;
 use App\Support\MatchPresenter;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -54,8 +56,7 @@ class MatchResource extends Resource
     /** Match programmé dont le coup d'envoi est dépassé du délai configuré */
     public static function isLate(GameMatch $match): bool
     {
-        return $match->status === 'scheduled' && $match->match_date && $match->match_time
-            && $match->kickoff()->addMinutes((int) config('admin.late_match_minutes'))->isPast();
+        return Ui::isLate($match);
     }
 
     public static function table(Table $table): Table
@@ -69,20 +70,13 @@ class MatchResource extends Resource
                 TextColumn::make('competition.name')->label('Tournoi')->searchable()
                     ->url(fn (GameMatch $record) => CompetitionResource::getUrl('view', ['record' => $record->competition_id])),
                 TextColumn::make('round_type')->label('Tour')->badge()->formatStateUsing(fn (string $state) => CompetitionsTable::ROUNDS[$state] ?? $state),
-                TextColumn::make('homeTeam.name')->label('Domicile')->searchable(),
+                ImageColumn::make('home_avatar')->label('')->circular()->imageSize(28)->state(fn (GameMatch $record) => Ui::teamAvatarUrl($record->homeTeam)),
+                TextColumn::make('homeTeam.name')->label('Domicile')->searchable()->weight('bold'),
                 TextColumn::make('score')->label('Score')->weight('bold')
                     ->state(fn (GameMatch $record) => in_array($record->status, ['ongoing', 'played'], true) ? implode(' - ', MatchPresenter::score($record)) : '—'),
-                TextColumn::make('awayTeam.name')->label('Extérieur')->searchable(),
-                TextColumn::make('minute')->label('Minute')
-                    ->state(fn (GameMatch $record) => $record->currentMinute() !== null ? $record->currentMinute() . "'" : null)->placeholder('—'),
-                TextColumn::make('status')->label('Statut')->badge()
-                    ->state(fn (GameMatch $record) => self::isLate($record) ? 'En retard' : (self::STATUSES[$record->status] ?? $record->status))
-                    ->color(fn (string $state) => match ($state) {
-                        'En cours'  => 'success',
-                        'En retard' => 'danger',
-                        'Reporté'   => 'warning',
-                        default     => 'gray',
-                    }),
+                TextColumn::make('awayTeam.name')->label('Extérieur')->searchable()->weight('bold'),
+                ImageColumn::make('away_avatar')->label('')->circular()->imageSize(28)->state(fn (GameMatch $record) => Ui::teamAvatarUrl($record->awayTeam)),
+                TextColumn::make('status')->label('Statut')->html()->state(fn (GameMatch $record) => Ui::matchStatus($record)),
             ])
             ->defaultSort('match_date')
             ->filters([

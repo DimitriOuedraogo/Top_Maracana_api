@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Users\Tables;
 
+use App\Filament\Support\Ui;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -19,7 +20,7 @@ class UsersTable
         return $table
             ->columns([
                 TextColumn::make('name')->label('Nom')->searchable()->sortable(),
-                TextColumn::make('phone')->label('Téléphone')->searchable()->placeholder('—'),
+                TextColumn::make('phone')->label('Téléphone')->searchable()->placeholder('—')->formatStateUsing(fn ($state) => Ui::phone($state)),
                 TextColumn::make('email')->label('E-mail')->searchable()->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('role')->label('Rôle')->badge()->formatStateUsing(fn (string $state) => self::ROLES[$state] ?? $state),
                 IconColumn::make('phone_verified_at')->label('Numéro vérifié')->boolean()->state(fn ($record) => $record->phone_verified_at !== null),

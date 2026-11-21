@@ -2,8 +2,10 @@
 
 namespace App\Filament\Resources\Competitions\Schemas;
 
+use App\Support\Money;
 use App\Filament\Resources\Competitions\Tables\CompetitionsTable;
 use App\Filament\Resources\Users\UserResource;
+use App\Filament\Support\Ui;
 use App\Models\Competition;
 use Filament\Infolists\Components\IconEntry;
 use Filament\Infolists\Components\TextEntry;
@@ -21,12 +23,13 @@ class CompetitionInfolist
                     ->schema([
                         TextEntry::make('name')->label('Nom'),
                         TextEntry::make('location')->label('Lieu'),
-                        TextEntry::make('status')->label('Statut')->badge()->formatStateUsing(fn (string $state) => CompetitionsTable::STATUSES[$state] ?? $state),
+                        TextEntry::make('status')->label('Statut')->html()
+                            ->formatStateUsing(fn (string $state, Competition $record) => Ui::competitionStatus($state, hidden: $record->hidden_at !== null)),
                         TextEntry::make('start_date')->label('Début')->date('d/m/Y'),
                         TextEntry::make('end_date')->label('Fin prévue')->date('d/m/Y')->placeholder('—'),
                         TextEntry::make('max_teams')->label('Équipes')->suffix(' max.'),
                         TextEntry::make('registration_fee')->label('Frais d\'inscription')
-                            ->formatStateUsing(fn ($state) => $state ? number_format((float) $state, 0, ',', ' ') . ' XOF' : 'Gratuit'),
+                            ->formatStateUsing(fn ($state) => Money::fcfa($state)),
                         TextEntry::make('organizer.name')->label('Organisateur')
                             ->url(fn (Competition $record) => $record->organizer ? UserResource::getUrl('view', ['record' => $record->organizer]) : null),
                         TextEntry::make('organizer.phone')->label('Téléphone de l\'organisateur')->placeholder('—'),

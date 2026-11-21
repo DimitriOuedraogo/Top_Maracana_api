@@ -212,7 +212,7 @@ class AdminSupervisionTest extends TestCase
 
         Livewire::test(ListMatches::class)->set('activeTab', 'today')
             ->assertCanSeeTableRecords([$live, $late, $upcoming])->assertCanNotSeeTableRecords([$tomorrow])
-            ->assertSee('En retard');
+            ->assertSee('RÉSULTAT À SAISIR');
     }
 
     public function test_activite_recente(): void

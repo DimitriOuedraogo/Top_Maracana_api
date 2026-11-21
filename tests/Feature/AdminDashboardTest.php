@@ -130,7 +130,7 @@ class AdminDashboardTest extends TestCase
 
         Livewire::test(ListUsers::class)->assertCanSeeTableRecords([$this->member])->searchTable('70123456')->assertCanSeeTableRecords([$this->member]);
         Livewire::test(ViewUser::class, ['record' => $this->member->getRouteKey()])->assertOk()->assertSee('+22670123456');
-        Livewire::test(ListCompetitions::class)->assertCanSeeTableRecords([$competition])->assertSee('5 000 XOF');
+        Livewire::test(ListCompetitions::class)->assertCanSeeTableRecords([$competition])->assertSee('5 000 FCFA');
         Livewire::test(ViewCompetition::class, ['record' => $competition->getRouteKey()])->assertOk();
         Livewire::test(ListSmsLogs::class)->assertCanSeeTableRecords(SmsLog::all())->assertSee('DELIVERY_SMSC_REJECT');
         Livewire::test(ListAdminActions::class)->assertOk();

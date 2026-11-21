@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\SmsLogs\Tables;
 
 use App\Models\SmsLog;
+use App\Support\Money;
 use Filament\Forms\Components\DatePicker;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
@@ -36,7 +37,7 @@ class SmsLogsTable
                     default           => 'warning',
                 })
                 ->description(fn (SmsLog $record) => $record->provider_status),
-            TextColumn::make('cost')->label('Coût')->formatStateUsing(fn ($state, SmsLog $record) => $state !== null ? (float) $state . ' ' . ($record->currency ?? 'XOF') : '—'),
+            TextColumn::make('cost')->label('Coût')->formatStateUsing(fn ($state) => $state !== null ? Money::fcfa($state, '0 FCFA') : '—'),
             TextColumn::make('text')->label('Texte')->limit(50)->tooltip(fn (SmsLog $record) => $record->text)->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('error')->label('Erreur')->limit(60)->tooltip(fn (SmsLog $record) => $record->error)->placeholder('—'),
         ];

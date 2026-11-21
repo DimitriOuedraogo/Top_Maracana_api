@@ -112,6 +112,11 @@ class SystemHealth
             }
         }
 
+        if ($reports = \App\Models\Report::where('status', \App\Models\Report::OPEN)->count()) {
+            $alerts[] = ['level' => 'warning', 'url' => \App\Filament\Resources\Reports\ReportResource::getUrl(),
+                'message' => "$reports signalement(s) à traiter."];
+        }
+
         if ($toVerify = self::competitionsToVerify()->count()) {
             $alerts[] = ['level' => 'info', 'url' => CompetitionResource::getUrl('index', ['tab' => 'to_verify']),
                 'message' => "$toVerify tournoi(s) à vérifier."];

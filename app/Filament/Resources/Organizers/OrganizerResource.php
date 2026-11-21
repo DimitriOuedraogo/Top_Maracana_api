@@ -99,6 +99,7 @@ class OrganizerResource extends Resource
                     $stat('corrections_30d', 'Résultats corrigés (30 j)'),
                     $stat('stale_registrations', 'Inscriptions sans réponse (+3 j)'),
                     $stat('sanctions', 'Sanctions reçues'),
+                    $stat('reports', 'Signalements de ses Maracanas'),
                 ]),
         ]);
     }

@@ -325,15 +325,27 @@ php artisan admin:create ton@email.com --name="Ton nom"   # demande le mot de pa
 
 | Menu | Page | Contenu |
 |---|---|---|
-| — | Tableau de bord | **Bandeau d'alertes** (file d'attente bloquée, planificateur arrêté, tâches en échec, SMS rejetés, crédit bas, tournois à vérifier), indicateurs, courbes 30 jours, **activité récente** (rafraîchie toutes les 30 s) |
-| Supervision | Matchs | Onglets **En direct** (score, minute, rafraîchi toutes les 10 s), **Aujourd'hui** (badge « En retard »), Tous |
-| Supervision | Santé du système | File d'attente (alerte au-delà de 5 min), dernier passage de chaque tâche planifiée, SMS non remis, **tâches en échec** : relancer (sauf SMS de code) ou supprimer |
-| Modération | Compétitions | Onglets Toutes / **À vérifier** (compteur dans le menu) / Masquées ; vérifier, masquer avec un motif, réafficher |
-| Modération | Inscriptions | Toutes, en attente, **en attente depuis plus de 3 jours** |
-| Modération | Corrections de résultats | Score avant → après, par organisateur ; **organisateurs qui corrigent le plus** (30 jours) |
-| Comptes | Utilisateurs | Recherche nom / numéro / e-mail ; fiche (téléphones, équipes, tournois, SMS reçus) ; bloquer, débloquer le code secret, révoquer les téléphones, corriger le numéro, remettre à zéro le compteur SMS |
+| — | Tableau de bord | Bandeau d'alertes (file bloquée, planificateur arrêté, tâches en échec, SMS rejetés, crédit bas, signalements, tournois à vérifier), indicateurs, courbes 30 jours, activité récente |
+| Supervision | Maracanas en direct | Chaque Maracana en cours : matchs du jour, score et minute en direct, prochain match (rafraîchi toutes les 10 s) |
+| Supervision | Matchs | En direct / Aujourd'hui / Tous ; décisions : reporter, reprogrammer, forfait (3-0), annuler (poules) |
+| Supervision | Santé du système | File d'attente, planificateur, SMS non remis, tâches en échec (relancer sauf SMS de code, supprimer) |
+| Modération | Signalements | Signalements envoyés depuis l'app : traiter ou rejeter (le signaleur est prévenu) |
+| Modération | Compétitions | Fiche comme dans l'app : Aperçu (palmarès, statistiques, buteurs), Groupes, Phase finale (tableau), Infos, Historique ; vérifier, masquer, **suspendre / reprendre**, **écrire aux participants** (notification, SMS en option) |
+| Modération | Inscriptions | Toutes, en attente, en attente depuis plus de 3 jours |
+| Modération | Corrections de résultats | Score avant → après ; organisateurs qui corrigent le plus |
+| Comptes | Organisateurs | Leurs Maracanas et leur **indice de confiance** (tournois menés à bien, abandonnés, corrections, signalements, sanctions) |
+| Comptes | Équipes | Capitaine, joueurs (buts, cartons, anciens joueurs), compétitions et parcours, matchs joués et à venir, buteurs, statistiques, historique |
+| Comptes | Tous les comptes | Recherche nom / numéro / e-mail ; **avertir, suspendre (1, 3, 7, 30 jours ou définitivement), lever**, historique des sanctions ; support (code secret, téléphones, numéro, compteur SMS) |
 | Comptes | Journal des actions | Qui a fait quoi, quand, sur quel élément (lecture seule) |
 | SMS | SMS | Chaque SMS transmis à AQILAS : statut, coût, erreur |
+
+Décisions côté API (codes d'erreur) :
+- compte suspendu : `403 account_blocked` (+ `blocked_until` pour une suspension temporaire, levée automatiquement) ;
+- Maracana suspendu : `422 competition_suspended` (inscriptions, matchs, réglages) ; il reste visible (`suspended_at`, `suspended_reason`) ;
+- match perdu par forfait : `422 match_forfeited` ; match annulé (statut `cancelled`) : `422 match_cancelled` ;
+- l'organisateur reprogramme un match reporté : `PATCH /api/v1/matches/{id}/schedule` `{match_date, match_time}` ;
+- signalements : `POST /api/v1/competitions/{id}/reports` et `/api/v1/teams/{id}/reports` `{reason, message?}`
+  (`409 already_reported`, `422 cannot_report_own`).
 
 Seuils d'alerte : `config/admin.php`. Le suivi du planificateur repose sur le dernier passage enregistré par
 chaque tâche (`routes/console.php`) : sans `schedule:work`, la page Santé et le bandeau le signalent.

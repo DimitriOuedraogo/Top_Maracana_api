@@ -37,9 +37,10 @@ class OrganizerStats
             'stale_registrations' => Registration::whereIn('competition_id', $ids)->where('status', 'pending')
                 ->where('created_at', '<', now()->subDays((int) config('admin.stale_registration_days')))->count(),
             'sanctions'           => UserSanction::where('user_id', $organizer->id)->count(),
+            'reports'             => \App\Models\Report::where('reportable_type', (new Competition())->getMorphClass())->whereIn('reportable_id', $ids)->count(),
         ];
 
-        $warnings = ($stats['abandoned'] > 0) + ($stats['corrections_30d'] >= 5) + ($stats['stale_registrations'] > 0) + ($stats['sanctions'] > 0);
+        $warnings = ($stats['abandoned'] > 0) + ($stats['corrections_30d'] >= 5) + ($stats['stale_registrations'] > 0) + ($stats['sanctions'] > 0) + ($stats['reports'] > 0);
         [$level, $label] = match (true) {
             $stats['sanctions'] > 0 || $warnings >= 2 => ['risk', 'À surveiller de près'],
             $warnings === 1 || $stats['finished'] === 0 => ['watch', $stats['finished'] === 0 ? 'Nouveau : aucun tournoi terminé' : 'À surveiller'],

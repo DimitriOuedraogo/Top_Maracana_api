@@ -49,6 +49,11 @@ class Timeline
                 . ' (' . $this->score($c->score_before) . ' → ' . $this->score($c->score_after) . ')'));
         }
 
+        foreach (\App\Models\Report::with('reporter')->where('reportable_type', $competition->getMorphClass())->where('reportable_id', $competition->id)->get() as $report) {
+            $events->push($this->event($report->created_at, 'heroicon-o-flag', 'danger',
+                'Signalement (' . (\App\Models\Report::REASONS[$report->reason] ?? $report->reason) . ') par ' . ($report->reporter?->name ?? '?')));
+        }
+
         $this->adminActions($events, [[$competition->getMorphClass(), [$competition->id]], [(new GameMatch())->getMorphClass(), $matches->pluck('id')->all()]]);
 
         return $this->sorted($events);

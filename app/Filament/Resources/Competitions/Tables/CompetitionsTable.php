@@ -53,8 +53,8 @@ class CompetitionsTable
                 TernaryFilter::make('is_verified')->label('Vérifiée'),
                 TernaryFilter::make('hidden')->label('Masquée')
                     ->queries(
-                        true: fn (Builder $q) => $q->whereNotNull('hidden_at'),
-                        false: fn (Builder $q) => $q->whereNull('hidden_at'),
+                        true: fn (Builder $query) => $query->whereNotNull('hidden_at'),
+                        false: fn (Builder $query) => $query->whereNull('hidden_at'),
                     ),
             ])
             ->recordActions([

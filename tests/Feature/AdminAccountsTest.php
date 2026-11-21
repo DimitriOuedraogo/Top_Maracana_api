@@ -103,6 +103,21 @@ class AdminAccountsTest extends TestCase
         }
     }
 
+    public function test_filtres_oui_non_des_listes(): void
+    {
+        $this->captain->forceFill(['blocked_at' => now()])->save();
+
+        Livewire::test(\App\Filament\Resources\Users\Pages\ListUsers::class)
+            ->filterTable('blocked', true)->assertCanSeeTableRecords([$this->captain])->assertCanNotSeeTableRecords([$this->organizer])
+            ->filterTable('blocked', false)->assertCanSeeTableRecords([$this->organizer])->assertCanNotSeeTableRecords([$this->captain]);
+
+        $hidden = Competition::create(['organizer_id' => $this->organizer->id, 'name' => 'Masqué', 'location' => 'Ouaga',
+            'start_date' => '2026-12-01', 'max_teams' => 8, 'players_per_team' => 5, 'status' => 'registration_open']);
+        $hidden->forceFill(['hidden_at' => now()])->save();
+        Livewire::test(\App\Filament\Resources\Competitions\Pages\ListCompetitions::class)
+            ->filterTable('hidden', true)->assertCanSeeTableRecords([$hidden])->assertCanNotSeeTableRecords([$this->competition]);
+    }
+
     // ── Fiche équipe ──────────────────────────────────────────
 
     public function test_fiche_equipe_joueurs_competitions_matchs_buteurs_et_statistiques(): void

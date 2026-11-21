@@ -114,6 +114,12 @@ Route::middleware('auth:api')->group(function () {
     Route::patch('/registrations/{id}/reject', [RegistrationController::class, 'reject'])->middleware('confirm');
 });
 
+// ── Signalements ──────────────────────────────────────────
+Route::middleware(['auth:api', 'throttle:10,60'])->group(function () {
+    Route::post('/competitions/{id}/reports', [\App\Http\Controllers\ReportController::class, 'competition']);
+    Route::post('/teams/{id}/reports', [\App\Http\Controllers\ReportController::class, 'team']);
+});
+
 // ── Notifications ─────────────────────────────────────────
 Route::middleware('auth:api')->group(function () {
     Route::get('/notifications', [NotificationController::class, 'index']);

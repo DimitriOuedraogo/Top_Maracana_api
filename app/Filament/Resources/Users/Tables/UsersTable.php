@@ -32,13 +32,13 @@ class UsersTable
                 SelectFilter::make('role')->label('Rôle')->options(self::ROLES),
                 TernaryFilter::make('blocked')->label('Compte suspendu')
                     ->queries(
-                        true: fn (Builder $q) => $q->whereNotNull('blocked_at')->where(fn ($q) => $q->whereNull('blocked_until')->orWhere('blocked_until', '>', now())),
-                        false: fn (Builder $q) => $q->where(fn ($q) => $q->whereNull('blocked_at')->orWhere('blocked_until', '<=', now())),
+                        true: fn (Builder $query) => $query->whereNotNull('blocked_at')->where(fn ($q) => $q->whereNull('blocked_until')->orWhere('blocked_until', '>', now())),
+                        false: fn (Builder $query) => $query->where(fn ($q) => $q->whereNull('blocked_at')->orWhere('blocked_until', '<=', now())),
                     ),
                 TernaryFilter::make('verified')->label('Numéro vérifié')
                     ->queries(
-                        true: fn (Builder $q) => $q->whereNotNull('phone_verified_at'),
-                        false: fn (Builder $q) => $q->whereNull('phone_verified_at'),
+                        true: fn (Builder $query) => $query->whereNotNull('phone_verified_at'),
+                        false: fn (Builder $query) => $query->whereNull('phone_verified_at'),
                     ),
             ])
             ->recordActions([

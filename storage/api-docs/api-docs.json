@@ -5554,6 +5554,140 @@
                 ]
             }
         },
+        "/competitions/{id}/reports": {
+            "post": {
+                "tags": [
+                    "Signalements"
+                ],
+                "summary": "Signaler un Maracana",
+                "operationId": "ee8fa0b5ee244febfa3582ca58f05c8f",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "reason"
+                                ],
+                                "properties": {
+                                    "reason": {
+                                        "type": "string",
+                                        "enum": [
+                                            "fake",
+                                            "fraud",
+                                            "behaviour",
+                                            "inappropriate",
+                                            "other"
+                                        ],
+                                        "example": "fraud"
+                                    },
+                                    "message": {
+                                        "type": "string",
+                                        "maxLength": 500,
+                                        "example": "L'organisateur ne répond plus après le paiement.",
+                                        "nullable": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "{ success, message }"
+                    },
+                    "409": {
+                        "description": "already_reported : signalement déjà ouvert"
+                    },
+                    "422": {
+                        "description": "validation_failed, cannot_report_own"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/teams/{id}/reports": {
+            "post": {
+                "tags": [
+                    "Signalements"
+                ],
+                "summary": "Signaler une équipe",
+                "operationId": "00f52b3ca46e8b60927da123b5809d02",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "reason"
+                                ],
+                                "properties": {
+                                    "reason": {
+                                        "type": "string",
+                                        "enum": [
+                                            "fake",
+                                            "fraud",
+                                            "behaviour",
+                                            "inappropriate",
+                                            "other"
+                                        ]
+                                    },
+                                    "message": {
+                                        "type": "string",
+                                        "maxLength": 500,
+                                        "nullable": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "{ success, message }"
+                    },
+                    "409": {
+                        "description": "already_reported"
+                    },
+                    "422": {
+                        "description": "validation_failed, cannot_report_own"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/auth/pin": {
             "post": {
                 "tags": [
@@ -6602,6 +6736,10 @@
         {
             "name": "Inscriptions",
             "description": "Gestion des inscriptions aux compétitions"
+        },
+        {
+            "name": "Signalements",
+            "description": "Signaler un Maracana ou une équipe à l'équipe Top Maracana"
         },
         {
             "name": "Équipes",

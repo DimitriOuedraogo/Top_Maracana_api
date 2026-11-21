@@ -31,6 +31,8 @@ class AdminAction extends Model
         'match_rescheduled'      => 'Match reprogrammé',
         'match_forfeit'          => 'Forfait',
         'match_cancelled'        => 'Match annulé',
+        'report_resolved'        => 'Signalement traité',
+        'report_dismissed'       => 'Signalement rejeté',
         'job_retried'            => 'Tâche relancée',
         'job_deleted'            => 'Tâche supprimée',
     ];

@@ -7,6 +7,7 @@ use App\Models\Competition;
 use App\Models\FailedJob;
 use App\Models\SmsMessage;
 use App\Models\User;
+use App\Models\UserSanction;
 use App\Services\FcmService;
 use App\Services\NotificationService;
 use App\Services\SecurityService;
@@ -31,22 +32,46 @@ class AdminActionService
 
     // ── Comptes ───────────────────────────────────────────────
 
-    /** Compte bloqué : refusé à la connexion et sur toutes les routes connectées (403 account_blocked) */
-    public function blockUser(User $admin, User $user, string $reason): void
+    /** Avertissement : notifié à l'utilisateur et gardé dans l'historique, sans effet sur le compte */
+    public function warnUser(User $admin, User $user, string $reason): void
+    {
+        $this->run($admin, 'user_warned', $user, ['reason' => $reason], function () use ($admin, $user, $reason) {
+            UserSanction::create(['user_id' => $user->id, 'admin_id' => $admin->id, 'type' => UserSanction::WARNING, 'reason' => $reason]);
+        });
+
+        $this->notifyUser($user, 'account_warning', 'Avertissement', "L'équipe Top Maracana t'adresse un avertissement : $reason");
+    }
+
+    /**
+     * Suspension : refusée à la connexion et sur toutes les routes connectées (403 account_blocked).
+     * Avec $until, elle est levée automatiquement à cette date.
+     */
+    public function suspendUser(User $admin, User $user, string $reason, ?\DateTimeInterface $until = null): void
     {
         if ($user->is($admin)) {
-            throw ValidationException::withMessages(['reason' => 'Vous ne pouvez pas bloquer votre propre compte.']);
+            throw ValidationException::withMessages(['reason' => 'Vous ne pouvez pas suspendre votre propre compte.']);
+        }
+        if ($until !== null && now()->greaterThanOrEqualTo($until)) {
+            throw ValidationException::withMessages(['until' => 'La date de fin de suspension doit être dans le futur.']);
         }
 
-        $this->run($admin, 'user_blocked', $user, ['reason' => $reason], function () use ($user, $reason) {
-            $user->forceFill(['blocked_at' => now(), 'blocked_reason' => $reason, 'fcm_token' => null])->save();
+        $type = $until ? UserSanction::TEMPORARY : UserSanction::PERMANENT;
+        $details = ['reason' => $reason, 'type' => $type] + ($until ? ['until' => $until->format('Y-m-d H:i')] : []);
+
+        $this->run($admin, 'user_blocked', $user, $details, function () use ($admin, $user, $reason, $until, $type) {
+            $user->forceFill(['blocked_at' => now(), 'blocked_reason' => $reason, 'blocked_until' => $until, 'fcm_token' => null])->save();
+            UserSanction::create(['user_id' => $user->id, 'admin_id' => $admin->id, 'type' => $type, 'reason' => $reason, 'ends_at' => $until]);
         });
     }
 
+    /** Levée anticipée d'une suspension */
     public function unblockUser(User $admin, User $user): void
     {
-        $this->run($admin, 'user_unblocked', $user, ['previous_reason' => $user->blocked_reason], function () use ($user) {
-            $user->forceFill(['blocked_at' => null, 'blocked_reason' => null])->save();
+        $this->run($admin, 'user_unblocked', $user, ['previous_reason' => $user->blocked_reason], function () use ($admin, $user) {
+            UserSanction::where('user_id', $user->id)->where('type', '!=', UserSanction::WARNING)->whereNull('lifted_at')
+                ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>', now()))
+                ->update(['lifted_at' => now(), 'lifted_by' => $admin->id]);
+            $user->forceFill(['blocked_at' => null, 'blocked_reason' => null, 'blocked_until' => null])->save();
         });
     }
 
@@ -152,6 +177,17 @@ class AdminActionService
     }
 
     // ── Outils ────────────────────────────────────────────────
+
+    /** Notification in-app + push à un utilisateur ; une erreur d'envoi n'annule pas l'action */
+    private function notifyUser(User $user, string $type, string $title, string $body, array $data = []): void
+    {
+        try {
+            $notification = $this->notifications->create($user->id, $type, $title, $body, $data, 'user.' . $user->id);
+            $this->fcm->send($user->fcm_token ?? '', $title, $body, ['type' => $type, 'notification_id' => $notification->id] + $data);
+        } catch (\Throwable $e) {
+            Log::error('Notification admin non envoyée', ['user_id' => $user->id, 'type' => $type, 'error' => $e->getMessage()]);
+        }
+    }
 
     private function run(User $admin, string $action, Model $subject, array $details, callable $change): void
     {

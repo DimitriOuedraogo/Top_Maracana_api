@@ -13,8 +13,9 @@ class AdminAction extends Model
 {
     /** Libellés affichés dans le journal */
     public const LABELS = [
-        'user_blocked'           => 'Compte bloqué',
-        'user_unblocked'         => 'Compte débloqué',
+        'user_warned'            => 'Avertissement',
+        'user_blocked'           => 'Compte suspendu',
+        'user_unblocked'         => 'Suspension levée',
         'user_pin_unlocked'      => 'Code secret débloqué',
         'user_devices_revoked'   => 'Téléphones révoqués',
         'user_phone_changed'     => 'Numéro corrigé',

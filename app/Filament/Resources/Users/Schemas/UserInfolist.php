@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Users\Schemas;
 
 use App\Filament\Resources\Users\Tables\UsersTable;
+use App\Filament\Support\Ui;
 use App\Models\SmsMessage;
 use App\Models\User;
 use Filament\Infolists\Components\TextEntry;
@@ -19,7 +20,7 @@ class UserInfolist
                     ->columns(3)
                     ->schema([
                         TextEntry::make('name')->label('Nom'),
-                        TextEntry::make('phone')->label('Téléphone')->placeholder('Aucun numéro'),
+                        TextEntry::make('phone')->label('Téléphone')->placeholder('Aucun numéro')->formatStateUsing(fn ($state) => Ui::phone($state)),
                         TextEntry::make('email')->label('E-mail')->placeholder('—'),
                         TextEntry::make('role')->label('Rôle')->badge()->formatStateUsing(fn (string $state) => UsersTable::ROLES[$state] ?? $state),
                         TextEntry::make('phone_verified_at')->label('Numéro vérifié le')->dateTime('d/m/Y H:i')->placeholder('Non vérifié'),
@@ -29,11 +30,10 @@ class UserInfolist
                 Section::make('Sécurité')
                     ->columns(3)
                     ->schema([
-                        TextEntry::make('status')->label('Statut')->badge()
-                            ->state(fn (User $record) => $record->isBlocked() ? 'Bloqué' : 'Actif')
-                            ->color(fn (string $state) => $state === 'Bloqué' ? 'danger' : 'success'),
-                        TextEntry::make('blocked_reason')->label('Motif du blocage')->placeholder('—')->visible(fn (User $record) => $record->isBlocked()),
-                        TextEntry::make('blocked_at')->label('Bloqué le')->dateTime('d/m/Y H:i')->visible(fn (User $record) => $record->isBlocked()),
+                        TextEntry::make('account_status')->label('Statut')->html()->state(fn (User $record) => Ui::accountStatus($record)),
+                        TextEntry::make('blocked_reason')->label('Motif de la suspension')->placeholder('—')->visible(fn (User $record) => $record->isBlocked()),
+                        TextEntry::make('blocked_until')->label('Suspendu jusqu\'au')->dateTime('d/m/Y H:i')->placeholder('Suspension définitive')
+                            ->visible(fn (User $record) => $record->isBlocked()),
                         TextEntry::make('pin')->label('Code secret')
                             ->state(fn (User $record) => match (true) {
                                 !$record->hasPin()                     => 'Aucun',

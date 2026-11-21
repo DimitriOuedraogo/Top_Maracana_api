@@ -129,7 +129,7 @@ class AdminDashboardTest extends TestCase
         $this->asAdmin();
 
         Livewire::test(ListUsers::class)->assertCanSeeTableRecords([$this->member])->searchTable('70123456')->assertCanSeeTableRecords([$this->member]);
-        Livewire::test(ViewUser::class, ['record' => $this->member->getRouteKey()])->assertOk()->assertSee('+22670123456');
+        Livewire::test(ViewUser::class, ['record' => $this->member->getRouteKey()])->assertOk()->assertSee('+226 70 12 34 56');
         Livewire::test(ListCompetitions::class)->assertCanSeeTableRecords([$competition])->assertSee('5 000 FCFA');
         Livewire::test(ViewCompetition::class, ['record' => $competition->getRouteKey()])->assertOk();
         Livewire::test(ListSmsLogs::class)->assertCanSeeTableRecords(SmsLog::all())->assertSee('DELIVERY_SMSC_REJECT');
@@ -150,8 +150,8 @@ class AdminDashboardTest extends TestCase
 
         $this->asAdmin();
         Livewire::test(ViewUser::class, ['record' => $this->member->getRouteKey()])
-            ->callAction('block', data: ['reason' => 'Faux tournois à répétition'])
-            ->assertNotified('Compte bloqué.');
+            ->callAction('suspend', data: ['reason' => 'Faux tournois à répétition', 'duration' => 'permanent'])
+            ->assertNotified('Compte suspendu.');
 
         $this->assertTrue($this->member->fresh()->isBlocked());
         $blocked = ['success' => false, 'code' => 'account_blocked', 'message' => 'Ce compte a été suspendu. Contactez le support Top Maracana.'];
@@ -167,10 +167,10 @@ class AdminDashboardTest extends TestCase
         $this->assertSmsCount(0);
 
         $action = AdminAction::where('action', 'user_blocked')->sole();
-        $this->assertSame([$this->admin->id, $this->member->id, 'Awa', ['reason' => 'Faux tournois à répétition']], [$action->admin_id, $action->subject_id, $action->subject_label, $action->details]);
+        $this->assertSame([$this->admin->id, $this->member->id, 'Awa', ['reason' => 'Faux tournois à répétition', 'type' => 'permanent']], [$action->admin_id, $action->subject_id, $action->subject_label, $action->details]);
 
         $this->asAdmin();
-        Livewire::test(ViewUser::class, ['record' => $this->member->getRouteKey()])->callAction('unblock')->assertNotified('Compte débloqué.');
+        Livewire::test(ViewUser::class, ['record' => $this->member->getRouteKey()])->callAction('unblock')->assertNotified('Suspension levée.');
         $this->getJson('/api/v1/auth/me', $this->bearer($this->member))->assertOk();
         $this->assertSame(['user_blocked', 'user_unblocked'], AdminAction::orderBy('id')->pluck('action')->all());
     }
@@ -178,7 +178,7 @@ class AdminDashboardTest extends TestCase
     public function test_un_admin_ne_peut_pas_se_bloquer_lui_meme(): void
     {
         $this->asAdmin();
-        Livewire::test(ViewUser::class, ['record' => $this->admin->getRouteKey()])->assertActionHidden('block');
+        Livewire::test(ViewUser::class, ['record' => $this->admin->getRouteKey()])->assertActionHidden('suspend');
     }
 
     public function test_code_secret_telephones_numero_et_compteur_sms(): void

@@ -153,7 +153,7 @@ class AuthService
             throw new ApiException('Ce numéro est déjà vérifié.', 400, 'already_verified');
         }
         if ($user->isBlocked()) {
-            throw EnsureAccountNotBlocked::exception();
+            throw EnsureAccountNotBlocked::exception($user);
         }
 
         $this->sendVerificationCode($user);
@@ -183,7 +183,7 @@ class AuthService
 
         // Compte suspendu : refusé avant tout SMS
         if ($user->isBlocked()) {
-            throw EnsureAccountNotBlocked::exception();
+            throw EnsureAccountNotBlocked::exception($user);
         }
 
         // Plus d'envoi automatique : le code se redemande par /auth/resend-verification

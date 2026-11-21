@@ -6,6 +6,7 @@ use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Filament\Resources\Users\Pages\ViewUser;
 use App\Filament\Resources\Users\RelationManagers\DevicesRelationManager;
 use App\Filament\Resources\Users\RelationManagers\OrganizedCompetitionsRelationManager;
+use App\Filament\Resources\Users\RelationManagers\SanctionsRelationManager;
 use App\Filament\Resources\Users\RelationManagers\SmsLogsRelationManager;
 use App\Filament\Resources\Users\RelationManagers\TeamsRelationManager;
 use App\Filament\Resources\Users\Schemas\UserInfolist;
@@ -28,13 +29,13 @@ class UserResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUsers;
 
-    protected static ?string $modelLabel = 'utilisateur';
+    protected static ?string $modelLabel = 'compte';
 
-    protected static ?string $navigationLabel = 'Utilisateurs';
+    protected static ?string $navigationLabel = 'Tous les comptes';
 
     protected static string|UnitEnum|null $navigationGroup = 'Comptes';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $recordTitleAttribute = 'name';
 
@@ -61,6 +62,7 @@ class UserResource extends Resource
     public static function getRelations(): array
     {
         return [
+            SanctionsRelationManager::class,
             DevicesRelationManager::class,
             TeamsRelationManager::class,
             OrganizedCompetitionsRelationManager::class,

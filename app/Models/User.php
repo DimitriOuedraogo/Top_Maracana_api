@@ -51,6 +51,7 @@ class User extends Authenticatable implements JWTSubject, FilamentUser, HasAppAu
         'email_verified_at' => 'datetime',
         'phone_verified_at' => 'datetime',
         'blocked_at' => 'datetime',
+        'blocked_until' => 'datetime',
         'phone_verification_expires_at' => 'datetime',
         'password_reset_expires_at' => 'datetime',
         'pin_locked_until' => 'datetime',
@@ -102,9 +103,15 @@ class User extends Authenticatable implements JWTSubject, FilamentUser, HasAppAu
         return $this->isAdmin() && !$this->isBlocked() && filled($this->email) && filled($this->password);
     }
 
+    /** Suspendu : définitivement, ou temporairement tant que l'échéance n'est pas passée (levée automatique) */
     public function isBlocked(): bool
     {
-        return $this->blocked_at !== null;
+        return $this->blocked_at !== null && ($this->blocked_until === null || $this->blocked_until->isFuture());
+    }
+
+    public function sanctions(): HasMany
+    {
+        return $this->hasMany(UserSanction::class)->latest();
     }
 
     public function isAdmin(): bool

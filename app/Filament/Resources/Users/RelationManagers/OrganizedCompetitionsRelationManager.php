@@ -25,7 +25,9 @@ class OrganizedCompetitionsRelationManager extends RelationManager
         return $table
             ->columns([
                 TextColumn::make('name')->label('Compétition')->searchable(),
-                TextColumn::make('status')->label('Statut')->badge()->formatStateUsing(fn (string $state) => CompetitionsTable::STATUSES[$state] ?? $state),
+                TextColumn::make('status')->label('Statut')->html()
+                    ->formatStateUsing(fn (string $state, $record) => \App\Filament\Support\Ui::competitionStatus($state, hidden: $record->hidden_at !== null)),
+                TextColumn::make('registration_fee')->label('Inscription')->formatStateUsing(fn ($state) => \App\Support\Money::fcfa($state)),
                 TextColumn::make('start_date')->label('Début')->date('d/m/Y'),
             ])
             ->recordUrl(fn ($record) => CompetitionResource::getUrl('view', ['record' => $record]))

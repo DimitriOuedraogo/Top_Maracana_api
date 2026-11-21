@@ -42,7 +42,7 @@ class SecurityService
     public function startSession(User $user, ?UserDevice $device, ?string $deviceName, string $message = 'Connexion réussie.'): array
     {
         if ($user->isBlocked()) {
-            throw EnsureAccountNotBlocked::exception();
+            throw EnsureAccountNotBlocked::exception($user);
         }
 
         $token = Str::random(64);

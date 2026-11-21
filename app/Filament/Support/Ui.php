@@ -85,6 +85,16 @@ final class Ui
         return 'data:image/svg+xml;base64,' . base64_encode($svg);
     }
 
+    /** Statut d'un compte : ACTIF, SUSPENDU (jusqu'au …) */
+    public static function accountStatus(\App\Models\User $user): HtmlString
+    {
+        if (!$user->isBlocked()) {
+            return self::pill('ACTIF', '#1B7A3E');
+        }
+
+        return self::pill($user->blocked_until ? 'SUSPENDU → ' . $user->blocked_until->format('d/m') : 'SUSPENDU', '#EF4444');
+    }
+
     /** « +22670123456 » → « +226 70 12 34 56 » */
     public static function phone(?string $phone): ?string
     {

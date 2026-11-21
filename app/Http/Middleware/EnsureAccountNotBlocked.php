@@ -15,15 +15,25 @@ class EnsureAccountNotBlocked
 {
     public function handle(Request $request, Closure $next): Response
     {
-        if ($request->bearerToken() && auth('api')->user()?->isBlocked()) {
-            return self::exception()->render();
+        $user = $request->bearerToken() ? auth('api')->user() : null;
+        if ($user?->isBlocked()) {
+            return self::exception($user)->render();
         }
 
         return $next($request);
     }
 
-    public static function exception(): ApiException
+    /** 403 account_blocked ; blocked_until (ISO 8601) pour une suspension temporaire */
+    public static function exception(?\App\Models\User $user = null): ApiException
     {
-        return new ApiException('Ce compte a été suspendu. Contactez le support Top Maracana.', 403, 'account_blocked');
+        $until = $user?->blocked_until;
+
+        return new ApiException(
+            $until ? 'Ce compte est suspendu jusqu\'au ' . $until->format('d/m/Y à H:i') . '. Contactez le support Top Maracana.'
+                   : 'Ce compte a été suspendu. Contactez le support Top Maracana.',
+            403,
+            'account_blocked',
+            $until ? ['blocked_until' => $until->toIso8601String()] : []
+        );
     }
 }

@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 
 class UsersTable
 {
-    public const ROLES = ['organizer' => 'Organisateur', 'team_manager' => 'Manager d\'équipe', 'admin' => 'Admin'];
+    public const ROLES = ['organizer' => 'Organisateur', 'team_manager' => 'Capitaine', 'admin' => 'Admin'];
 
     public static function configure(Table $table): Table
     {
@@ -24,18 +24,16 @@ class UsersTable
                 TextColumn::make('email')->label('E-mail')->searchable()->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('role')->label('Rôle')->badge()->formatStateUsing(fn (string $state) => self::ROLES[$state] ?? $state),
                 IconColumn::make('phone_verified_at')->label('Numéro vérifié')->boolean()->state(fn ($record) => $record->phone_verified_at !== null),
-                TextColumn::make('blocked_at')->label('Statut')->badge()
-                    ->state(fn ($record) => $record->blocked_at ? 'Bloqué' : 'Actif')
-                    ->color(fn (string $state) => $state === 'Bloqué' ? 'danger' : 'success'),
+                TextColumn::make('account_status')->label('Statut')->html()->state(fn ($record) => Ui::accountStatus($record)),
                 TextColumn::make('created_at')->label('Inscrit le')->dateTime('d/m/Y H:i')->sortable(),
             ])
             ->defaultSort('created_at', 'desc')
             ->filters([
                 SelectFilter::make('role')->label('Rôle')->options(self::ROLES),
-                TernaryFilter::make('blocked')->label('Compte bloqué')
+                TernaryFilter::make('blocked')->label('Compte suspendu')
                     ->queries(
-                        true: fn (Builder $q) => $q->whereNotNull('blocked_at'),
-                        false: fn (Builder $q) => $q->whereNull('blocked_at'),
+                        true: fn (Builder $q) => $q->whereNotNull('blocked_at')->where(fn ($q) => $q->whereNull('blocked_until')->orWhere('blocked_until', '>', now())),
+                        false: fn (Builder $q) => $q->where(fn ($q) => $q->whereNull('blocked_at')->orWhere('blocked_until', '<=', now())),
                     ),
                 TernaryFilter::make('verified')->label('Numéro vérifié')
                     ->queries(

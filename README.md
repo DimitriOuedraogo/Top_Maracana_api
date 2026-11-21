@@ -340,7 +340,7 @@ php artisan admin:create ton@email.com --name="Ton nom"   # demande le mot de pa
 | SMS | SMS | Chaque SMS transmis à AQILAS : statut, coût, erreur |
 
 Décisions côté API (codes d'erreur) :
-- compte suspendu : `403 account_blocked` (+ `blocked_until` pour une suspension temporaire, levée automatiquement) ;
+- compte suspendu : `403 account_blocked` (+ `blocked_until` pour une suspension temporaire, levée automatiquement ; `support { phone, email }` si `SUPPORT_PHONE` / `SUPPORT_EMAIL` sont renseignés) ;
 - Maracana suspendu : `422 competition_suspended` (inscriptions, matchs, réglages) ; il reste visible (`suspended_at`, `suspended_reason`) ;
 - match perdu par forfait : `422 match_forfeited` ; match annulé (statut `cancelled`) : `422 match_cancelled` ;
 - l'organisateur reprogramme un match reporté : `PATCH /api/v1/matches/{id}/schedule` `{match_date, match_time}` ;

@@ -199,6 +199,11 @@ class AdminAccountsTest extends TestCase
             'message' => 'Ce compte est suspendu jusqu\'au 24/11/2026 à 10:00. Contactez le support Top Maracana.',
             'blocked_until' => '2026-11-24T10:00:00+00:00',
         ]);
+
+        // Contact du support configuré : renvoyé à l'app (seulement les champs renseignés)
+        config(['support.phone' => '+22670000000', 'support.email' => null]);
+        $this->getJson('/api/v1/auth/me', $bearer())->assertForbidden()
+            ->assertJsonPath('support', ['phone' => '+22670000000']);
         $this->assertSame(UserSanction::TEMPORARY, UserSanction::sole()->type);
 
         // 3 jours plus tard : levée automatique, sans action

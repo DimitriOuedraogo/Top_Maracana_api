@@ -39,6 +39,8 @@
         <env name="SMS_DRIVER" value="log"/>
         <env name="AQILAS_API_TOKEN" value=""/>
         <env name="AQILAS_SENDER_ID" value=""/>
+        <env name="SUPPORT_PHONE" value=""/>
+        <env name="SUPPORT_EMAIL" value=""/>
         <env name="SMS_NOTIFY_CONVOCATION" value="false"/>
         <env name="SMS_NOTIFY_REMINDER" value="false"/>
         <env name="SMS_NOTIFY_RESULT" value="false"/>

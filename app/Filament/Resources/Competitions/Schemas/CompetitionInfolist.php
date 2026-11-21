@@ -3,15 +3,12 @@
 namespace App\Filament\Resources\Competitions\Schemas;
 
 use App\Filament\Resources\Organizers\OrganizerResource;
-use App\Filament\Support\Ui;
 use App\Models\Competition;
 use App\Services\Admin\CompetitionOverview;
 use App\Services\Admin\Timeline;
 use App\Support\Money;
 use Filament\Infolists\Components\IconEntry;
-use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\TextEntry;
-use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\View;

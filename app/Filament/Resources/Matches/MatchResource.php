@@ -26,6 +26,8 @@ class MatchResource extends Resource
 
     protected static ?string $modelLabel = 'match';
 
+    protected static ?string $pluralModelLabel = 'matchs';
+
     protected static ?string $navigationLabel = 'Matchs';
 
     protected static string|UnitEnum|null $navigationGroup = 'Supervision';

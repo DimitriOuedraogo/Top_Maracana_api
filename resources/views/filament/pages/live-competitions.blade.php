@@ -6,8 +6,11 @@
                 {{-- En-tête vert foncé, comme les cartes « en cours » du tableau de bord de l'app --}}
                 <div style="background:#1B3A2D;color:#fff;padding:.8rem 1.1rem;display:flex;align-items:center;gap:.75rem;flex-wrap:wrap">
                     <a href="{{ $url($competition) }}" style="font-weight:800;font-size:16px;color:#fff;text-decoration:none;flex:1">{{ $competition->name }}</a>
-                    @if ($competition->live_count)
+                    @if ($liveMode && $competition->live_count)
                         {!! Ui::pill($competition->live_count . ' EN DIRECT', '#EF4444')->toHtml() !!}
+                    @endif
+                    @if ($competition->late_count)
+                        {!! Ui::pill($competition->late_count . ' RÉSULTAT' . ($competition->late_count > 1 ? 'S' : '') . ' À SAISIR', '#F59E0B')->toHtml() !!}
                     @endif
                     {!! Ui::competitionStatus($competition->status, $competition->suspended_at !== null)->toHtml() !!}
                 </div>
@@ -20,9 +23,15 @@
                         @php
                             $score = in_array($match->status, ['ongoing', 'played'], true) ? MatchPresenter::score($match) : null;
                             $live = $match->status === 'ongoing';
+                            $late = Ui::isLate($match);
+                            $otherDay = $match->match_date && $match->match_date->toDateString() !== $today;
+                            $border = $live ? 'border:1.5px solid #EF4444;background:#FEF2F2' : ($late ? 'border:1.5px solid #F59E0B;background:#FFFBEB' : 'border:1px solid #E5E7EB');
                         @endphp
-                        <div style="display:flex;align-items:center;gap:.6rem;padding:.55rem .6rem;margin-top:.4rem;border-radius:12px;{{ $live ? 'border:1.5px solid #EF4444;background:#FEF2F2' : 'border:1px solid #E5E7EB' }}">
-                            <span style="width:3rem;font-size:12px;color:#6B7280;font-weight:700">{{ $match->match_time ? substr($match->match_time, 0, 5) : '--:--' }}</span>
+                        <div style="display:flex;align-items:center;gap:.6rem;padding:.55rem .6rem;margin-top:.4rem;border-radius:12px;{{ $border }}">
+                            <span style="width:3.4rem;font-size:12px;color:#6B7280;font-weight:700;line-height:1.2">
+                                @if ($otherDay)<span style="display:block;font-size:11px;color:#B45309">{{ $match->match_date->format('d/m') }}</span>@endif
+                                {{ $match->match_time ? substr($match->match_time, 0, 5) : '--:--' }}
+                            </span>
                             <div style="flex:1;display:flex;align-items:center;justify-content:flex-end;gap:.45rem;min-width:0">
                                 <span style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ $match->homeTeam?->name }}</span>
                                 <img src="{{ Ui::teamAvatarUrl($match->homeTeam) }}" style="width:26px;height:26px;border-radius:50%;object-fit:cover" alt="">

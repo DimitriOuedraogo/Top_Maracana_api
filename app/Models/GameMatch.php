@@ -59,6 +59,20 @@ class GameMatch extends Model
         });
     }
 
+    /**
+     * Résultat à saisir : match encore programmé dont le coup d'envoi est passé de plus de
+     * admin.late_match_minutes (heure locale des matchs), hors Maracana suspendu.
+     */
+    public function scopeAwaitingResult(\Illuminate\Database\Eloquent\Builder $query): void
+    {
+        $limit = now(config('matches.timezone'))->subMinutes((int) config('admin.late_match_minutes'));
+
+        $query->where('matches.status', 'scheduled')
+            ->where(fn ($query) => $query->where('match_date', '<', $limit->toDateString())
+                ->orWhere(fn ($query) => $query->where('match_date', $limit->toDateString())->where('match_time', '<=', $limit->format('H:i:s'))))
+            ->whereHas('competition', fn ($query) => $query->whereNull('suspended_at'));
+    }
+
     /** Coup d'envoi, à l'heure locale des matchs. */
     public function kickoff(): CarbonImmutable
     {

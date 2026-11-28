@@ -22,6 +22,10 @@ return [
         'sms_failure_rate_percent' => 30,
     ],
 
+    // Suivi des matchs en direct (démarrer, buts au fil du match) : désactivé dans l'app en version 1,
+    // où l'organisateur saisit le résultat après le match. Le tableau de bord suit alors les résultats à saisir.
+    'live_mode' => (bool) env('ADMIN_LIVE_MODE', false),
+
     // Match programmé dont le coup d'envoi est dépassé de plus de N minutes : « En retard »
     'late_match_minutes' => 15,
 

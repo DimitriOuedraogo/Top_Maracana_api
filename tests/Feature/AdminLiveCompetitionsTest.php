@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Hash;
 use Livewire\Livewire;
 use Tests\TestCase;
 
-/** Page « Maracanas en direct » : matchs du jour de chaque Maracana en cours, score et minute */
+/** Page « Matchs du jour » (version 1 : résultats à saisir) / « Maracanas en direct » (version 2 : score et minute) */
 class AdminLiveCompetitionsTest extends TestCase
 {
     use RefreshDatabase;
@@ -52,7 +52,17 @@ class AdminLiveCompetitionsTest extends TestCase
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         $this->actingAs($admin, 'web');
 
-        $this->get('/admin/en-direct')->assertOk();
+        // Version 1 de l'app (par défaut) : « Matchs du jour », badge = résultats à saisir
+        $late = $match($ongoing, ['match_date' => '2026-11-20', 'match_time' => '18:00']); // hier, pas de résultat
+        $this->get('/admin/matchs-du-jour')->assertOk()->assertSee('Matchs du jour');
+        Livewire::test(LiveCompetitions::class)
+            ->assertSeeInOrder(['Coupe du Kadiogo', '1 RÉSULTAT À SAISIR', '20/11', 'RÉSULTAT À SAISIR', 'Tournoi calme'])
+            ->assertDontSee('1 EN DIRECT');
+        $this->assertSame('1', LiveCompetitions::getNavigationBadge());
+        $late->delete();
+
+        // Version 2 : matchs en direct
+        config(['admin.live_mode' => true]);
         Livewire::test(LiveCompetitions::class)
             ->assertSeeInOrder(['Coupe du Kadiogo', '1 EN DIRECT', 'Les Lions', '1 - 0', 'Les Aigles', "EN DIRECT · 21'", 'PROCHAIN MATCH', 'Tournoi calme', 'Pas de match aujourd'])
             ->assertDontSee('Pas commencé');

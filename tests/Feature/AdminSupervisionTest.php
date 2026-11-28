@@ -205,7 +205,13 @@ class AdminSupervisionTest extends TestCase
         $upcoming = $this->match($competition, ['match_time' => '18:00']);
         $tomorrow = $this->match($competition, ['match_date' => '2026-11-22']);
 
-        // Onglet par défaut : en direct, s'il y a des matchs en cours
+        // Version 1 de l'app (par défaut) : onglet « Résultats à saisir » ouvert, avec le match en retard
+        Livewire::test(ListMatches::class)
+            ->assertSee('Résultats à saisir')->assertDontSee('En direct')
+            ->assertCanSeeTableRecords([$late])->assertCanNotSeeTableRecords([$live, $upcoming, $tomorrow]);
+
+        // Version 2 : onglet par défaut « En direct », s'il y a des matchs en cours
+        config(['admin.live_mode' => true]);
         Livewire::test(ListMatches::class)
             ->assertCanSeeTableRecords([$live])->assertCanNotSeeTableRecords([$late, $upcoming])
             ->assertSee('1 - 0')->assertSee("13'");

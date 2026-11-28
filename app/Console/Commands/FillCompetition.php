@@ -23,7 +23,7 @@ class FillCompetition extends Command
 {
     protected $signature = 'dev:fill-competition
         {competition : nom (ou début du nom) ou identifiant du Maracana}
-        {--start : démarre aussi le premier match, version 2 de l'app, avec ADMIN_LIVE_MODE=true}';
+        {--start : démarre aussi le premier match (version 2, avec ADMIN_LIVE_MODE=true)}';
 
     protected $description = 'DÉVELOPPEMENT : inscrit et valide des équipes de test jusqu\'à remplir un Maracana';
 

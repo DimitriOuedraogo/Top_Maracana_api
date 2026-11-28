@@ -108,7 +108,7 @@ class SystemHealth
                 $alerts[] = ['level' => 'warning', 'url' => SmsLogResource::getUrl(), 'message' => 'Crédit AQILAS illisible (AQILAS injoignable ou token refusé).'];
             } elseif ($credit['credit'] < (float) config('services.aqilas.credit_alert_threshold')) {
                 $alerts[] = ['level' => 'danger', 'url' => SmsLogResource::getUrl(),
-                    'message' => 'Crédit AQILAS bas : ' . number_format($credit['credit'], 0, ',', ' ') . " {$credit['currency']}. Rechargez le compte."];
+                    'message' => 'Crédit AQILAS bas : ' . number_format($credit['credit'], 0, ',', ' ') . ' ' . ($credit['currency'] === 'XOF' ? 'FCFA' : $credit['currency']) . '. Rechargez le compte.'];
             }
         }
 

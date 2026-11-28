@@ -31,7 +31,9 @@ class ActivityStatsOverview extends StatsOverviewWidget
                 ->description(Competition::where('status', 'registration_open')->count() . ' en inscription'),
             Stat::make('Matchs aujourd\'hui', GameMatch::whereDate('match_date', today())->count())
                 ->description(GameMatch::where('status', 'ongoing')->count() . ' en cours'),
-            Stat::make('Comptes bloqués', User::whereNotNull('blocked_at')->count())
+            // Suspensions en cours seulement : une suspension temporaire terminée ne compte plus
+            Stat::make('Comptes suspendus', User::whereNotNull('blocked_at')
+                ->where(fn ($query) => $query->whereNull('blocked_until')->orWhere('blocked_until', '>', now()))->count())
                 ->color('gray'),
         ];
     }

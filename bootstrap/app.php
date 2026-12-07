@@ -23,6 +23,9 @@ return Application::configure(basePath: dirname(__DIR__))
             // TODO: alias temporaire /api → mêmes routes que /api/v1, le temps que l'app passe à /api/v1.
             // À supprimer AVANT la publication de l'app : sinon les anciennes versions en dépendront.
             Route::middleware('api')->prefix('api')->group(base_path('routes/api.php'));
+
+            // Autorisation des canaux privés aussi sous /api/v1 (l'app appelle {API_BASE_URL}/broadcasting/auth)
+            Illuminate\Support\Facades\Broadcast::routes(['prefix' => 'api/v1', 'middleware' => ['api', 'auth:api']]);
         },
     )
     // Autorisation des canaux privés avec le JWT du mobile (et non la session web) :
@@ -32,9 +35,9 @@ return Application::configure(basePath: dirname(__DIR__))
         ['prefix' => 'api', 'middleware' => ['api', 'auth:api']],
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Derrière un proxy (ngrok en local, Render en production) : respecter
-        // X-Forwarded-Proto / X-Forwarded-Host pour générer des URL en https sur le bon domaine
-        $middleware->trustProxies(at: '*');
+        // Proxys de confiance : config/trustedproxy.php (TRUSTED_PROXIES). « * » derrière un tunnel (ngrok) ;
+        // vide en production sur le VPS, où nginx parle à PHP-FPM sans proxy : sinon n'importe quel client
+        // pourrait falsifier son adresse IP (X-Forwarded-For) et contourner les limites par IP.
 
         // URL des logos et affiches basées sur l'adresse de la requête (après TrustProxies)
         $middleware->append(\App\Http\Middleware\UseRequestRootForPublicFiles::class);

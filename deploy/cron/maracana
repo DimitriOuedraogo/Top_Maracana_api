@@ -1,0 +1,3 @@
+# /etc/cron.d/maracana : planificateur Laravel (rappels de match, statuts et crédit AQILAS) + sauvegarde
+* * * * * www-data cd /var/www/Top_Maracana_api && php artisan schedule:run >> /dev/null 2>&1
+15 2 * * * postgres /var/www/Top_Maracana_api/deploy/backup-db.sh >> /var/backups/maracana/sauvegarde.log 2>&1

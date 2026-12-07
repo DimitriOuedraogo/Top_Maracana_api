@@ -77,9 +77,21 @@ class PublicFilesUrlTest extends TestCase
             ->assertJsonPath('team.logo', null);
     }
 
+    public function test_sans_proxy_de_confiance_les_en_tetes_x_forwarded_sont_ignores(): void
+    {
+        // Sur le VPS (TRUSTED_PROXIES vide) : un client ne peut pas se faire passer pour une autre adresse
+        config(['trustedproxy.proxies' => null]);
+        $logo = $this->post('/api/v1/teams', [
+            'name' => 'Sans proxy', 'players' => $this->players(), 'logo' => UploadedFile::fake()->image('logo.png'),
+        ], $this->headers(['X-Forwarded-Host' => 'pirate.example']))->assertCreated()->json('team.logo');
+
+        $this->assertStringNotContainsString('pirate.example', $logo);
+    }
+
     public function test_derriere_un_proxy_l_url_suit_le_domaine_et_le_https(): void
     {
         // Comme une requête arrivant par ngrok
+        config(['trustedproxy.proxies' => '*']);
         $logo = $this->post('/api/v1/teams', [
             'name' => 'Via ngrok', 'players' => $this->players(), 'logo' => UploadedFile::fake()->image('logo.png'),
         ], $this->headers([

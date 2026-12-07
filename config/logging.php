@@ -70,6 +70,8 @@ return [
             'path' => storage_path('logs/laravel.log'),
             'level' => env('LOG_LEVEL', 'debug'),
             'days' => env('LOG_DAILY_DAYS', 14),
+            // Le serveur web (www-data) et les commandes lancées à la main écrivent dans le même fichier
+            'permission' => 0664,
             'replace_placeholders' => true,
         ],
 

@@ -231,15 +231,20 @@ Authorization: Bearer <token>
 ### Flux d'authentification
 
 Plus de mot de passe : connexion par **numéro de téléphone + code secret à 4 chiffres**. Les codes à
-6 chiffres (vérification du numéro, nouveau téléphone, code secret oublié) partent **par SMS**.
+6 chiffres partent **par SMS** dans deux cas seulement : vérification du numéro à l'inscription et
+code secret oublié.
 
 1. `POST /api/auth/register` `{name, phone, role, pin}` — inscription, un seul SMS de vérification
 2. `POST /api/auth/verify-phone` `{phone, code, device_name}` — **session** (connecté, téléphone reconnu)
 3. `POST /api/auth/login` `{phone, pin, device_token?, device_name}` :
-   téléphone connu → **session** ; sinon, après un bon code secret, `403 device_verification_required` + SMS,
-   puis `POST /api/auth/verify-device` `{phone, code, device_name}` → **session**.
+   bon code secret → **session** sur n'importe quel téléphone, sans SMS. Avec le `device_token` d'un
+   appareil du compte, c'est le même appareil (jeton renouvelé, empreinte conservée) ; sinon, nouvel appareil.
    Numéro pas encore vérifié : `403 phone_not_verified`, **sans SMS** (le code se redemande par `resend-verification`).
 4. Utiliser `access_token` dans toutes les requêtes protégées
+5. Empreinte (facultatif) : `POST /api/auth/biometric/enable` `{device_token?, device_name}` avec
+   `X-Confirm-Pin` → `{device_token}`. Ensuite seulement, `POST /api/auth/biometric` et `X-Device-Token`
+   fonctionnent sur cet appareil (sinon `401`/`403 device_invalid`). `DELETE /api/auth/biometric`
+   `{device_token}` la retire.
 
 **Numéro** (`phone`) : « 70 12 34 56 », « 70123456 », « +22670123456 » ou « 0022670123456 », toujours
 enregistré en `+22670123456`. Pays et premiers chiffres autorisés : `config/phone.php` (Burkina Faso,
@@ -250,7 +255,7 @@ Le `device_token` (jeton du téléphone, stocké hashé) est **renouvelé à cha
 l'app enregistre celui reçu (connexion suivante, empreinte, `X-Device-Token`).
 
 Toutes les erreurs ont un champ `code` (`invalid_pin` + `attempts_left`, `pin_locked` + `retry_after`,
-`device_verification_required`, `phone_not_verified`, `invalid_code`, `code_expired`, `validation_failed`,
+`device_invalid`, `phone_not_verified`, `invalid_code`, `code_expired`, `validation_failed`,
 `too_many_requests`, `sms_limit_reached`, `sms_unavailable`…).
 5 mauvais codes secrets (connexion, changement de code ou confirmation) bloquent le code 15 minutes.
 
@@ -370,12 +375,12 @@ les génère (`filament:upgrade`), sinon `php artisan filament:assets`.
 | POST | `/api/v1/auth/login` | — | Connexion (`phone`, `pin`, `device_token?`, `device_name`) → session |
 | POST | `/api/v1/auth/verify-phone` | — | Vérification du numéro (`phone`, `code`, `device_name`) → session |
 | POST | `/api/v1/auth/resend-verification` | — | Renvoi du code de vérification par SMS (`phone`) |
-| POST | `/api/v1/auth/verify-device` | — | Nouveau téléphone (`phone`, `code`, `device_name`) → session |
-| POST | `/api/v1/auth/resend-device-code` | — | Renvoi du code nouveau téléphone par SMS (`phone`) |
 | POST | `/api/v1/auth/forgot-password` | — | Code secret oublié : code par SMS (`phone`), même réponse pour un numéro inconnu |
 | POST | `/api/v1/auth/verify-reset-code` | — | Vérification du code de réinitialisation (`phone`, `code`) |
 | POST | `/api/v1/auth/reset-password` | — | Nouveau code secret (`phone`, `code`, `pin`, `device_name`) → session, autres téléphones révoqués |
-| POST | `/api/v1/auth/biometric` | — | Connexion par empreinte (`device_token`) → session |
+| POST | `/api/v1/auth/biometric` | — | Connexion par empreinte (`device_token`, empreinte activée) → session |
+| POST | `/api/v1/auth/biometric/enable` | ✅ | Activer l'empreinte (`device_token?`, `device_name`, `X-Confirm-Pin` obligatoire) → `device_token` |
+| DELETE | `/api/v1/auth/biometric` | ✅ | Retirer l'empreinte de cet appareil (`device_token`) → 204 |
 | POST | `/api/v1/auth/logout` | ✅ | Déconnexion |
 | POST | `/api/v1/auth/refresh` | ✅ | Rafraîchir le token |
 | GET | `/api/v1/auth/me` | ✅ | Profil connecté |

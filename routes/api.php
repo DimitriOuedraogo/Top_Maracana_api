@@ -21,8 +21,6 @@ Route::prefix('auth')->group(function () {
     Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:auth-sms');
     Route::post('/verify-reset-code', [AuthController::class, 'verifyResetCode'])->middleware('throttle:auth-code');
     Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:auth-code');
-    Route::post('/verify-device', [AuthController::class, 'verifyDevice'])->middleware('throttle:auth-code');
-    Route::post('/resend-device-code', [AuthController::class, 'resendDeviceCode'])->middleware('throttle:auth-sms');
     Route::post('/biometric', [SecurityController::class, 'biometric'])->middleware('throttle:auth-biometric');
 
     Route::middleware('auth:api')->group(function () {
@@ -36,6 +34,10 @@ Route::prefix('auth')->group(function () {
         Route::post('/pin/forgot', [SecurityController::class, 'forgotPin'])->middleware('throttle:auth-secure-sms');
         Route::post('/pin/reset', [SecurityController::class, 'resetPin'])->middleware('throttle:auth-secure');
         Route::delete('/devices/current', [SecurityController::class, 'destroyCurrentDevice']);
+
+        // Empreinte : activée sur un téléphone avec le code secret (X-Confirm-Pin), retirée sans
+        Route::post('/biometric/enable', [SecurityController::class, 'enableBiometric'])->middleware('throttle:auth-secure');
+        Route::delete('/biometric', [SecurityController::class, 'disableBiometric']);
     });
 });
 

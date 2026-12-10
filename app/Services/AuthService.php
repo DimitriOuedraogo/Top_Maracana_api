@@ -16,7 +16,8 @@ use Tymon\JWTAuth\Facades\JWTAuth;
 
 /**
  * Connexion par numéro de téléphone + code secret à 4 chiffres.
- * Les codes à 6 chiffres partent par SMS (payants) : seulement quand ils sont indispensables.
+ * Les codes à 6 chiffres partent par SMS (payants) dans deux cas seulement :
+ * vérification du numéro à l'inscription, et code secret oublié.
  */
 class AuthService
 {
@@ -49,9 +50,8 @@ class AuthService
 
         if ($failures >= self::MAX_CODE_ATTEMPTS) {
             $user->forceFill(match ($purpose) {
-                'phone'  => ['phone_verification_code' => null, 'phone_verification_expires_at' => null],
-                'device' => ['device_code' => null, 'device_code_expires_at' => null],
-                default  => ['password_reset_code' => null, 'password_reset_expires_at' => null],
+                'phone' => ['phone_verification_code' => null, 'phone_verification_expires_at' => null],
+                default => ['password_reset_code' => null, 'password_reset_expires_at' => null],
             })->save();
             $this->resetCodeFailures($user, $purpose);
 
@@ -164,8 +164,9 @@ class AuthService
     // ── Connexion ─────────────────────────────────────────────
 
     /**
-     * Numéro + code secret. Téléphone connu (device_token valide pour ce compte) → session ;
-     * sinon un SMS est envoyé pour vérifier ce téléphone (verify-device), seulement après un bon code secret.
+     * Numéro + code secret → session directe, quel que soit le téléphone : aucun SMS.
+     * device_token valide pour ce compte → même appareil (jeton renouvelé, empreinte conservée) ;
+     * sinon un nouvel appareil, sans empreinte.
      */
     public function login(array $data): array
     {
@@ -192,82 +193,17 @@ class AuthService
             throw new ApiException('Numéro non vérifié. Demandez un code pour le vérifier.', 403, 'phone_not_verified');
         }
 
-        if ($device = $this->security->ownedDevice($user, $data['device_token'] ?? null)) {
-            return $this->security->startSession($user, $device, $data['device_name'] ?? null);
-        }
+        $device = $this->security->ownedDevice($user, $data['device_token'] ?? null);
 
-        // Pas de nouveau SMS si un code vient de partir (l'app peut relancer la connexion)
-        if ($this->deviceCodeRecentlySent($user)) {
-            $this->logLocal($user->phone, "code nouveau téléphone déjà envoyé à {$user->device_code_sent_at}, pas de nouveau SMS");
-        } else {
-            $this->sendDeviceCode($user);
-        }
-
-        throw new ApiException('Nouveau téléphone : un code a été envoyé au ' . $this->sentTo($user), 403, 'device_verification_required');
+        return $this->security->startSession($user, $device, $data['device_name'] ?? null);
     }
 
-    /** Code « nouveau téléphone » → session avec un nouveau device_token */
-    public function verifyDevice(string $phone, string $code, string $deviceName): array
-    {
-        $user = $this->authRepository->findByPhone($phone)
-            ?? throw new ApiException('Code incorrect.', 400, 'invalid_code');
-
-        if ($user->device_code === null) {
-            throw new ApiException('Aucun code valide. Reconnectez-vous avec votre code secret.', 400, 'no_pending_code');
-        }
-
-        if (!Hash::check($code, $user->device_code)) {
-            $this->failCodeAttempt($user, 'device');
-        }
-
-        if (now()->isAfter($user->device_code_expires_at)) {
-            throw new ApiException('Code expiré. Reconnectez-vous avec votre code secret pour en recevoir un nouveau.', 400, 'code_expired');
-        }
-
-        $user->forceFill(['device_code' => null, 'device_code_expires_at' => null])->save();
-        $this->resetCodeFailures($user, 'device');
-
-        return $this->security->startSession($user, null, $deviceName, 'Téléphone vérifié.');
-    }
-
-    /** Renvoi du code « nouveau téléphone », seulement s'il a été demandé par un bon code secret */
-    public function resendDeviceCode(string $phone): array
-    {
-        $user = $this->authRepository->findByPhone($phone);
-
-        if (!$user || $user->device_code === null) {
-            throw new ApiException('Aucun code en attente : reconnectez-vous avec votre code secret.', 400, 'no_pending_code');
-        }
-
-        $this->sendDeviceCode($user);
-
-        return ['message' => 'Un nouveau code a été envoyé au ' . $this->sentTo($user)];
-    }
-
-    /** En local : pourquoi la connexion n'a pas envoyé de SMS (diagnostic depuis le téléphone) */
+    /** En local : pourquoi la connexion a été refusée (diagnostic depuis le téléphone) */
     private function logLocal(string $phone, string $reason): void
     {
         if (app()->isLocal()) {
             Log::info("Connexion de $phone : $reason");
         }
-    }
-
-    private function deviceCodeRecentlySent(User $user): bool
-    {
-        return $user->device_code !== null
-            && $user->device_code_sent_at?->gt(now()->subSeconds(SmsCodeService::resendAfterSeconds()));
-    }
-
-    private function sendDeviceCode(User $user): void
-    {
-        $this->sms->send($user->phone, 'device', function (string $code) use ($user) {
-            $user->forceFill([
-                'device_code'            => Hash::make($code),
-                'device_code_expires_at' => now()->addMinutes(SmsCodeService::ttlMinutes()),
-                'device_code_sent_at'    => now(),
-            ])->save();
-            $this->resetCodeFailures($user, 'device');
-        }, $user->id);
     }
 
     public function logout(): array

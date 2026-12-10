@@ -78,7 +78,7 @@
                     "Auth"
                 ],
                 "summary": "Connexion par numéro + code secret",
-                "description": "Téléphone connu (device_token valide pour ce compte) : session. Téléphone inconnu, après un bon code secret : 403 device_verification_required et code envoyé par SMS (puis /auth/verify-device). Numéro non vérifié : 403 phone_not_verified, sans SMS. Le device_token est renouvelé à chaque session : enregistrer celui reçu.",
+                "description": "Bon code secret : session directe, quel que soit le téléphone, sans SMS. device_token valide pour ce compte : même appareil (jeton renouvelé, empreinte conservée) ; sinon nouvel appareil, sans empreinte. Numéro non vérifié : 403 phone_not_verified, sans SMS. Le device_token est renouvelé à chaque session : enregistrer celui reçu.",
                 "operationId": "8cb7742ae98d0990acb2907c4e00bf24",
                 "requestBody": {
                     "required": true,
@@ -121,16 +121,13 @@
                         "description": "invalid_pin (attempts_left) ou invalid_credentials (numéro inconnu)"
                     },
                     "403": {
-                        "description": "device_verification_required (SMS envoyé), phone_not_verified (aucun SMS) ou pin_not_set"
+                        "description": "phone_not_verified (aucun SMS), pin_not_set ou account_blocked"
                     },
                     "423": {
                         "description": "pin_locked, retry_after"
                     },
                     "429": {
-                        "description": "too_many_requests ou sms_limit_reached, retry_after"
-                    },
-                    "503": {
-                        "description": "sms_unavailable"
+                        "description": "too_many_requests, retry_after"
                     }
                 }
             }
@@ -440,95 +437,6 @@
                     },
                     "400": {
                         "description": "invalid_code (attempts_left), code_invalidated, code_expired, no_pending_code"
-                    }
-                }
-            }
-        },
-        "/auth/verify-device": {
-            "post": {
-                "tags": [
-                    "Auth"
-                ],
-                "summary": "Vérifier un nouveau téléphone avec le code reçu par SMS → session (nouveau device_token)",
-                "description": "Le code n'existe qu'après un bon code secret sur /auth/login.",
-                "operationId": "c0c9fafc80e41e4e6c6458b840810c52",
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "required": [
-                                    "phone",
-                                    "code",
-                                    "device_name"
-                                ],
-                                "properties": {
-                                    "phone": {
-                                        "type": "string",
-                                        "example": "+22670123456"
-                                    },
-                                    "code": {
-                                        "type": "string",
-                                        "example": "482913"
-                                    },
-                                    "device_name": {
-                                        "type": "string",
-                                        "example": "Samsung A54"
-                                    }
-                                },
-                                "type": "object"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Session"
-                    },
-                    "400": {
-                        "description": "invalid_code (attempts_left), code_invalidated, code_expired, no_pending_code"
-                    }
-                }
-            }
-        },
-        "/auth/resend-device-code": {
-            "post": {
-                "tags": [
-                    "Auth"
-                ],
-                "summary": "Renvoyer le code « nouveau téléphone » par SMS",
-                "operationId": "6d06111d41af751920d5cfd9d160392a",
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "required": [
-                                    "phone"
-                                ],
-                                "properties": {
-                                    "phone": {
-                                        "type": "string",
-                                        "example": "+22670123456"
-                                    }
-                                },
-                                "type": "object"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Code renvoyé"
-                    },
-                    "400": {
-                        "description": "no_pending_code : se reconnecter avec le code secret"
-                    },
-                    "429": {
-                        "description": "too_many_requests ou sms_limit_reached, retry_after"
-                    },
-                    "503": {
-                        "description": "sms_unavailable"
                     }
                 }
             }
@@ -5821,6 +5729,7 @@
                     "Sécurité"
                 ],
                 "summary": "Connexion par empreinte avec le jeton d'appareil (même réponse que /auth/login, jeton renouvelé)",
+                "description": "Seulement sur un appareil où l'empreinte a été activée (POST /auth/biometric/enable).",
                 "operationId": "7b04cc043de5b52466518f0d2d310d44",
                 "requestBody": {
                     "required": true,
@@ -5845,12 +5754,111 @@
                         "description": "Session"
                     },
                     "401": {
-                        "description": "Jeton invalide ou révoqué : { code: device_invalid, message }"
+                        "description": "Jeton invalide, révoqué ou empreinte non activée : { code: device_invalid, message }"
                     },
                     "429": {
                         "description": "Trop de tentatives"
                     }
                 }
+            },
+            "delete": {
+                "tags": [
+                    "Sécurité"
+                ],
+                "summary": "Retirer l'empreinte de ce téléphone",
+                "description": "Le téléphone reste connecté ; l'empreinte n'y fonctionne plus jusqu'à sa réactivation. 204 aussi pour un jeton inconnu.",
+                "operationId": "67f25d84a7f64437560cf2b117973e80",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "device_token"
+                                ],
+                                "properties": {
+                                    "device_token": {
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "Empreinte retirée"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/auth/biometric/enable": {
+            "post": {
+                "tags": [
+                    "Sécurité"
+                ],
+                "summary": "Activer l'empreinte sur ce téléphone (code secret obligatoire)",
+                "description": "Code secret exigé dans X-Confirm-Pin, même si CONFIRM_ACTIONS est désactivé ; X-Device-Token n'est pas accepté (on n'active pas l'empreinte avec l'empreinte). Appareil du device_token s'il appartient au compte, sinon un nouvel appareil. Le jeton est renouvelé : enregistrer celui reçu.",
+                "operationId": "dc02191807b3a94969940031732303b7",
+                "parameters": [
+                    {
+                        "name": "X-Confirm-Pin",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "example": "2580"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "device_name"
+                                ],
+                                "properties": {
+                                    "device_token": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "device_name": {
+                                        "type": "string",
+                                        "example": "Samsung A54"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "{ success, message, device_token, device_id }"
+                    },
+                    "403": {
+                        "description": "{ code: invalid_pin, message, attempts_left } ou pin_not_set"
+                    },
+                    "423": {
+                        "description": "{ code: pin_locked, message, retry_after }"
+                    },
+                    "428": {
+                        "description": "{ code: confirmation_required } : X-Confirm-Pin manquant"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
             }
         },
         "/auth/devices/current": {

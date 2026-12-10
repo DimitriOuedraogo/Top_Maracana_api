@@ -40,8 +40,9 @@ class UserInfolist
                                 (bool) $record->pin_locked_until?->isFuture() => 'Bloqué jusqu\'à ' . $record->pin_locked_until->format('H:i'),
                                 default                                => 'Actif (' . (int) $record->pin_failed_attempts . ' erreur(s))',
                             }),
-                        TextEntry::make('devices_count')->label('Téléphones de confiance')
-                            ->state(fn (User $record) => $record->devices()->active()->count()),
+                        TextEntry::make('devices_count')->label('Téléphones (dont empreinte)')
+                            ->state(fn (User $record) => $record->devices()->active()->count()
+                                . ' (' . $record->devices()->active()->whereNotNull('biometric_enabled_at')->count() . ')'),
                         TextEntry::make('sms_24h')->label('Demandes de SMS (24 h)')
                             ->state(fn (User $record) => $record->phone
                                 ? SmsMessage::where('phone', $record->phone)->where('created_at', '>', now()->subDay())->count() . ' / ' . config('sms.per_phone_per_day')

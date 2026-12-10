@@ -199,13 +199,15 @@ class SecurityService
         return ['message' => 'Code secret réinitialisé.', 'has_pin' => true];
     }
 
-    // ── Appareils de confiance ────────────────────────────────
+    // ── Appareils et empreinte ────────────────────────────────
 
-    /** Connexion par empreinte : même réponse que /auth/login (jeton renouvelé) */
+    /** Connexion par empreinte : seulement sur un appareil où elle est activée ; même réponse que /auth/login */
     public function biometricLogin(string $token): array
     {
-        $device = UserDevice::findActive($token)
-            ?? throw new ApiException('Appareil non reconnu : connectez-vous avec votre code secret.', 401, 'device_invalid');
+        $device = UserDevice::findActive($token);
+        if (!$device?->hasBiometric()) {
+            throw new ApiException('Empreinte non activée sur ce téléphone : connectez-vous avec votre code secret.', 401, 'device_invalid');
+        }
 
         return $this->startSession($device->user, $device, null);
     }
@@ -218,6 +220,38 @@ class SecurityService
         return $device && $device->user_id === $user->id ? $device : null;
     }
 
+    /** Appareil de cet utilisateur dont l'empreinte est activée (confirmation des actions par X-Device-Token) */
+    public function biometricDevice(User $user, ?string $token): ?UserDevice
+    {
+        $device = $this->ownedDevice($user, $token);
+
+        return $device?->hasBiometric() ? $device : null;
+    }
+
+    /**
+     * Active l'empreinte (code secret déjà vérifié par l'appelant) sur l'appareil du device_token
+     * s'il appartient au compte, sinon sur un nouvel appareil. Le jeton est renouvelé : l'app garde celui reçu.
+     */
+    public function enableBiometric(User $user, ?string $deviceToken, string $deviceName): array
+    {
+        $token = Str::random(64);
+        $attributes = ['token_hash' => UserDevice::hashToken($token), 'biometric_enabled_at' => now(), 'last_used_at' => now(), 'name' => $deviceName];
+
+        if ($device = $this->ownedDevice($user, $deviceToken)) {
+            $device->update($attributes);
+        } else {
+            $device = $user->devices()->create($attributes);
+        }
+
+        return ['message' => 'Empreinte activée sur ce téléphone.', 'device_token' => $token, 'device_id' => $device->id];
+    }
+
+    /** Retire l'empreinte de cet appareil ; sans effet pour un jeton inconnu ou d'un autre compte */
+    public function disableBiometric(User $user, ?string $deviceToken): void
+    {
+        $this->ownedDevice($user, $deviceToken)?->update(['biometric_enabled_at' => null]);
+    }
+
     public function revokeDevice(User $user, ?string $token): array
     {
         $device = $this->ownedDevice($user, $token)
@@ -225,7 +259,7 @@ class SecurityService
 
         $device->update(['revoked_at' => now()]);
 
-        return ['message' => 'Appareil révoqué : ce téléphone devra être vérifié à nouveau.'];
+        return ['message' => 'Appareil oublié : l\'empreinte n\'y fonctionne plus.'];
     }
 
     public static function revokeAllDevices(User $user): void

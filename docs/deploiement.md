@@ -72,7 +72,7 @@ nano .env
 | `REVERB_APP_ID` | 6 chiffres au choix |
 | `REVERB_APP_KEY` | résultat de `openssl rand -hex 16` |
 | `REVERB_APP_SECRET` | résultat d'un second `openssl rand -hex 16` |
-| `AQILAS_API_TOKEN` | le token AQILAS (ou `SMS_DRIVER=log` en attendant) |
+| `AQILAS_API_TOKEN` | le token AQILAS (ou `SMS_DRIVER=log` en attendant). Les SMS ne partent que pour la vérification du numéro à l'inscription et le code secret oublié : la connexion sur un nouveau téléphone n'en envoie plus. |
 | `SUPPORT_PHONE`, `SUPPORT_EMAIL` | le contact affiché dans l'app |
 
 Puis les deux clés générées par Laravel :
@@ -207,6 +207,10 @@ Après chaque `git push` sur `main` :
 
 Il fait : `git pull`, `composer install`, migrations, caches, rechargement de PHP-FPM, de la file
 d'attente et de Reverb, puis affiche l'état.
+
+Les nouvelles migrations passent par ce script. Celle de la connexion sans SMS
+(`2026_12_10_000001_device_biometric_without_sms`) laisse les téléphones déjà connectés, mais
+l'empreinte y est désactivée : chaque utilisateur la réactive dans l'app avec son code secret.
 
 ## 14. L'app Flutter
 

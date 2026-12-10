@@ -25,9 +25,6 @@ Comptes utilisateurs. Deux rôles possibles : `organizer` et `team_manager`.
 | password_reset_expires_at | timestamp nullable | Expiration du code reset |
 | pin_hash | string nullable | Hash du code secret à 4 chiffres (connexion et confirmation des actions sensibles) |
 | must_change_pin | boolean | Code provisoire à changer (commande de développement `users:dev-pin`) |
-| device_code | string nullable | Hash du code « nouveau téléphone » (après un bon code secret) |
-| device_code_expires_at | timestamp nullable | Expiration de ce code (10 minutes) |
-| device_code_sent_at | timestamp nullable | Dernier envoi (60 s minimum entre deux envois) |
 | pin_failed_attempts | tinyint | Mauvais codes secrets consécutifs (blocage à 5) |
 | pin_locked_until | timestamp nullable | Code secret bloqué jusqu'à cette date (15 minutes) |
 | pin_reset_code | string nullable | Hash du code e-mail « code secret oublié » |
@@ -38,7 +35,7 @@ Comptes utilisateurs. Deux rôles possibles : `organizer` et `team_manager`.
 
 ### `user_devices`
 
-Téléphones reconnus (connexion par code secret sans vérification e-mail, empreinte, confirmation). Le jeton est renouvelé à chaque session et n'est jamais stocké en clair.
+Téléphones connectés au compte. Un bon code secret ouvre une session sur n'importe quel téléphone, sans SMS. L'empreinte (connexion et confirmation des actions) ne fonctionne que sur un appareil où elle a été activée avec le code secret. Le jeton est renouvelé à chaque session et n'est jamais stocké en clair.
 
 | Colonne | Type | Description |
 |---|---|---|
@@ -46,6 +43,7 @@ Téléphones reconnus (connexion par code secret sans vérification e-mail, empr
 | user_id | uuid FK | Propriétaire (suppression en cascade) |
 | name | string(100) | Nom de l'appareil |
 | token_hash | string(64) unique | SHA-256 du jeton d'appareil |
+| biometric_enabled_at | timestamp nullable | Empreinte activée sur cet appareil (null : connexion par code secret uniquement) |
 | last_used_at | timestamp nullable | Dernière connexion ou confirmation |
 | revoked_at | timestamp nullable | Révoqué (téléphone oublié, ou réinitialisation du code secret) |
 | created_at / updated_at | timestamp | |

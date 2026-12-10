@@ -9,7 +9,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Action sensible : confirmation exigée sur la requête elle-même, par
- * X-Device-Token (jeton d'appareil du compte connecté) ou X-Confirm-Pin (code secret).
+ * X-Device-Token (jeton d'un appareil du compte connecté où l'empreinte est activée) ou X-Confirm-Pin (code secret).
  * Désactivable avec CONFIRM_ACTIONS=false tant que l'app publiée ne l'envoie pas.
  */
 class ConfirmSensitiveAction
@@ -30,10 +30,11 @@ class ConfirmSensitiveAction
         $pin = $request->header('X-Confirm-Pin') ?: null;
 
         if ($deviceToken !== null) {
-            $device = $this->security->ownedDevice($user, $deviceToken);
+            // Empreinte : seulement sur un téléphone du compte où elle a été activée avec le code secret
+            $device = $this->security->biometricDevice($user, $deviceToken);
 
             if ($device === null) {
-                return $this->error(403, ['code' => 'device_invalid', 'message' => 'Appareil non reconnu : confirmez avec votre code secret ou reconnectez-vous.']);
+                return $this->error(403, ['code' => 'device_invalid', 'message' => 'Empreinte non activée sur ce téléphone : confirmez avec votre code secret.']);
             }
 
             $device->update(['last_used_at' => now()]);

@@ -72,7 +72,7 @@ class PhoneAuthTest extends TestCase
             ->assertJsonPath('errors.phone.0', 'Le numéro de téléphone est obligatoire.');
         $this->register(['phone' => ['70123456']])->assertStatus(422)->assertJsonValidationErrors('phone');
 
-        foreach (['/api/v1/auth/login', '/api/v1/auth/resend-verification', '/api/v1/auth/forgot-password', '/api/v1/auth/verify-device', '/api/v1/auth/verify-phone', '/api/v1/auth/verify-reset-code', '/api/v1/auth/reset-password', '/api/v1/auth/resend-device-code'] as $route) {
+        foreach (['/api/v1/auth/login', '/api/v1/auth/resend-verification', '/api/v1/auth/forgot-password', '/api/v1/auth/verify-phone', '/api/v1/auth/verify-reset-code', '/api/v1/auth/reset-password'] as $route) {
             $this->postJson($route, ['phone' => '123'])->assertStatus(422)
                 ->assertJsonPath('errors.phone.0', 'Numéro de téléphone invalide. Exemple : 70 12 34 56.');
         }
@@ -300,10 +300,10 @@ class PhoneAuthTest extends TestCase
         $this->assertNotNull($user->fresh()->phone_verified_at);
         $this->assertSmsCount(0);
 
-        // Il se connecte par son numéro : nouveau téléphone, un seul SMS
+        // Il se connecte par son numéro : session directe, aucun SMS
         $this->postJson('/api/v1/auth/login', ['phone' => self::PHONE, 'pin' => '2580', 'device_name' => 'Pixel 8'])
-            ->assertStatus(403)->assertJsonPath('code', 'device_verification_required');
-        $this->assertSmsCount(1);
+            ->assertOk()->assertJsonStructure(['access_token', 'device_token']);
+        $this->assertSmsCount(0);
     }
 
     public function test_reinitialisation_verifie_aussi_le_numero(): void

@@ -9,8 +9,6 @@ use App\Http\Requests\ResendVerificationRequest;
 use App\Http\Requests\ForgotPasswordRequest;
 use App\Http\Requests\VerifyResetCodeRequest;
 use App\Http\Requests\ResetPasswordRequest;
-use App\Http\Requests\VerifyDeviceRequest;
-use App\Http\Requests\ResendDeviceCodeRequest;
 use App\Models\User;
 use App\Services\AuthService;
 use Illuminate\Http\JsonResponse;
@@ -87,7 +85,7 @@ class AuthController extends Controller
      * @OA\Post(
      *     path="/auth/login",
      *     summary="Connexion par numéro + code secret",
-     *     description="Téléphone connu (device_token valide pour ce compte) : session. Téléphone inconnu, après un bon code secret : 403 device_verification_required et code envoyé par SMS (puis /auth/verify-device). Numéro non vérifié : 403 phone_not_verified, sans SMS. Le device_token est renouvelé à chaque session : enregistrer celui reçu.",
+     *     description="Bon code secret : session directe, quel que soit le téléphone, sans SMS. device_token valide pour ce compte : même appareil (jeton renouvelé, empreinte conservée) ; sinon nouvel appareil, sans empreinte. Numéro non vérifié : 403 phone_not_verified, sans SMS. Le device_token est renouvelé à chaque session : enregistrer celui reçu.",
      *     tags={"Auth"},
      *     @OA\RequestBody(required=true, @OA\JsonContent(
      *         required={"phone","pin","device_name"},
@@ -98,10 +96,9 @@ class AuthController extends Controller
      *     )),
      *     @OA\Response(response=200, description="Session : { success, message, access_token, token_type, expires_in, user, device_token, device_id }"),
      *     @OA\Response(response=401, description="invalid_pin (attempts_left) ou invalid_credentials (numéro inconnu)"),
-     *     @OA\Response(response=403, description="device_verification_required (SMS envoyé), phone_not_verified (aucun SMS) ou pin_not_set"),
+     *     @OA\Response(response=403, description="phone_not_verified (aucun SMS), pin_not_set ou account_blocked"),
      *     @OA\Response(response=423, description="pin_locked, retry_after"),
-     *     @OA\Response(response=429, description="too_many_requests ou sms_limit_reached, retry_after"),
-     *     @OA\Response(response=503, description="sms_unavailable")
+     *     @OA\Response(response=429, description="too_many_requests, retry_after")
      * )
      */
     public function login(LoginRequest $request): JsonResponse
@@ -297,54 +294,6 @@ class AuthController extends Controller
             $result = $this->authService->resetPassword(
                 $request->only('phone', 'code', 'pin', 'device_name')
             );
-            return response()->json(['success' => true, ...$result], 200);
-        } catch (\Exception $e) {
-            return $this->handleException($e);
-        }
-    }
-
-    /**
-     * @OA\Post(
-     *     path="/auth/verify-device",
-     *     summary="Vérifier un nouveau téléphone avec le code reçu par SMS → session (nouveau device_token)",
-     *     description="Le code n'existe qu'après un bon code secret sur /auth/login.",
-     *     tags={"Auth"},
-     *     @OA\RequestBody(required=true, @OA\JsonContent(
-     *         required={"phone","code","device_name"},
-     *         @OA\Property(property="phone", type="string", example="+22670123456"),
-     *         @OA\Property(property="code", type="string", example="482913"),
-     *         @OA\Property(property="device_name", type="string", example="Samsung A54")
-     *     )),
-     *     @OA\Response(response=200, description="Session"),
-     *     @OA\Response(response=400, description="invalid_code (attempts_left), code_invalidated, code_expired, no_pending_code")
-     * )
-     */
-    public function verifyDevice(VerifyDeviceRequest $request): JsonResponse
-    {
-        try {
-            $result = $this->authService->verifyDevice($request->phone, $request->code, $request->device_name);
-            return response()->json(['success' => true, ...$result], 200);
-        } catch (\Exception $e) {
-            return $this->handleException($e);
-        }
-    }
-
-    /**
-     * @OA\Post(
-     *     path="/auth/resend-device-code",
-     *     summary="Renvoyer le code « nouveau téléphone » par SMS",
-     *     tags={"Auth"},
-     *     @OA\RequestBody(required=true, @OA\JsonContent(required={"phone"}, @OA\Property(property="phone", type="string", example="+22670123456"))),
-     *     @OA\Response(response=200, description="Code renvoyé"),
-     *     @OA\Response(response=400, description="no_pending_code : se reconnecter avec le code secret"),
-     *     @OA\Response(response=429, description="too_many_requests ou sms_limit_reached, retry_after"),
-     *     @OA\Response(response=503, description="sms_unavailable")
-     * )
-     */
-    public function resendDeviceCode(ResendDeviceCodeRequest $request): JsonResponse
-    {
-        try {
-            $result = $this->authService->resendDeviceCode($request->phone);
             return response()->json(['success' => true, ...$result], 200);
         } catch (\Exception $e) {
             return $this->handleException($e);

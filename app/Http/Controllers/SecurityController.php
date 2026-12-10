@@ -4,11 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Exceptions\ApiException;
 use App\Http\Requests\Auth\BiometricLoginRequest;
+use App\Http\Requests\Auth\DisableBiometricRequest;
+use App\Http\Requests\Auth\EnableBiometricRequest;
 use App\Http\Requests\Auth\ResetPinRequest;
 use App\Http\Requests\Auth\StorePinRequest;
 use App\Services\SecurityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 /**
  * Code secret (changement, oubli en étant connecté) et connexion par empreinte (jeton d'appareil).
@@ -86,19 +89,75 @@ class SecurityController extends Controller
      * @OA\Post(
      *     path="/auth/biometric",
      *     summary="Connexion par empreinte avec le jeton d'appareil (même réponse que /auth/login, jeton renouvelé)",
+     *     description="Seulement sur un appareil où l'empreinte a été activée (POST /auth/biometric/enable).",
      *     tags={"Sécurité"},
      *     @OA\RequestBody(required=true, @OA\JsonContent(
      *         required={"device_token"},
      *         @OA\Property(property="device_token", type="string")
      *     )),
      *     @OA\Response(response=200, description="Session"),
-     *     @OA\Response(response=401, description="Jeton invalide ou révoqué : { code: device_invalid, message }"),
+     *     @OA\Response(response=401, description="Jeton invalide, révoqué ou empreinte non activée : { code: device_invalid, message }"),
      *     @OA\Response(response=429, description="Trop de tentatives")
      * )
      */
     public function biometric(BiometricLoginRequest $request): JsonResponse
     {
         return $this->respond(fn () => $this->security->biometricLogin($request->validated('device_token')));
+    }
+
+    /**
+     * @OA\Post(
+     *     path="/auth/biometric/enable",
+     *     summary="Activer l'empreinte sur ce téléphone (code secret obligatoire)",
+     *     description="Code secret exigé dans X-Confirm-Pin, même si CONFIRM_ACTIONS est désactivé ; X-Device-Token n'est pas accepté (on n'active pas l'empreinte avec l'empreinte). Appareil du device_token s'il appartient au compte, sinon un nouvel appareil. Le jeton est renouvelé : enregistrer celui reçu.",
+     *     tags={"Sécurité"},
+     *     security={{"bearerAuth":{}}},
+     *     @OA\Parameter(name="X-Confirm-Pin", in="header", required=true, @OA\Schema(type="string", example="2580")),
+     *     @OA\RequestBody(required=true, @OA\JsonContent(
+     *         required={"device_name"},
+     *         @OA\Property(property="device_token", type="string", nullable=true),
+     *         @OA\Property(property="device_name", type="string", example="Samsung A54")
+     *     )),
+     *     @OA\Response(response=200, description="{ success, message, device_token, device_id }"),
+     *     @OA\Response(response=403, description="{ code: invalid_pin, message, attempts_left } ou pin_not_set"),
+     *     @OA\Response(response=423, description="{ code: pin_locked, message, retry_after }"),
+     *     @OA\Response(response=428, description="{ code: confirmation_required } : X-Confirm-Pin manquant")
+     * )
+     */
+    public function enableBiometric(EnableBiometricRequest $request): JsonResponse
+    {
+        $user = $request->user('api');
+        $pin = $request->header('X-Confirm-Pin') ?: null;
+
+        if ($pin === null) {
+            return response()->json(['success' => false, 'code' => 'confirmation_required',
+                'message' => 'Confirmez avec votre code secret pour activer l\'empreinte.'], 428);
+        }
+        if ($error = $this->security->checkPin($user, $pin)) {
+            [$status, $body] = $error;
+
+            return response()->json(['success' => false, ...$body], $status);
+        }
+
+        return $this->respond(fn () => $this->security->enableBiometric($user, $request->validated('device_token'), $request->validated('device_name')));
+    }
+
+    /**
+     * @OA\Delete(
+     *     path="/auth/biometric",
+     *     summary="Retirer l'empreinte de ce téléphone",
+     *     description="Le téléphone reste connecté ; l'empreinte n'y fonctionne plus jusqu'à sa réactivation. 204 aussi pour un jeton inconnu.",
+     *     tags={"Sécurité"},
+     *     security={{"bearerAuth":{}}},
+     *     @OA\RequestBody(required=true, @OA\JsonContent(required={"device_token"}, @OA\Property(property="device_token", type="string"))),
+     *     @OA\Response(response=204, description="Empreinte retirée")
+     * )
+     */
+    public function disableBiometric(DisableBiometricRequest $request): Response
+    {
+        $this->security->disableBiometric($request->user('api'), $request->validated('device_token'));
+
+        return response()->noContent();
     }
 
     /**

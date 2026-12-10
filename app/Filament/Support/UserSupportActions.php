@@ -78,7 +78,7 @@ final class UserSupportActions
                     ->label('Révoquer les téléphones')
                     ->icon(Heroicon::OutlinedDevicePhoneMobile)
                     ->requiresConfirmation()
-                    ->modalDescription('Le prochain téléphone utilisé devra être vérifié par SMS (connexion par empreinte désactivée).')
+                    ->modalDescription('L\'empreinte ne fonctionne plus sur aucun de ses téléphones : il se reconnecte avec son code secret et la réactive s\'il le souhaite.')
                     ->action(fn (Action $action, User $record) => RunsAdminActions::run($action,
                         fn ($admin) => $service->revokeDevices($admin, $record), 'Téléphones révoqués.')),
 

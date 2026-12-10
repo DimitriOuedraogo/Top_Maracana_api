@@ -144,7 +144,7 @@ class AdminDashboardTest extends TestCase
 
     public function test_blocage_refuse_l_api_puis_deblocage(): void
     {
-        $deviceToken = app(SecurityService::class)->startSession($this->member, null, 'Pixel')['device_token'];
+        $deviceToken = app(SecurityService::class)->enableBiometric($this->member, null, 'Pixel')['device_token'];
         $token = $this->bearer($this->member);
         $this->getJson('/api/v1/auth/me', $token)->assertOk();
 
@@ -184,7 +184,7 @@ class AdminDashboardTest extends TestCase
     public function test_code_secret_telephones_numero_et_compteur_sms(): void
     {
         $this->member->forceFill(['pin_failed_attempts' => 5, 'pin_locked_until' => now()->addMinutes(10)])->save();
-        $deviceToken = app(SecurityService::class)->startSession($this->member, null, 'Pixel')['device_token'];
+        $deviceToken = app(SecurityService::class)->enableBiometric($this->member, null, 'Pixel')['device_token'];
         User::forceCreate(['name' => 'Autre', 'phone' => '+22660000000', 'role' => 'team_manager']);
         $this->asAdmin();
         $page = fn () => $this->asAdmin() && true ? Livewire::test(ViewUser::class, ['record' => $this->member->getRouteKey()]) : null;

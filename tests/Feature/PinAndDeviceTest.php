@@ -50,10 +50,21 @@ class PinAndDeviceTest extends TestCase
         return ['Authorization' => 'Bearer ' . JWTAuth::fromUser($user)] + $headers;
     }
 
-    /** Téléphone déjà reconnu pour ce compte : renvoie son device_token */
+    /** Téléphone sur lequel ce compte s'est déjà connecté (empreinte non activée) : renvoie son device_token */
     private function knownPhone(User $user): string
     {
         return app(SecurityService::class)->startSession($user, null, 'Pixel 8')['device_token'];
+    }
+
+    /** Téléphone où l'empreinte est activée : renvoie son device_token */
+    private function biometricPhone(User $user): string
+    {
+        return app(SecurityService::class)->enableBiometric($user, null, 'Pixel 8')['device_token'];
+    }
+
+    private function enableBiometric(array $body, array $headers, ?User $user = null)
+    {
+        return $this->postJson('/api/v1/auth/biometric/enable', $body + ['device_name' => 'Pixel 8'], $this->as($user ?? $this->organizer, $headers));
     }
 
     private function login(string $pin, ?string $deviceToken = null, string $phone = self::PHONE)
@@ -103,74 +114,52 @@ class PinAndDeviceTest extends TestCase
         $newToken = $response->json('device_token');
         $this->assertNotSame($token, $newToken);
 
-        // Jeton renouvelé : l'ancien ne vaut plus rien, le nouveau sert à la session suivante
-        $this->login('2580', $token)->assertStatus(403)->assertJsonPath('code', 'device_verification_required');
-        $this->login('2580', $newToken)->assertOk();
-        $this->assertSame(1, UserDevice::count());
+        // Jeton renouvelé : le nouveau garde le même appareil ; l'ancien ne le désigne plus (nouvel appareil)
+        $this->login('2580', $newToken)->assertOk()->assertJsonPath('device_id', $deviceId);
+        $this->assertNotSame($deviceId, $this->login('2580', $token)->assertOk()->json('device_id'));
+        $this->assertSame(2, UserDevice::count());
     }
 
-    public function test_nouveau_telephone_sms_seulement_avec_le_bon_code_secret(): void
+    public function test_nouveau_telephone_session_directe_sans_sms(): void
     {
-        $this->postJson('/api/v1/auth/verify-device', ['phone' => self::PHONE, 'code' => '123456', 'device_name' => 'Pixel 8'])
-            ->assertStatus(400)->assertJsonPath('code', 'no_pending_code'); // pas de code sans un bon code secret
-
-        // Mauvais code secret, numéro inconnu : aucun SMS
+        // Mauvais code secret, numéro inconnu : refusés
         $this->login('0000')->assertStatus(401)->assertJsonPath('code', 'invalid_pin');
         $this->login('2580', null, '+22670999999')->assertStatus(401)->assertJsonPath('code', 'invalid_credentials');
-        $this->assertSmsCount(0);
 
-        // Jeton d'un autre compte : téléphone inconnu pour celui-ci
-        $otherToken = $this->knownPhone($this->user('+22660000000', 'organizer'));
-        $this->login('2580', $otherToken)->assertStatus(403)
-            ->assertExactJson(['success' => false, 'code' => 'device_verification_required', 'message' => 'Nouveau téléphone : un code a été envoyé au +226 70 •• •• 56']);
-        $this->assertSmsCount(1);
-        $code = $this->lastSmsCode(self::PHONE);
-        $this->assertSame("Maracana : votre code est $code. Valable 15 min. Ne le partagez pas.", $this->sms[0][1]);
-        $this->assertTrue(Hash::check($code, $this->organizer->fresh()->device_code)); // stocké hashé
-
-        // Relance de la connexion juste après : pas de second SMS ; renvoi trop tôt refusé
-        $this->login('2580')->assertStatus(403);
-        $this->assertSmsCount(1);
-        $this->postJson('/api/v1/auth/resend-device-code', ['phone' => self::PHONE])->assertStatus(429)
-            ->assertExactJson(['success' => false, 'code' => 'too_many_requests', 'message' => 'Patientez 120 secondes avant de demander un nouveau code.', 'retry_after' => 120]);
-
-        $wrong = $code === '000000' ? '111111' : '000000';
-        $this->postJson('/api/v1/auth/verify-device', ['phone' => self::PHONE, 'code' => $wrong, 'device_name' => 'Pixel 8'])
-            ->assertStatus(400)
-            ->assertJsonPath('code', 'invalid_code')
-            ->assertJsonPath('message', 'Code incorrect. Il vous reste 4 essai(s).')
-            ->assertJsonPath('attempts_left', 4);
-
-        $response = $this->postJson('/api/v1/auth/verify-device', ['phone' => '70123456', 'code' => $code, 'device_name' => 'Pixel 8']);
+        // Téléphone jamais vu : session directe, nouvel appareil sans empreinte
+        $response = $this->login('2580');
         $this->assertSession($response, $this->organizer);
-        $this->assertNull($this->organizer->fresh()->device_code); // code à usage unique
+        $response->assertJsonMissingPath('code');
+        $this->assertFalse(UserDevice::findActive($response->json('device_token'))->hasBiometric());
 
-        // Ce téléphone est désormais reconnu
-        $this->login('2580', $response->json('device_token'))->assertOk();
+        // Jeton d'un autre compte : ignoré, nouvel appareil pour ce compte ; celui de l'autre compte n'est pas touché
+        $other = $this->user('+22660000000', 'organizer');
+        $otherToken = $this->biometricPhone($other);
+        $response = $this->login('2580', $otherToken);
+        $this->assertSession($response, $this->organizer);
+        $this->assertSame($this->organizer->id, UserDevice::find($response->json('device_id'))->user_id);
+        $this->postJson('/api/v1/auth/biometric', ['device_token' => $otherToken])->assertOk()->assertJsonPath('user.id', $other->id);
+
+        // Aucun SMS envoyé par la connexion ; les anciennes routes du code « nouveau téléphone » n'existent plus
+        $this->assertSmsCount(0);
+        $this->postJson('/api/v1/auth/verify-device', ['phone' => self::PHONE, 'code' => '123456', 'device_name' => 'Pixel 8'])->assertNotFound();
+        $this->postJson('/api/v1/auth/resend-device-code', ['phone' => self::PHONE])->assertNotFound();
     }
 
-    public function test_renvoi_du_code_nouveau_telephone_et_expiration_a_15_minutes(): void
+    public function test_la_connexion_conserve_le_reglage_empreinte_de_l_appareil(): void
     {
-        $this->postJson('/api/v1/auth/resend-device-code', ['phone' => self::PHONE])
-            ->assertStatus(400)->assertJsonPath('code', 'no_pending_code');
+        $token = $this->biometricPhone($this->organizer);
 
-        $this->login('2580')->assertStatus(403);
-        $this->travel(120)->seconds();
-        $this->postJson('/api/v1/auth/resend-device-code', ['phone' => self::PHONE])->assertOk()
-            ->assertJsonPath('message', 'Un nouveau code a été envoyé au +226 70 •• •• 56');
-        $this->assertSmsCount(2);
+        // Empreinte activée : la connexion par code secret la garde
+        $token = $this->login('2580', $token)->assertOk()->json('device_token');
+        $device = UserDevice::sole();
+        $this->assertTrue($device->fresh()->hasBiometric());
+        $token = $this->postJson('/api/v1/auth/biometric', ['device_token' => $token])->assertOk()->json('device_token');
 
-        $code = $this->lastSmsCode();
-        $this->travel(14)->minutes();
-        $this->travel(59)->seconds();
-        $this->postJson('/api/v1/auth/verify-device', ['phone' => self::PHONE, 'code' => $code, 'device_name' => 'Pixel 8'])->assertOk();
-
-        $this->travel(120)->seconds();
-        $this->login('2580')->assertStatus(403);
-        $this->travel(15)->minutes();
-        $this->travel(1)->seconds();
-        $this->postJson('/api/v1/auth/verify-device', ['phone' => self::PHONE, 'code' => $this->lastSmsCode(), 'device_name' => 'Pixel 8'])
-            ->assertStatus(400)->assertJsonPath('code', 'code_expired');
+        // Empreinte retirée : la connexion par code secret ne la réactive pas
+        $device->update(['biometric_enabled_at' => null]);
+        $this->login('2580', $token)->assertOk()->assertJsonPath('device_id', $device->id);
+        $this->assertFalse($device->fresh()->hasBiometric());
     }
 
     public function test_mauvais_code_secret_puis_blocage_au_5e_essai(): void
@@ -199,9 +188,9 @@ class PinAndDeviceTest extends TestCase
 
     public function test_reset_session_revocation_des_autres_telephones_et_deblocage(): void
     {
-        $first = $this->knownPhone($this->organizer);
-        $second = $this->knownPhone($this->organizer);
-        $other = $this->knownPhone($this->user('+22660000000', 'organizer'));
+        $first = $this->biometricPhone($this->organizer);
+        $second = $this->biometricPhone($this->organizer);
+        $other = $this->biometricPhone($this->user('+22660000000', 'organizer'));
         foreach (range(1, 5) as $ignored) {
             $this->confirm(['X-Confirm-Pin' => '0000']);
         }
@@ -325,26 +314,75 @@ class PinAndDeviceTest extends TestCase
         $this->confirm([])->assertNotFound();
     }
 
-    public function test_jeton_d_appareil_empreinte_confirmation_et_revocation(): void
+    public function test_empreinte_activee_seulement_avec_le_code_secret(): void
     {
+        // Téléphone connecté par code secret : empreinte pas encore activée
         $token = $this->knownPhone($this->organizer);
+        $deviceId = UserDevice::sole()->id;
+        $this->postJson('/api/v1/auth/biometric', ['device_token' => $token])->assertStatus(401)
+            ->assertExactJson(['success' => false, 'code' => 'device_invalid', 'message' => 'Empreinte non activée sur ce téléphone : connectez-vous avec votre code secret.']);
+        $this->confirm(['X-Device-Token' => $token])->assertStatus(403)->assertJsonPath('code', 'device_invalid');
 
-        // Empreinte : même réponse que /auth/login, jeton renouvelé
+        // Code secret obligatoire, même sans confirmation des actions ; l'empreinte ne peut pas activer l'empreinte
+        config(['security.confirm_actions' => false]);
+        $this->enableBiometric(['device_token' => $token], [])->assertStatus(428)->assertJsonPath('code', 'confirmation_required');
+        $this->enableBiometric(['device_token' => $token], ['X-Device-Token' => $token])->assertStatus(428)->assertJsonPath('code', 'confirmation_required');
+        $this->enableBiometric(['device_token' => $token], ['X-Confirm-Pin' => '0000'])->assertStatus(403)
+            ->assertJsonPath('code', 'invalid_pin')->assertJsonPath('attempts_left', 4);
+        $this->enableBiometric(['device_name' => ''], ['X-Confirm-Pin' => '2580'])->assertStatus(422)->assertJsonValidationErrors('device_name');
+        $this->assertFalse(UserDevice::find($deviceId)->hasBiometric());
+        config(['security.confirm_actions' => true]);
+
+        // Bon code : même appareil, jeton renouvelé
+        $response = $this->enableBiometric(['device_token' => $token], ['X-Confirm-Pin' => '2580'])->assertOk()
+            ->assertJsonPath('device_id', $deviceId)->assertJsonPath('message', 'Empreinte activée sur ce téléphone.');
+        $token = $response->json('device_token');
+        $this->assertSame(1, UserDevice::count());
+        $this->assertSame(0, $this->organizer->fresh()->pin_failed_attempts); // un bon code remet le compteur à zéro
+
+        // Connexion par empreinte : même réponse que /auth/login, jeton renouvelé, jamais stocké en clair
         $response = $this->postJson('/api/v1/auth/biometric', ['device_token' => $token]);
         $this->assertSession($response, $this->organizer);
         $token = $response->json('device_token');
-        $this->assertSame(hash('sha256', $token), UserDevice::sole()->token_hash); // jamais en clair
+        $this->assertSame(hash('sha256', $token), UserDevice::sole()->token_hash);
 
-        // Confirmation par le jeton, uniquement pour son propriétaire
+        // Confirmation des actions par l'empreinte, uniquement pour son propriétaire
         $this->confirm(['X-Device-Token' => $token])->assertNotFound();
-        $this->deleteJson(self::PROTECTED, [], $this->as($this->user('+22660000000', 'organizer'), ['X-Device-Token' => $token]))
+        $other = $this->user('+22660000000', 'organizer');
+        $this->deleteJson(self::PROTECTED, [], $this->as($other, ['X-Device-Token' => $token]))
             ->assertStatus(403)->assertJsonPath('code', 'device_invalid');
 
-        // Oublier ce téléphone
-        $this->deleteJson('/api/v1/auth/devices/current', [], $this->as($this->organizer, ['X-Device-Token' => $token]))->assertOk();
+        // Sans jeton, ou avec celui d'un autre compte : nouvel appareil (une minute plus tard : 5 essais par minute)
+        $this->travel(61)->seconds();
+        $this->assertNotSame($deviceId, $this->enableBiometric([], ['X-Confirm-Pin' => '2580'])->assertOk()->json('device_id'));
+        $this->assertNotSame($deviceId, $this->enableBiometric(['device_token' => $token], ['X-Confirm-Pin' => '2580'], $other)->assertOk()->json('device_id'));
+        $this->assertTrue(UserDevice::find($deviceId)->hasBiometric());
+    }
+
+    public function test_retirer_l_empreinte_et_oublier_le_telephone(): void
+    {
+        $token = $this->biometricPhone($this->organizer);
+        $otherToken = $this->biometricPhone($this->user('+22660000000', 'organizer'));
+
+        // Jeton inconnu ou d'un autre compte : 204 sans effet
+        $this->deleteJson('/api/v1/auth/biometric', ['device_token' => 'inconnu'], $this->as($this->organizer))->assertNoContent();
+        $this->deleteJson('/api/v1/auth/biometric', ['device_token' => $otherToken], $this->as($this->organizer))->assertNoContent();
+        $this->deleteJson('/api/v1/auth/biometric', [], $this->as($this->organizer))->assertStatus(422);
+        $this->postJson('/api/v1/auth/biometric', ['device_token' => $otherToken])->assertOk();
+
+        // Empreinte retirée : plus de connexion ni de confirmation par l'empreinte ; le code secret marche toujours
+        $this->deleteJson('/api/v1/auth/biometric', ['device_token' => $token], $this->as($this->organizer))->assertNoContent();
         $this->app['auth']->forgetGuards();
         $this->postJson('/api/v1/auth/biometric', ['device_token' => $token])->assertStatus(401)->assertJsonPath('code', 'device_invalid');
         $this->confirm(['X-Device-Token' => $token])->assertStatus(403)->assertJsonPath('code', 'device_invalid');
-        $this->login('2580', $token)->assertStatus(403)->assertJsonPath('code', 'device_verification_required');
+        $token = $this->login('2580', $token)->assertOk()->json('device_token');
+
+        // Oublier ce téléphone : le jeton ne vaut plus rien, la connexion par code secret crée un nouvel appareil
+        $response = $this->enableBiometric(['device_token' => $token], ['X-Confirm-Pin' => '2580'])->assertOk();
+        [$token, $deviceId] = [$response->json('device_token'), $response->json('device_id')];
+        $this->deleteJson('/api/v1/auth/devices/current', [], $this->as($this->organizer, ['X-Device-Token' => $token]))->assertOk();
+        $this->app['auth']->forgetGuards();
+        $this->postJson('/api/v1/auth/biometric', ['device_token' => $token])->assertStatus(401)->assertJsonPath('code', 'device_invalid');
+        $this->assertNotSame($deviceId, $this->login('2580', $token)->assertOk()->json('device_id'));
     }
 }

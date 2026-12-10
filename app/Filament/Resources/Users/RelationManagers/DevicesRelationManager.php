@@ -23,6 +23,9 @@ class DevicesRelationManager extends RelationManager
         return $table
             ->columns([
                 TextColumn::make('name')->label('Téléphone'),
+                TextColumn::make('biometric_enabled_at')->label('Empreinte')->badge()
+                    ->state(fn ($record) => $record->biometric_enabled_at ? 'Activée' : 'Non')
+                    ->color(fn (string $state) => $state === 'Activée' ? 'success' : 'gray'),
                 TextColumn::make('last_used_at')->label('Dernière utilisation')->dateTime('d/m/Y H:i')->placeholder('—'),
                 TextColumn::make('revoked_at')->label('Statut')->badge()
                     ->state(fn ($record) => $record->revoked_at ? 'Révoqué' : 'Actif')

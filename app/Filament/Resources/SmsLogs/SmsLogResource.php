@@ -14,6 +14,8 @@ use Filament\Tables\Table;
 /** Journal des SMS transmis à AQILAS (lecture seule) */
 class SmsLogResource extends Resource
 {
+    use \App\Filament\Support\PrincipalAdminOnly;
+
     protected static ?string $model = SmsLog::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChatBubbleLeftRight;

@@ -8,6 +8,10 @@ return [
     // à réactiver (ADMIN_MFA=true) avant la mise en production.
     'mfa' => (bool) env('ADMIN_MFA', false),
 
+    // Administrateur principal : accès à tout et gestion des autres admins. Son e-mail n'est jamais
+    // modifiable depuis le tableau de bord. Vide : tous les admins ont accès à tout (comme avant les rôles).
+    'principal_email' => env('ADMIN_PRINCIPAL_EMAIL'),
+
     // Longueur minimale du mot de passe d'un admin (php artisan admin:create)
     'password_min_length' => (int) env('ADMIN_PASSWORD_MIN_LENGTH', 6),
 

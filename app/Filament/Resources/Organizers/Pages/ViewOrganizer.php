@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Organizers\Pages;
 
 use App\Filament\Resources\Organizers\OrganizerResource;
+use App\Filament\Support\AdminAccess;
 use App\Filament\Support\UserSupportActions;
 use Filament\Resources\Pages\ViewRecord;
 
@@ -16,8 +17,9 @@ class ViewOrganizer extends ViewRecord
     }
 
 
+    /** Sanctions et support du compte : administrateur principal (l'administrateur Maracanas consulte seulement) */
     protected function getHeaderActions(): array
     {
-        return UserSupportActions::make();
+        return AdminAccess::isPrincipal() ? UserSupportActions::make() : [];
     }
 }

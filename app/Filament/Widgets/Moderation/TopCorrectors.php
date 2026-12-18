@@ -2,7 +2,7 @@
 
 namespace App\Filament\Widgets\Moderation;
 
-use App\Filament\Resources\Users\UserResource;
+use App\Filament\Support\AdminAccess;
 use App\Models\User;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -41,6 +41,6 @@ class TopCorrectors extends TableWidget
                 TextColumn::make('corrections_30d')->label('Corrections'),
                 TextColumn::make('score_changes_30d')->label('Dont score modifié')->color('danger'),
             ])
-            ->recordUrl(fn (User $record) => UserResource::getUrl('view', ['record' => $record]));
+            ->recordUrl(fn (User $record) => AdminAccess::userUrl($record));
     }
 }

@@ -4,7 +4,7 @@ namespace App\Filament\Resources\MatchCorrections;
 
 use App\Filament\Resources\Competitions\CompetitionResource;
 use App\Filament\Resources\MatchCorrections\Pages\ListMatchCorrections;
-use App\Filament\Resources\Users\UserResource;
+use App\Filament\Support\AdminAccess;
 use App\Models\MatchCorrection;
 use BackedEnum;
 use Filament\Resources\Resource;
@@ -49,7 +49,7 @@ class MatchCorrectionResource extends Resource
             ->columns([
                 TextColumn::make('created_at')->label('Date')->dateTime('d/m/Y H:i')->sortable(),
                 TextColumn::make('user.name')->label('Par')->placeholder('Compte supprimé')
-                    ->url(fn (MatchCorrection $record) => $record->user_id ? UserResource::getUrl('view', ['record' => $record->user_id]) : null),
+                    ->url(fn (MatchCorrection $record) => AdminAccess::userUrl($record->user_id)),
                 TextColumn::make('match')->label('Match')
                     ->state(fn (MatchCorrection $record) => ($record->match?->homeTeam?->name ?? '?') . ' vs ' . ($record->match?->awayTeam?->name ?? '?')),
                 TextColumn::make('match.competition.name')->label('Tournoi')

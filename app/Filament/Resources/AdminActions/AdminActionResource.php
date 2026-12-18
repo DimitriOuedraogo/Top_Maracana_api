@@ -15,6 +15,8 @@ use Filament\Tables\Table;
 /** Journal des actions admin : lecture seule, jamais modifié ni supprimé depuis le tableau de bord */
 class AdminActionResource extends Resource
 {
+    use \App\Filament\Support\PrincipalAdminOnly;
+
     protected static ?string $model = AdminAction::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentList;

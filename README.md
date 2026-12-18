@@ -324,8 +324,19 @@ Panneau web [Filament](https://filamentphp.com) dans le même projet : `http://l
 `admin` non bloqués ; aucun admin ne se crée depuis l'app. ⚠️ Avant la mise en production : `ADMIN_MFA=true`
 (Google Authenticator obligatoire, configuré à la première connexion) et un mot de passe plus long.
 
+**Deux types d'admin** :
+
+- **Administrateur principal** : le compte dont l'e-mail est `ADMIN_PRINCIPAL_EMAIL` (fixé dans le `.env` du serveur,
+  modifiable seulement là). Il a accès à tout et gère les autres admins (menu Comptes → Administrateurs : ajouter,
+  nouveau mot de passe, désactiver, réactiver, supprimer). Il n'est jamais modifiable depuis le tableau de bord.
+  Si `ADMIN_PRINCIPAL_EMAIL` est vide, tous les admins ont tous les droits (une alerte le signale).
+- **Administrateur Maracanas** (`users.admin_role = competitions`) : tout ce qui concerne les Maracanas
+  (validation, compétitions, matchs, inscriptions, corrections, organisateurs et équipes en lecture, signalements).
+  Pas d'accès à Tous les comptes, Journal des actions, SMS, Santé du système, Administrateurs ; pas d'actions
+  de compte sur les organisateurs ; seules les alertes Maracanas s'affichent.
+
 ```bash
-php artisan admin:create ton@email.com --name="Ton nom"   # demande le mot de passe (6 caractères min.)
+php artisan admin:create ton@email.com --name="Ton nom"   # demande le mot de passe ; rôle Administrateur Maracanas, sauf l'e-mail ADMIN_PRINCIPAL_EMAIL
 ```
 
 | Menu | Page | Contenu |
@@ -342,6 +353,7 @@ php artisan admin:create ton@email.com --name="Ton nom"   # demande le mot de pa
 | Comptes | Équipes | Capitaine, joueurs (buts, cartons, anciens joueurs), compétitions et parcours, matchs joués et à venir, buteurs, statistiques, historique |
 | Comptes | Tous les comptes | Recherche nom / numéro / e-mail ; **avertir, suspendre (1, 3, 7, 30 jours ou définitivement), lever**, historique des sanctions ; support (code secret, téléphones, numéro, compteur SMS) |
 | Comptes | Journal des actions | Qui a fait quoi, quand, sur quel élément (lecture seule) |
+| Comptes | Administrateurs | Principal seulement : ajouter un administrateur Maracanas, nouveau mot de passe, désactiver, réactiver, supprimer |
 | SMS | SMS | Chaque SMS transmis à AQILAS : statut, coût, erreur |
 
 Décisions côté API (codes d'erreur) :

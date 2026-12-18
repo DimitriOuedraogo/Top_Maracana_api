@@ -54,6 +54,7 @@ class AdminSupervisionTest extends TestCase
         $this->at('2026-11-21 16:20:00');
         $this->mock(FcmService::class, fn ($m) => $m->shouldReceive('send'));
 
+        config(['admin.principal_email' => 'admin@top-maracana.test']); // principal désigné : pas d'alerte « non désigné »
         $this->admin = User::forceCreate(['name' => 'Admin', 'email' => 'admin@top-maracana.test', 'password' => Hash::make('abc123'), 'role' => 'admin']);
         $this->organizer = User::forceCreate(['name' => 'Orga', 'phone' => '+22670000001', 'phone_verified_at' => now(), 'role' => 'organizer']);
         $this->home = Team::create(['manager_id' => $this->organizer->id, 'name' => 'Les Lions']);

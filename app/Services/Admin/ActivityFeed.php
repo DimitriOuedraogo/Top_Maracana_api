@@ -3,7 +3,7 @@
 namespace App\Services\Admin;
 
 use App\Filament\Resources\Competitions\CompetitionResource;
-use App\Filament\Resources\Users\UserResource;
+use App\Filament\Support\AdminAccess;
 use App\Models\AdminAction;
 use App\Models\Competition;
 use App\Models\GameMatch;
@@ -26,7 +26,7 @@ class ActivityFeed
 
         foreach (User::where('role', '!=', 'admin')->latest()->take($limit)->get() as $user) {
             $events->push($this->event($user->created_at, 'heroicon-o-user-plus', 'success',
-                "Nouvel utilisateur : {$user->name}" . ($user->phone ? " ({$user->phone})" : ''), UserResource::getUrl('view', ['record' => $user])));
+                "Nouvel utilisateur : {$user->name}" . ($user->phone ? " ({$user->phone})" : ''), AdminAccess::userUrl($user)));
         }
 
         foreach (Competition::with('organizer')->latest()->take($limit)->get() as $competition) {

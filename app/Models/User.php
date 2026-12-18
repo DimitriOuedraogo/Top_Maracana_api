@@ -116,6 +116,49 @@ class User extends Authenticatable implements JWTSubject, FilamentUser, HasAppAu
         return $this->role === 'admin';
     }
 
+    // ── Rôles admin ───────────────────────────────────────────
+
+    /** Administrateur Maracanas : tout ce qui concerne les Maracanas (validation, matchs, inscriptions, équipes…) */
+    public const ADMIN_COMPETITIONS = 'competitions';
+
+    public const ADMIN_ROLES = [
+        self::ADMIN_COMPETITIONS => 'Administrateur Maracanas',
+    ];
+
+    /** E-mail de l'administrateur principal (.env ADMIN_PRINCIPAL_EMAIL), jamais modifiable depuis le tableau de bord */
+    public static function principalAdminEmail(): ?string
+    {
+        $email = trim((string) config('admin.principal_email'));
+
+        return $email === '' ? null : mb_strtolower($email);
+    }
+
+    /**
+     * Administrateur principal : accès à tout, gère les autres admins.
+     * Tant qu'ADMIN_PRINCIPAL_EMAIL n'est pas renseigné, tous les admins le sont (personne n'est privé d'accès).
+     */
+    public function isPrincipalAdmin(): bool
+    {
+        if (!$this->isAdmin()) {
+            return false;
+        }
+
+        $principal = self::principalAdminEmail();
+
+        return $principal === null || mb_strtolower((string) $this->email) === $principal;
+    }
+
+    public function adminRoleLabel(): ?string
+    {
+        if (!$this->isAdmin()) {
+            return null;
+        }
+
+        return mb_strtolower((string) $this->email) === self::principalAdminEmail()
+            ? 'Administrateur principal'
+            : (self::ADMIN_ROLES[$this->admin_role] ?? self::ADMIN_ROLES[self::ADMIN_COMPETITIONS]);
+    }
+
     public function isOrganizer(): bool
     {
         return $this->role === 'organizer';

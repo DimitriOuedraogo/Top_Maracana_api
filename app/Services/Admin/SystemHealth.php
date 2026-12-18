@@ -78,12 +78,27 @@ class SystemHealth
     /**
      * Problèmes à signaler, du plus grave au moins grave.
      *
+     * Sans $system (administrateur Maracanas) : seulement les alertes sur les Maracanas.
+     *
      * @return list<array{level: string, message: string, url: ?string}> level : danger, warning, info
      */
-    public function alerts(): array
+    public function alerts(bool $system = true): array
+    {
+        $alerts = $system ? $this->systemAlerts() : [];
+
+        return array_merge($alerts, $this->competitionAlerts());
+    }
+
+    /** Serveur, file d'attente, tâches planifiées, SMS : administrateur principal */
+    private function systemAlerts(): array
     {
         $alerts = [];
         $healthUrl = SystemHealthPage::getUrl();
+
+        if (\App\Models\User::principalAdminEmail() === null) {
+            $alerts[] = ['level' => 'warning', 'url' => null,
+                'message' => 'Administrateur principal non désigné (ADMIN_PRINCIPAL_EMAIL dans le .env) : tous les admins ont accès à tout.'];
+        }
 
         $queue = $this->queue();
         if ($queue['stalled']) {
@@ -117,6 +132,14 @@ class SystemHealth
                     'message' => 'Crédit AQILAS bas : ' . number_format($credit['credit'], 0, ',', ' ') . ' ' . ($credit['currency'] === 'XOF' ? 'FCFA' : $credit['currency']) . '. Rechargez le compte.'];
             }
         }
+
+        return $alerts;
+    }
+
+    /** Signalements, validation et vérification des Maracanas : tous les admins */
+    private function competitionAlerts(): array
+    {
+        $alerts = [];
 
         if ($reports = \App\Models\Report::where('status', \App\Models\Report::OPEN)->count()) {
             $alerts[] = ['level' => 'warning', 'url' => \App\Filament\Resources\Reports\ReportResource::getUrl(),

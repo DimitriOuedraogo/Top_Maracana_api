@@ -13,6 +13,12 @@ use Illuminate\Support\Facades\Log;
 /** SMS du jour et du mois, coût, taux d'échec et crédit AQILAS (mis en cache 10 minutes) */
 class SmsStatsOverview extends StatsOverviewWidget
 {
+    // Crédit et remise des SMS : administrateur principal
+    public static function canView(): bool
+    {
+        return \App\Filament\Support\AdminAccess::isPrincipal();
+    }
+
     protected ?string $pollingInterval = '30s';
 
     protected static ?int $sort = 2;

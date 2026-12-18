@@ -9,7 +9,7 @@ use App\Filament\Resources\Teams\RelationManagers\PlayersRelationManager;
 use App\Filament\Resources\Teams\RelationManagers\RegistrationsRelationManager;
 use App\Filament\Resources\Teams\Widgets\TeamMatchesTable;
 use App\Filament\Resources\Teams\Widgets\TeamScorersTable;
-use App\Filament\Resources\Users\UserResource;
+use App\Filament\Support\AdminAccess;
 use App\Filament\Support\Ui;
 use App\Models\Team;
 use App\Services\Admin\TeamStats;
@@ -79,7 +79,7 @@ class TeamResource extends Resource
                 ImageEntry::make('avatar')->label('')->circular()->imageSize(72)->state(fn (Team $record) => Ui::teamAvatarUrl($record)),
                 TextEntry::make('name')->label('Nom')->weight('bold')->size('lg'),
                 TextEntry::make('manager.name')->label('Capitaine')
-                    ->url(fn (Team $record) => $record->manager ? UserResource::getUrl('view', ['record' => $record->manager]) : null)
+                    ->url(fn (Team $record) => AdminAccess::userUrl($record->manager))
                     ->color('primary'),
                 TextEntry::make('manager.phone')->label('Téléphone du capitaine')->formatStateUsing(fn ($state) => Ui::phone($state))->placeholder('—'),
             ]),

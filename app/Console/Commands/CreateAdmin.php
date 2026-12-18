@@ -50,6 +50,7 @@ class CreateAdmin extends Command
             'email'    => $email,
             'name'     => $this->option('name') ?: ($user->name ?? 'Admin'),
             'role'     => 'admin',
+            'admin_role' => $user->admin_role ?? User::ADMIN_COMPETITIONS,
             'password' => Hash::make($password),
         ])->save();
 

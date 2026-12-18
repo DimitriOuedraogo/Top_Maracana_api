@@ -25,6 +25,8 @@ use Filament\Tables\Table;
  */
 class UserResource extends Resource
 {
+    use \App\Filament\Support\PrincipalAdminOnly;
+
     protected static ?string $model = User::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUsers;

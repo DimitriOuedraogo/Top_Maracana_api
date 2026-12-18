@@ -5,7 +5,7 @@ namespace App\Filament\Resources\Reports;
 use App\Filament\Resources\Competitions\CompetitionResource;
 use App\Filament\Resources\Reports\Pages\ListReports;
 use App\Filament\Resources\Teams\TeamResource;
-use App\Filament\Resources\Users\UserResource;
+use App\Filament\Support\AdminAccess;
 use App\Filament\Support\RunsAdminActions;
 use App\Filament\Support\Ui;
 use App\Models\Competition;
@@ -83,7 +83,7 @@ class ReportResource extends Resource
                 TextColumn::make('message')->label('Message')->limit(80)->tooltip(fn (Report $record) => $record->message)->wrap()->placeholder('—'),
                 TextColumn::make('reporter.name')->label('Par')
                     ->description(fn (Report $record) => Ui::phone($record->reporter?->phone))
-                    ->url(fn (Report $record) => $record->reporter ? UserResource::getUrl('view', ['record' => $record->reporter]) : null),
+                    ->url(fn (Report $record) => AdminAccess::userUrl($record->reporter)),
                 TextColumn::make('status')->label('Statut')->html()->state(fn (Report $record) => match ($record->status) {
                     Report::OPEN      => Ui::pill('À TRAITER', '#EF4444'),
                     Report::RESOLVED  => Ui::pill('TRAITÉ', '#1B7A3E'),

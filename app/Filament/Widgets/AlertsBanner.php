@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\Support\AdminAccess;
 use App\Services\Admin\SystemHealth;
 use Filament\Widgets\Widget;
 
@@ -16,6 +17,7 @@ class AlertsBanner extends Widget
 
     protected function getViewData(): array
     {
-        return ['alerts' => app(SystemHealth::class)->alerts()];
+        // Administrateur Maracanas : seulement les alertes sur les Maracanas
+        return ['alerts' => app(SystemHealth::class)->alerts(system: AdminAccess::isPrincipal())];
     }
 }

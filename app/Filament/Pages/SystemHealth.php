@@ -13,6 +13,8 @@ use UnitEnum;
 /** File d'attente, planificateur, SMS et tâches en échec : ce qui est cassé en coulisses */
 class SystemHealth extends Page
 {
+    use \App\Filament\Support\PrincipalAdminOnly;
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedHeart;
 
     protected static ?string $navigationLabel = 'Santé du système';

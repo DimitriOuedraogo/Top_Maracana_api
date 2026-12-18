@@ -36,19 +36,19 @@ class CompetitionResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        $count = SystemHealth::competitionsToVerify()->count();
+        $count = SystemHealth::competitionsToReview()->count() ?: SystemHealth::competitionsToVerify()->count();
 
         return $count ? (string) $count : null;
     }
 
     public static function getNavigationBadgeColor(): ?string
     {
-        return 'warning';
+        return SystemHealth::competitionsToReview()->exists() ? 'warning' : 'gray';
     }
 
     public static function getNavigationBadgeTooltip(): ?string
     {
-        return 'Tournois à vérifier';
+        return SystemHealth::competitionsToReview()->exists() ? 'Maracanas à valider' : 'Tournois à vérifier';
     }
 
     public static function infolist(Schema $schema): Schema

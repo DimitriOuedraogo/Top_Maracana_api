@@ -16,10 +16,12 @@ class CompetitionsTable
 {
     public const STATUSES = [
         'draft'             => 'Brouillon',
+        'pending_review'    => 'En attente de validation',
         'registration_open' => 'Inscriptions ouvertes',
         'full'              => 'Complet',
         'ongoing'           => 'En cours',
         'finished'          => 'Terminé',
+        'failed'            => 'Échoué',
     ];
 
     public const ROUNDS = [

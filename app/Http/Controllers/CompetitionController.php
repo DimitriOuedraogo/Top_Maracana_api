@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Competitions\SaveCompetitionStepRequest;
 use App\Http\Requests\Competitions\StoreCompetitionRequest;
 use App\Http\Requests\Competitions\UpdateCompetitionRequest;
 use App\Http\Requests\Competitions\UploadPosterRequest;
@@ -276,8 +277,97 @@ class CompetitionController extends Controller
     public function store(StoreCompetitionRequest $request): JsonResponse
     {
         try {
-            $result = $this->competitionService->create($request->validated());
-            return response()->json(['success' => true, ...$result], 201);
+            $key = $request->header('Idempotency-Key');
+            $key = is_string($key) && trim($key) !== '' ? mb_substr(trim($key), 0, 100) : null;
+
+            ['competition' => $competition, 'created' => $created] = $this->competitionService->create($request->validated(), $key);
+            return response()->json(['success' => true, 'competition' => $competition], $created ? 201 : 200);
+        } catch (\Exception $e) {
+            return $this->handleException($e);
+        }
+    }
+
+    /**
+     * @OA\Put(
+     *     path="/competitions/{id}/steps/{step}",
+     *     summary="Enregistrer une étape complète d'un brouillon (formulaire en 3 étapes)",
+     *     description="Remplacement complet des champs de l'étape (un champ facultatif absent est remis à vide). Étape 1 : name, location, start_date, max_teams, players_per_team, registration_fee?, age_min?, age_max?. Étape 2 : days[], matches_per_day, time_slots[], knockout_matches_per_day?, has_third_place?. Étape 3 : prizes[] (rangs 1 et 2 obligatoires), prize_notes?. Brouillon seulement ; l'étape précédente doit être faite. La date de début n'est revérifiée qu'à l'envoi.",
+     *     tags={"Compétitions"},
+     *     security={{"bearerAuth":{}}},
+     *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string", format="uuid")),
+     *     @OA\Parameter(name="step", in="path", required=true, @OA\Schema(type="integer", enum={1, 2, 3})),
+     *     @OA\RequestBody(required=true, @OA\JsonContent(type="object")),
+     *     @OA\Response(response=200, description="{ success, competition } avec completed_step, draft_expires_at et review"),
+     *     @OA\Response(response=409, description="competition_not_editable (en attente, publié ou échoué)"),
+     *     @OA\Response(response=422, description="validation_failed (errors par champ), incomplete (missing_steps), competition_suspended")
+     * )
+     */
+    public function saveStep(SaveCompetitionStepRequest $request, string $id, int $step): JsonResponse
+    {
+        try {
+            return response()->json(['success' => true, ...$this->competitionService->saveStep($id, $step, $request->stepData())], 200);
+        } catch (\Exception $e) {
+            return $this->handleException($e);
+        }
+    }
+
+    /**
+     * @OA\Post(
+     *     path="/competitions/{id}/submit",
+     *     summary="Envoyer un brouillon pour validation par l'équipe Top Maracana",
+     *     description="Validation exigée (COMPETITION_REVIEW_REQUIRED) : draft → pending_review ; la date de début doit être au moins min_days_before_start jours après l'envoi. Sinon : draft → registration_open directement.",
+     *     tags={"Compétitions"},
+     *     security={{"bearerAuth":{}}},
+     *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string", format="uuid")),
+     *     @OA\Response(response=200, description="{ success, message, competition }"),
+     *     @OA\Response(response=409, description="already_submitted, competition_not_editable"),
+     *     @OA\Response(response=422, description="incomplete (missing_steps), start_date_passed (step), start_date_too_soon (step, min_days), competition_failed, competition_suspended")
+     * )
+     */
+    public function submit(string $id): JsonResponse
+    {
+        try {
+            return response()->json(['success' => true, ...$this->competitionService->submit($id)], 200);
+        } catch (\Exception $e) {
+            return $this->handleException($e);
+        }
+    }
+
+    /**
+     * @OA\Post(
+     *     path="/competitions/{id}/withdraw",
+     *     summary="Retirer sa demande de validation (en attente → brouillon, sans consommer de renvoi)",
+     *     tags={"Compétitions"},
+     *     security={{"bearerAuth":{}}},
+     *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string", format="uuid")),
+     *     @OA\Response(response=200, description="{ success, message, competition }"),
+     *     @OA\Response(response=409, description="competition_not_pending")
+     * )
+     */
+    public function withdraw(string $id): JsonResponse
+    {
+        try {
+            return response()->json(['success' => true, ...$this->competitionService->withdraw($id)], 200);
+        } catch (\Exception $e) {
+            return $this->handleException($e);
+        }
+    }
+
+    /**
+     * @OA\Delete(
+     *     path="/competitions/{id}/poster",
+     *     summary="Retirer l'affiche",
+     *     tags={"Compétitions"},
+     *     security={{"bearerAuth":{}}},
+     *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string", format="uuid")),
+     *     @OA\Response(response=200, description="{ success, competition }"),
+     *     @OA\Response(response=409, description="competition_not_editable")
+     * )
+     */
+    public function deletePoster(string $id): JsonResponse
+    {
+        try {
+            return response()->json(['success' => true, ...$this->competitionService->deletePoster($id)], 200);
         } catch (\Exception $e) {
             return $this->handleException($e);
         }

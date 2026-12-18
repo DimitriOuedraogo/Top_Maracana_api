@@ -60,13 +60,19 @@ class SystemHealth
         ];
     }
 
-    /** Tournois publiés, ni vérifiés ni masqués */
+    /** Tournois publiés, ni vérifiés ni masqués (publiés directement, sans passer par la validation) */
     public static function competitionsToVerify(): Builder
     {
         return Competition::query()
-            ->where('status', '!=', 'draft')
+            ->whereNotIn('status', Competition::UNPUBLISHED_STATUSES)
             ->where('is_verified', false)
             ->whereNull('hidden_at');
+    }
+
+    /** Maracanas envoyés pour validation, à approuver ou refuser */
+    public static function competitionsToReview(): Builder
+    {
+        return Competition::query()->where('status', Competition::PENDING_REVIEW);
     }
 
     /**
@@ -115,6 +121,11 @@ class SystemHealth
         if ($reports = \App\Models\Report::where('status', \App\Models\Report::OPEN)->count()) {
             $alerts[] = ['level' => 'warning', 'url' => \App\Filament\Resources\Reports\ReportResource::getUrl(),
                 'message' => "$reports signalement(s) à traiter."];
+        }
+
+        if ($toReview = self::competitionsToReview()->count()) {
+            $alerts[] = ['level' => 'warning', 'url' => CompetitionResource::getUrl('index', ['tab' => 'to_review']),
+                'message' => "$toReview Maracana(s) à valider."];
         }
 
         if ($toVerify = self::competitionsToVerify()->count()) {

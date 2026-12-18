@@ -19,6 +19,8 @@ final class Ui
         'ongoing'           => ['EN COURS', '#F59E0B'],
         'finished'          => ['TERMINÉ', '#374151'],
         'draft'             => ['BROUILLON', '#6B7280'],
+        'pending_review'    => ['EN ATTENTE', '#2563EB'],
+        'failed'            => ['ÉCHOUÉ', '#DC2626'],
     ];
 
     /** Couleurs proposées aux équipes dans l'app, réutilisées pour les écussons sans logo */

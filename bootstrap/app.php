@@ -43,7 +43,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(\App\Http\Middleware\UseRequestRootForPublicFiles::class);
 
         // Actions sensibles : X-Confirm-Pin ou X-Device-Token exigé (config security.confirm_actions)
-        $middleware->alias(['confirm' => \App\Http\Middleware\ConfirmSensitiveAction::class]);
+        $middleware->alias([
+            'confirm' => \App\Http\Middleware\ConfirmSensitiveAction::class,
+            'confirm.competition' => \App\Http\Middleware\ConfirmCompetitionDeletion::class,
+        ]);
 
         // Compte bloqué depuis le tableau de bord admin : 403 account_blocked sur toute requête avec son jeton
         $middleware->api(append: [\App\Http\Middleware\EnsureAccountNotBlocked::class]);

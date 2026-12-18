@@ -50,7 +50,13 @@ Route::middleware('auth:api')->group(function () {
     Route::get('/competitions/{id}/knockout', [CompetitionController::class, 'knockoutMatches']);
     Route::post('/competitions/{id}/publish', [CompetitionController::class, 'publish']);
     Route::post('/competitions/{id}/poster', [CompetitionController::class, 'uploadPoster']);
-    Route::delete('/competitions/{id}', [CompetitionController::class, 'destroy'])->middleware('confirm');
+    Route::delete('/competitions/{id}/poster', [CompetitionController::class, 'deletePoster']);
+    // Validation par l'admin : formulaire par étapes, envoi, retrait de la demande
+    Route::put('/competitions/{id}/steps/{step}', [CompetitionController::class, 'saveStep'])->whereIn('step', ['1', '2', '3']);
+    Route::post('/competitions/{id}/submit', [CompetitionController::class, 'submit']);
+    Route::post('/competitions/{id}/withdraw', [CompetitionController::class, 'withdraw']);
+    // Code secret exigé seulement une fois le Maracana publié (brouillon, en attente, échoué : rien en jeu)
+    Route::delete('/competitions/{id}', [CompetitionController::class, 'destroy'])->middleware('confirm.competition');
 });
 
 Route::get('/competitions', [CompetitionController::class, 'index']);

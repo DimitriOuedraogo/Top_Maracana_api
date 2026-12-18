@@ -299,8 +299,9 @@ class PinAndDeviceTest extends TestCase
         $this->putJson('/api/v1/matches/00000000-0000-0000-0000-000000000000/result', [], $this->as($this->organizer))
             ->assertStatus(428)->assertJsonPath('code', 'confirmation_required');
 
-        $competition = Competition::create(['organizer_id' => $this->organizer->id, 'name' => 'Brouillon', 'location' => 'Ouaga',
-            'start_date' => '2026-12-01', 'max_teams' => 8, 'players_per_team' => 5, 'status' => 'draft']);
+        // Maracana publié : le code secret reste exigé pour le supprimer (un brouillon, lui, n'en demande pas)
+        $competition = Competition::create(['organizer_id' => $this->organizer->id, 'name' => 'Publié', 'location' => 'Ouaga',
+            'start_date' => '2026-12-01', 'max_teams' => 8, 'players_per_team' => 5, 'status' => 'registration_open']);
         $this->confirm(['X-Confirm-Pin' => '1111'])->assertStatus(403)->assertJsonPath('code', 'invalid_pin')->assertJsonPath('attempts_left', 4);
         $this->deleteJson("/api/v1/competitions/{$competition->id}", [], $this->as($this->organizer, ['X-Confirm-Pin' => '2580']))->assertOk();
         $this->assertSame(0, $this->organizer->fresh()->pin_failed_attempts); // un bon code remet le compteur à zéro

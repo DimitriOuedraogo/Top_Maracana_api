@@ -16,7 +16,8 @@ trait ValidatesSchedule
 
         return [
             'max_teams'       => "$presence|integer|in:" . implode(',', CompetitionFormat::ALLOWED_TEAM_COUNTS),
-            'matches_per_day' => 'required|integer|between:1,6',
+            // Création par étapes : l'étape 1 n'a pas encore de planning
+            'matches_per_day' => ($creating ? 'required_with:days,time_slots' : 'required') . '|integer|between:1,6',
             'knockout_matches_per_day' => $this->knockoutLimitRule(),
             'has_third_place' => $this->hasKnockout() ? 'sometimes|nullable|boolean' : 'sometimes|nullable',
             // Un créneau par match du jour au minimum

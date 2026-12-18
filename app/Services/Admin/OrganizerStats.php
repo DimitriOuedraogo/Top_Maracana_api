@@ -28,7 +28,7 @@ class OrganizerStats
         $ids = (clone $competitions)->pluck('id');
 
         $stats = [
-            'total'               => (clone $competitions)->where('status', '!=', 'draft')->count(),
+            'total'               => (clone $competitions)->whereNotIn('status', Competition::UNPUBLISHED_STATUSES)->count(),
             'finished'            => (clone $competitions)->where('status', 'finished')->count(),
             'ongoing'             => (clone $competitions)->where('status', 'ongoing')->count(),
             'abandoned'           => (clone $competitions)->whereIn('status', ['registration_open', 'full'])

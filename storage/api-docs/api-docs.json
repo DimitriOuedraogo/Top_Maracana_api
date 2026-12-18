@@ -1653,6 +1653,241 @@
                 ]
             }
         },
+        "/competitions/{id}/steps/{step}": {
+            "put": {
+                "tags": [
+                    "Compétitions"
+                ],
+                "summary": "Enregistrer une étape complète d'un brouillon (formulaire en 3 étapes)",
+                "description": "Remplacement complet des champs de l'étape (un champ facultatif absent est remis à vide). Étape 1 : name, location, start_date, max_teams, players_per_team, registration_fee?, age_min?, age_max?. Étape 2 : days[], matches_per_day, time_slots[], knockout_matches_per_day?, has_third_place?. Étape 3 : prizes[] (rangs 1 et 2 obligatoires), prize_notes?. Brouillon seulement ; l'étape précédente doit être faite. La date de début n'est revérifiée qu'à l'envoi.",
+                "operationId": "27fc922d2b74ec0b39388afc3ed557cf",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "step",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                1,
+                                2,
+                                3
+                            ]
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "{ success, competition } avec completed_step, draft_expires_at et review"
+                    },
+                    "409": {
+                        "description": "competition_not_editable (en attente, publié ou échoué)"
+                    },
+                    "422": {
+                        "description": "validation_failed (errors par champ), incomplete (missing_steps), competition_suspended"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/competitions/{id}/submit": {
+            "post": {
+                "tags": [
+                    "Compétitions"
+                ],
+                "summary": "Envoyer un brouillon pour validation par l'équipe Top Maracana",
+                "description": "Validation exigée (COMPETITION_REVIEW_REQUIRED) : draft → pending_review ; la date de début doit être au moins min_days_before_start jours après l'envoi. Sinon : draft → registration_open directement.",
+                "operationId": "8f1d5aee372d538c7c51282ae37b3da6",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "{ success, message, competition }"
+                    },
+                    "409": {
+                        "description": "already_submitted, competition_not_editable"
+                    },
+                    "422": {
+                        "description": "incomplete (missing_steps), start_date_passed (step), start_date_too_soon (step, min_days), competition_failed, competition_suspended"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/competitions/{id}/withdraw": {
+            "post": {
+                "tags": [
+                    "Compétitions"
+                ],
+                "summary": "Retirer sa demande de validation (en attente → brouillon, sans consommer de renvoi)",
+                "operationId": "5a7b4353ed5c8fe449c033fd9e29af6d",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "{ success, message, competition }"
+                    },
+                    "409": {
+                        "description": "competition_not_pending"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/competitions/{id}/poster": {
+            "post": {
+                "tags": [
+                    "Compétitions"
+                ],
+                "summary": "Uploader ou remplacer l'affiche d'une compétition",
+                "operationId": "03acf73f4eb575e2f3147359b59a6b9a",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "required": [
+                                    "poster_image"
+                                ],
+                                "properties": {
+                                    "poster_image": {
+                                        "type": "string",
+                                        "format": "binary"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Affiche mise à jour",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "competition": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Action non autorisée"
+                    },
+                    "404": {
+                        "description": "Compétition introuvable"
+                    },
+                    "422": {
+                        "description": "Fichier invalide"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Compétitions"
+                ],
+                "summary": "Retirer l'affiche",
+                "operationId": "8e9a80b91efbe80b264a95428d2cbbab",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "{ success, competition }"
+                    },
+                    "409": {
+                        "description": "competition_not_editable"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/competitions/{id}/groups": {
             "get": {
                 "tags": [
@@ -2527,80 +2762,6 @@
                     },
                     "404": {
                         "description": "Compétition introuvable"
-                    }
-                },
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ]
-            }
-        },
-        "/competitions/{id}/poster": {
-            "post": {
-                "tags": [
-                    "Compétitions"
-                ],
-                "summary": "Uploader ou remplacer l'affiche d'une compétition",
-                "operationId": "03acf73f4eb575e2f3147359b59a6b9a",
-                "parameters": [
-                    {
-                        "name": "id",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "format": "uuid"
-                        }
-                    }
-                ],
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "multipart/form-data": {
-                            "schema": {
-                                "required": [
-                                    "poster_image"
-                                ],
-                                "properties": {
-                                    "poster_image": {
-                                        "type": "string",
-                                        "format": "binary"
-                                    }
-                                },
-                                "type": "object"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Affiche mise à jour",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean",
-                                            "example": true
-                                        },
-                                        "competition": {
-                                            "type": "object"
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Action non autorisée"
-                    },
-                    "404": {
-                        "description": "Compétition introuvable"
-                    },
-                    "422": {
-                        "description": "Fichier invalide"
                     }
                 },
                 "security": [

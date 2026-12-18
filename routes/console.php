@@ -13,6 +13,10 @@ Artisan::command('inspire', function () {
 Schedule::command('matches:send-reminders')->everyFiveMinutes()->withoutOverlapping()
     ->after(fn () => SchedulerHeartbeat::record('matches:send-reminders'));
 
+// Validation des Maracanas : refus automatique (date arrivée), brouillons abandonnés prévenus puis supprimés
+Schedule::command('competitions:review-maintenance')->hourly()->withoutOverlapping()->when(fn () => (bool) config('competitions.review_required'))
+    ->after(fn () => SchedulerHeartbeat::record('competitions:review-maintenance'));
+
 // AQILAS : statuts de remise et crédit, seulement quand le token est configuré
 Schedule::command('aqilas:sync-statuses')->everyTenMinutes()->withoutOverlapping()->when(fn () => filled(config('services.aqilas.token')))
     ->after(fn () => SchedulerHeartbeat::record('aqilas:sync-statuses'));

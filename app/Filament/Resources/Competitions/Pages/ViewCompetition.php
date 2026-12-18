@@ -28,9 +28,11 @@ class ViewCompetition extends ViewRecord
         $actions = collect($this->allHeaderActions())->keyBy(fn (Action $action) => $action->getName());
 
         return [
+            $actions['approve'],
+            $actions['reject'],
             $actions['message'],
             $actions['verify'],
-            \Filament\Actions\ActionGroup::make($actions->except(['message', 'verify'])->values()->all())
+            \Filament\Actions\ActionGroup::make($actions->except(['approve', 'reject', 'message', 'verify'])->values()->all())
                 ->label('Modération')
                 ->icon(Heroicon::OutlinedShieldExclamation)
                 ->color('gray')
@@ -43,7 +45,46 @@ class ViewCompetition extends ViewRecord
         $service = app(AdminActionService::class);
         $ops = app(\App\Services\Admin\CompetitionOperations::class);
 
+        $reviews = app(\App\Services\Admin\CompetitionReviewService::class);
+
         return [
+            Action::make('approve')
+                ->label('Approuver')
+                ->icon(Heroicon::OutlinedCheckCircle)
+                ->color('success')
+                ->visible(fn (Competition $record) => $record->status === Competition::PENDING_REVIEW)
+                ->requiresConfirmation()
+                ->modalHeading('Approuver ce Maracana ?')
+                ->modalDescription('Les inscriptions s\'ouvrent et le Maracana devient visible par tous, avec le badge « vérifié ». L\'organisateur est prévenu.')
+                ->action(fn (Action $action, Competition $record) => RunsAdminActions::run($action,
+                    fn ($admin) => $reviews->approve($admin, $record), 'Maracana approuvé : les inscriptions sont ouvertes.')),
+
+            Action::make('reject')
+                ->label('Refuser')
+                ->icon(Heroicon::OutlinedXCircle)
+                ->color('danger')
+                ->visible(fn (Competition $record) => $record->status === Competition::PENDING_REVIEW)
+                ->modalHeading('Refuser ce Maracana')
+                ->modalDescription(function (Competition $record) {
+                    $max = (int) config('competitions.max_resubmits');
+                    $next = $record->rejections_count + 1;
+
+                    return $next > $max
+                        ? "Attention : c'est le refus n° $next. Le Maracana sera échoué définitivement, l'organisateur devra en créer un nouveau."
+                        : "L'organisateur reçoit le motif et peut corriger puis renvoyer (" . ($max + 1 - $next) . ' renvoi(s) restant(s) après ce refus).';
+                })
+                ->schema([
+                    \Filament\Forms\Components\Select::make('reason')->label('Motif')->options(Competition::REJECTION_REASONS)->required()->native(false),
+                    \Filament\Forms\Components\Select::make('step')->label('Étape à corriger')->placeholder('Non précisée')
+                        ->options([1 => '1 · Infos', 2 => '2 · Planning', 3 => '3 · Récompenses et affiche']),
+                    \Filament\Forms\Components\Textarea::make('message')->label('Précisions (envoyées à l\'organisateur)')->maxLength(300)->rows(3)
+                        ->requiredIf('reason', 'other')
+                        ->placeholder('L\'affiche contient un numéro de téléphone : retirez-le.'),
+                ])
+                ->action(fn (Action $action, Competition $record, array $data) => RunsAdminActions::run($action,
+                    fn ($admin) => $reviews->reject($admin, $record, $data['reason'], $data['message'] ?? null, isset($data['step']) ? (int) $data['step'] : null),
+                    'Maracana refusé : l\'organisateur est prévenu.')),
+
             Action::make('message')
                 ->label('Écrire aux participants')
                 ->icon(Heroicon::OutlinedChatBubbleLeftEllipsis)
@@ -83,7 +124,7 @@ class ViewCompetition extends ViewRecord
                 ->label('Vérifier')
                 ->icon(Heroicon::OutlinedCheckBadge)
                 ->color('success')
-                ->visible(fn (Competition $record) => !$record->is_verified)
+                ->visible(fn (Competition $record) => !$record->is_verified && $record->isPublished())
                 ->requiresConfirmation()
                 ->modalDescription('Un badge « vérifié » s\'affichera sur ce tournoi dans l\'app.')
                 ->action(fn (Action $action, Competition $record) => RunsAdminActions::run($action,

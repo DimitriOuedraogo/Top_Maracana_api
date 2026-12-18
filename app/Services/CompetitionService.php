@@ -8,6 +8,7 @@ use App\Repositories\CompetitionRepository;
 use App\Services\Scheduling\CompetitionFormat;
 use App\Services\Scheduling\CompetitionScheduler;
 use App\Support\PrizeDescription;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -38,28 +39,55 @@ class CompetitionService
     public function getMyCompetitions(): array
     {
         $competitions = $this->competitionRepository->getByOrganizer(Auth::id());
-        return ['competitions' => $competitions];
+
+        return [
+            'competitions' => $competitions->map(fn (Competition $competition) => $competition->organizerView())->all(),
+            'meta' => [
+                'review_required'       => Competition::reviewRequired(),
+                'drafts_count'          => $competitions->whereIn('status', [Competition::DRAFT, Competition::PENDING_REVIEW])->count(),
+                'drafts_limit'          => (int) config('competitions.max_open_drafts'),
+                'max_resubmits'         => (int) config('competitions.max_resubmits'),
+                'min_days_before_start' => (int) config('competitions.min_days_before_start'),
+            ],
+        ];
     }
 
     public function getById(string $id): array
     {
-        $competition = $this->competitionRepository->findById($id);
+        $competition = Str::isUuid($id) ? $this->competitionRepository->findById($id) : null;
+        $isOrganizer = $competition && $competition->organizer_id === auth('api')->id();
 
-        // Masquée par un admin : seul son organisateur la voit encore
-        if (!$competition || ($competition->hidden_at && $competition->organizer_id !== auth('api')->id())) {
+        // Masquée par un admin, ou pas encore publiée : seul son organisateur la voit
+        if (!$competition || (!$isOrganizer && ($competition->hidden_at || !$competition->isPublished()))) {
             throw new \Exception('Compétition introuvable.', 404);
         }
 
         // Récompenses : null tant que le tournoi n'est pas terminé
-        return ['competition' => $competition->toArray() + [
+        return ['competition' => ($isOrganizer ? $competition->organizerView() : $competition->toArray()) + [
             'awards' => $competition->status === 'finished' ? $this->finisher->awards($competition) : null,
         ]];
     }
 
-    public function create(array $data): array
+    /**
+     * Création du brouillon : étape 1 seule (nouvelle app) ou corps complet (ancienne app).
+     * Même Idempotency-Key : le brouillon déjà créé est renvoyé (requête rejouée sur un mauvais réseau).
+     *
+     * @return array{competition: array, created: bool}
+     */
+    public function create(array $data, ?string $creationKey = null): array
     {
-        $data['organizer_id'] = Auth::id();
-        $data['status'] = 'draft';
+        $organizerId = Auth::id();
+
+        if ($creationKey !== null && ($existing = $this->findByCreationKey($organizerId, $creationKey))) {
+            return ['competition' => $existing->organizerView(), 'created' => false];
+        }
+
+        $this->ensureDraftsLimit($organizerId);
+
+        $data['organizer_id'] = $organizerId;
+        $data['status'] = Competition::DRAFT;
+        $data['creation_key'] = $creationKey;
+        $data['draft_touched_at'] = now();
         $data = $this->resolvePrizes($data);
         unset($data['end_date']); // calculée ci-dessous
         $data = $this->normalizeKnockoutSettings($data, (int) $data['max_teams']);
@@ -70,7 +98,42 @@ class CompetitionService
         }
 
         // Tout ou rien : un calendrier impossible à planifier annule la création (422)
-        $competition = DB::transaction(function () use ($data) {
+        try {
+            $competition = $this->createDraft($data);
+        } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+            // Deux envois simultanés avec la même clé : le premier a gagné
+            if ($creationKey !== null && ($existing = $this->findByCreationKey($organizerId, $creationKey))) {
+                return ['competition' => $existing->organizerView(), 'created' => false];
+            }
+            throw $e;
+        }
+
+        return ['competition' => $competition->load(['days', 'timeSlots'])->organizerView(), 'created' => true];
+    }
+
+    private function findByCreationKey(string $organizerId, string $key): ?Competition
+    {
+        return Competition::with(['days', 'timeSlots'])->where('organizer_id', $organizerId)->where('creation_key', $key)->first();
+    }
+
+    /** Brouillons + Maracanas en attente : 5 au maximum (seulement avec la validation) */
+    private function ensureDraftsLimit(string $organizerId): void
+    {
+        if (!Competition::reviewRequired()) {
+            return;
+        }
+
+        $limit = (int) config('competitions.max_open_drafts');
+        $open = Competition::where('organizer_id', $organizerId)->whereIn('status', [Competition::DRAFT, Competition::PENDING_REVIEW])->count();
+
+        if ($open >= $limit) {
+            throw new ApiException("Vous avez déjà $limit Maracanas en brouillon ou en attente de validation. Terminez-en ou supprimez-en un avant d'en créer un autre.", 409, 'drafts_limit_reached', ['limit' => $limit]);
+        }
+    }
+
+    private function createDraft(array $data): Competition
+    {
+        return DB::transaction(function () use ($data) {
             $competition = $this->competitionRepository->create($data);
 
             // Sauvegarder les jours disponibles
@@ -91,8 +154,172 @@ class CompetitionService
 
             return $competition;
         });
+    }
 
-        return ['competition' => $competition->load(['days', 'timeSlots'])];
+    /**
+     * Enregistre une étape complète d'un brouillon (remplacement complet de ses champs).
+     * L'étape précédente doit exister ; la date de l'étape 1 n'est revérifiée qu'à l'envoi.
+     */
+    public function saveStep(string $id, int $step, array $data): array
+    {
+        $competition = $this->ownedCompetition($id);
+        $this->ensureEditable($competition, draftOnly: true);
+
+        $missing = array_values(array_filter($competition->missingSteps(), fn (int $s) => $s < $step));
+        if ($missing !== []) {
+            throw new ApiException('Terminez d\'abord l\'étape ' . $missing[0] . '.', 422, 'incomplete', ['missing_steps' => $missing]);
+        }
+
+        if ($step === 1) {
+            $data['registration_fee'] ??= 0;
+            $data = $this->normalizeKnockoutSettings($data, (int) $data['max_teams']);
+        } elseif ($step === 2) {
+            $data['has_third_place'] = (bool) ($data['has_third_place'] ?? false);
+            $data = $this->normalizeKnockoutSettings($data, (int) $competition->max_teams);
+        } else {
+            $data = $this->resolvePrizes($data);
+        }
+
+        $data['draft_touched_at'] = now();
+        $data['draft_warning_sent_at'] = null;
+
+        $competition = DB::transaction(function () use ($competition, $data) {
+            foreach (['days' => fn ($day) => ['day_of_week' => $day], 'time_slots' => fn ($slot) => $slot] as $field => $row) {
+                if (array_key_exists($field, $data)) {
+                    $relation = $field === 'days' ? $competition->days() : $competition->timeSlots();
+                    $relation->delete();
+                    foreach ($data[$field] as $item) {
+                        $relation->create($row($item));
+                    }
+                }
+            }
+
+            $competition = $this->competitionRepository->update($competition, Arr::except($data, ['days', 'time_slots']));
+            $this->scheduler->refreshEndDate($competition);
+
+            return $competition;
+        });
+
+        return ['competition' => $competition->organizerView()];
+    }
+
+    /** Envoi pour validation (ou publication directe quand la validation n'est pas exigée) */
+    public function submit(string $id): array
+    {
+        return DB::transaction(function () use ($id) {
+            $competition = $this->ownedCompetition($id, lock: true);
+
+            if ($competition->status === Competition::PENDING_REVIEW) {
+                throw new ApiException('Ce Maracana est déjà en attente de validation.', 409, 'already_submitted');
+            }
+            if ($competition->status === Competition::FAILED) {
+                throw new ApiException('Ce Maracana a été refusé trop de fois : créez-en un nouveau.', 422, 'competition_failed');
+            }
+            $this->ensureEditable($competition, draftOnly: true);
+
+            if ($missing = $competition->missingSteps()) {
+                throw new ApiException('Terminez l\'étape ' . $missing[0] . ' avant d\'envoyer votre Maracana.', 422, 'incomplete', ['missing_steps' => $missing]);
+            }
+
+            $today = now()->startOfDay();
+            if ($competition->start_date->lt($today)) {
+                throw new ApiException('La date de début est passée : choisissez-en une autre.', 422, 'start_date_passed', ['step' => 1]);
+            }
+
+            if (!Competition::reviewRequired()) {
+                $competition = $this->competitionRepository->update($competition, ['status' => 'registration_open', 'draft_warning_sent_at' => null]);
+                $this->scheduler->refreshEndDate($competition);
+
+                return ['message' => 'Maracana publié : les inscriptions sont ouvertes.', 'competition' => $competition->organizerView()];
+            }
+
+            $minDays = (int) config('competitions.min_days_before_start');
+            if ($competition->start_date->lt($today->copy()->addDays($minDays))) {
+                throw new ApiException("Le Maracana doit commencer au moins $minDays jours après l'envoi, pour laisser le temps de le valider et de recevoir des inscriptions.", 422, 'start_date_too_soon', ['step' => 1, 'min_days' => $minDays]);
+            }
+
+            $competition = $this->competitionRepository->update($competition, [
+                'status'                => Competition::PENDING_REVIEW,
+                'submitted_at'          => now(),
+                'submissions_count'     => $competition->submissions_count + 1,
+                'draft_warning_sent_at' => null,
+            ]);
+
+            return ['message' => 'Maracana envoyé pour validation. Vous serez prévenu de la décision.', 'competition' => $competition->organizerView()];
+        });
+    }
+
+    /** Retrait de la demande : de nouveau un brouillon modifiable, sans consommer de renvoi */
+    public function withdraw(string $id): array
+    {
+        return DB::transaction(function () use ($id) {
+            $competition = $this->ownedCompetition($id, lock: true);
+
+            if ($competition->status !== Competition::PENDING_REVIEW) {
+                throw new ApiException('Ce Maracana n\'est pas en attente de validation.', 409, 'competition_not_pending');
+            }
+
+            $competition = $this->competitionRepository->update($competition, [
+                'status'                => Competition::DRAFT,
+                'draft_touched_at'      => now(),
+                'draft_warning_sent_at' => null,
+            ]);
+
+            return ['message' => 'Demande retirée : votre Maracana est de nouveau un brouillon.', 'competition' => $competition->organizerView()];
+        });
+    }
+
+    public function deletePoster(string $id): array
+    {
+        $competition = $this->ownedCompetition($id);
+        $this->ensureEditable($competition);
+
+        if ($competition->poster_image) {
+            Storage::disk('public')->delete($competition->poster_image);
+        }
+
+        $competition = $this->competitionRepository->update($competition, ['poster_image' => null]);
+
+        return ['competition' => $competition->organizerView()];
+    }
+
+    private function ownedCompetition(string $id, bool $lock = false): Competition
+    {
+        $competition = Str::isUuid($id)
+            ? ($lock ? Competition::lockForUpdate()->find($id) : $this->competitionRepository->findById($id))
+            : null;
+
+        if (!$competition) {
+            throw new \Exception('Compétition introuvable.', 404);
+        }
+
+        if ($competition->organizer_id !== Auth::id()) {
+            throw new \Exception('Action non autorisée.', 403);
+        }
+
+        $competition->ensureNotSuspended();
+
+        return $competition;
+    }
+
+    /**
+     * En attente ou échoué : jamais modifiable. Avec la validation, seulement un brouillon
+     * (un Maracana approuvé ne change plus, sauf son déroulement : inscriptions, résultats, palmarès).
+     */
+    private function ensureEditable(Competition $competition, bool $draftOnly = false): void
+    {
+        $blocked = in_array($competition->status, [Competition::PENDING_REVIEW, Competition::FAILED], true)
+            || (($draftOnly || Competition::reviewRequired()) && $competition->status !== Competition::DRAFT);
+
+        if ($blocked) {
+            $message = match ($competition->status) {
+                Competition::PENDING_REVIEW => 'Ce Maracana est en attente de validation : retirez la demande pour le modifier.',
+                Competition::FAILED         => 'Ce Maracana a été refusé trop de fois : il ne peut plus être modifié.',
+                default                     => 'Ce Maracana est publié : il ne peut plus être modifié.',
+            };
+
+            throw new ApiException($message, 409, 'competition_not_editable');
+        }
     }
 
     public function update(string $id, array $data): array
@@ -107,6 +334,8 @@ class CompetitionService
             throw new \Exception('Action non autorisée.', 403);
         }
         $competition->ensureNotSuspended();
+        $this->ensureEditable($competition);
+        $data['draft_touched_at'] = now();
 
         // On empêche l'organisateur de changer le status manuellement
         unset($data['status']);
@@ -214,6 +443,11 @@ class CompetitionService
         }
         $competition->ensureNotSuspended();
 
+        // Ancienne app : elle ne connaît pas l'envoi pour validation (la nouvelle appelle /submit)
+        if (Competition::reviewRequired()) {
+            throw new ApiException('Mettez à jour l\'application pour envoyer votre Maracana en validation.', 422, 'app_update_required');
+        }
+
         if ($competition->status !== 'draft') {
             throw new \Exception('Seules les compétitions en brouillon peuvent être publiées.', 400);
         }
@@ -240,6 +474,7 @@ class CompetitionService
         if ($competition->organizer_id !== Auth::id()) {
             throw new \Exception('Action non autorisée.', 403);
         }
+        $this->ensureEditable($competition);
 
         if ($competition->poster_image) {
             Storage::disk('public')->delete($competition->poster_image);
@@ -249,7 +484,7 @@ class CompetitionService
             'poster_image' => $this->uploadPoster($file),
         ]);
 
-        return ['competition' => $competition];
+        return ['competition' => $competition->organizerView()];
     }
 
     /**

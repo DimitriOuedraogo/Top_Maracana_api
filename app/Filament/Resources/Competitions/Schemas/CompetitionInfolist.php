@@ -67,6 +67,35 @@ class CompetitionInfolist
                             TextEntry::make('hidden_reason')->label('Motif du masquage')->visible(fn (Competition $record) => $record->hidden_at !== null)->columnSpanFull(),
                             TextEntry::make('suspended_reason')->label('Motif de la suspension')->visible(fn (Competition $record) => $record->suspended_at !== null)->columnSpanFull(),
                         ]),
+                        // Envoyé pour validation au moins une fois : décisions et profil de l'organisateur
+                        Tab::make('Validation')->icon('heroicon-o-check-badge')->columns(3)
+                            ->visible(fn (Competition $record) => $record->submissions_count > 0 || $record->status === Competition::PENDING_REVIEW)
+                            ->schema([
+                                TextEntry::make('submitted_at')->label('Dernier envoi')->dateTime('d/m/Y H:i')->placeholder('—'),
+                                TextEntry::make('submissions_count')->label('Envois'),
+                                TextEntry::make('resubmits')->label('Renvois restants')
+                                    ->state(fn (Competition $record) => $record->resubmitsLeft() ?? 'Aucun refus pour l\'instant'),
+                                TextEntry::make('organizer_since')->label('Organisateur inscrit le')
+                                    ->state(fn (Competition $record) => $record->organizer?->created_at?->format('d/m/Y') ?? '—'),
+                                TextEntry::make('organizer_history')->label('Ses Maracanas')
+                                    ->state(function (Competition $record) {
+                                        $all = Competition::where('organizer_id', $record->organizer_id)->whereKeyNot($record->id);
+                                        $published = (clone $all)->whereNotIn('status', Competition::UNPUBLISHED_STATUSES)->count();
+                                        $failed = (clone $all)->where('status', Competition::FAILED)->count();
+
+                                        return "$published publié(s), $failed échoué(s)";
+                                    }),
+                                TextEntry::make('organizer_sanctions')->label('Ses sanctions')
+                                    ->state(fn (Competition $record) => \App\Models\UserSanction::where('user_id', $record->organizer_id)->count() ?: 'Aucune'),
+                                TextEntry::make('review_history')->label('Décisions')->columnSpanFull()->listWithLineBreaks()->placeholder('Aucune décision pour l\'instant')
+                                    ->state(fn (Competition $record) => $record->reviews()->with('admin')->get()->map(fn (\App\Models\CompetitionReview $review) =>
+                                        $review->created_at->format('d/m/Y H:i') . ' · '
+                                        . ['approved' => 'Approuvé', 'rejected' => 'Refusé', 'failed' => 'Échoué'][$review->decision]
+                                        . ($review->reason ? ' · ' . Competition::rejectionLabel($review->reason) : '')
+                                        . ($review->step ? " (étape {$review->step})" : '')
+                                        . ($review->message ? " : {$review->message}" : '')
+                                        . ' · ' . ($review->admin?->name ?? 'automatique'))->all()),
+                            ]),
                         Tab::make('Historique')->icon('heroicon-o-clock')->schema([
                             View::make('filament.components.timeline')->viewData(fn (Competition $record) => ['events' => app(Timeline::class)->competition($record)]),
                         ]),

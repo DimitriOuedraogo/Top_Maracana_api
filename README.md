@@ -404,7 +404,7 @@ Activé seulement si `CONFIRM_ACTIONS=true`.
 | Méthode | Endpoint | Auth | Description |
 |---------|----------|------|-------------|
 | GET | `/api/v1/competitions` | — | Liste des compétitions publiques |
-| GET | `/api/v1/competitions/{id}` | — | Détails |
+| GET | `/api/v1/competitions/{id}` | — | Détails (brouillon, en attente, échoué : 404 sauf pour l'organisateur) |
 | GET | `/api/v1/competitions/{id}/groups` | — | Groupes et équipes |
 | GET | `/api/v1/competitions/{id}/matches` | — | Matchs par semaine |
 | GET | `/api/v1/competitions/{id}/knockout` | — | Phase knockout |
@@ -412,14 +412,38 @@ Activé seulement si `CONFIRM_ACTIONS=true`.
 | GET | `/api/v1/competitions/{id}/stats` | — | Total des cartons (`yellow_cards`, `red_cards`) |
 | GET | `/api/v1/competitions/{id}/scorers` | — | Classement des buteurs (`?limit=`, 3 par défaut, 50 au maximum) |
 | GET | `/api/v1/competitions/{id}/teams` | — | Équipes approuvées |
-| GET | `/api/v1/competitions/my` | ✅ | Mes compétitions (organisateur) |
-| POST | `/api/v1/competitions` | ✅ | Créer |
-| POST | `/api/v1/competitions/{id}` | ✅ | Modifier |
-| POST | `/api/v1/competitions/{id}/publish` | ✅ | Publier (draft → registration_open) |
+| GET | `/api/v1/competitions/my` | ✅ | Mes compétitions (tous les états) + `meta` (`review_required`, `drafts_count`, `drafts_limit`, `max_resubmits`, `min_days_before_start`) |
+| POST | `/api/v1/competitions` | ✅ | Créer le brouillon (étape 1, ou corps complet) ; en-tête `Idempotency-Key` facultatif |
+| PUT | `/api/v1/competitions/{id}/steps/{1\|2\|3}` | ✅ | Enregistrer une étape complète du brouillon |
+| POST | `/api/v1/competitions/{id}/submit` | ✅ | Envoyer pour validation (→ `pending_review`, ou `registration_open` si la validation est désactivée) |
+| POST | `/api/v1/competitions/{id}/withdraw` | ✅ | Retirer la demande (→ brouillon) |
+| POST | `/api/v1/competitions/{id}` | ✅ | Modifier (brouillon seulement quand la validation est activée) |
+| POST | `/api/v1/competitions/{id}/publish` | ✅ | Ancienne app : publier (draft → registration_open) ; `422 app_update_required` si la validation est activée |
 | POST | `/api/v1/competitions/{id}/poster` | ✅ | Uploader l'affiche |
-| DELETE | `/api/v1/competitions/{id}` | ✅ | Supprimer |
+| DELETE | `/api/v1/competitions/{id}/poster` | ✅ | Retirer l'affiche |
+| DELETE | `/api/v1/competitions/{id}` | ✅ | Supprimer (code secret exigé seulement une fois publié) |
 | POST | `/api/v1/competitions/{id}/generate-knockout` | ✅ | Générer le knockout |
 | POST | `/api/v1/competitions/{id}/next-round` | ✅ | Prochain tour knockout |
+
+#### Validation des Maracanas (`COMPETITION_REVIEW_REQUIRED=true`)
+
+Aucun Maracana n'est visible ni ouvert aux inscriptions sans l'approbation d'un admin (tableau de bord,
+onglet « À valider »). Réglages : `config/competitions.php`.
+
+- **Brouillon** créé à la fin de l'étape 1, enregistré étape par étape (`completed_step` calculé d'après le
+  contenu : jours + créneaux pour l'étape 2, 1er et 2e prix pour l'étape 3). Supprimé après 10 jours sans
+  activité (organisateur prévenu 2 jours avant, `draft_expiring`). 5 brouillons + en attente au maximum.
+- **Envoi** (`/submit`) : étapes complètes, début au moins 3 jours après l'envoi. **En attente** : ni
+  modification ni nouvel envoi ; retrait possible (`/withdraw`) ou suppression.
+- **Décision** : approuvé (inscriptions ouvertes, badge vérifié) ou refusé avec un motif (de nouveau un
+  brouillon). Après 1 envoi + 5 renvois refusés : **échoué**, définitif. Toujours en attente le jour du
+  début : refus automatique `start_date_passed`, non compté.
+- Champs renvoyés à l'organisateur seulement : `completed_step`, `draft_expires_at`, `review`
+  (`submitted_at`, `reviewed_at`, `submissions_count`, `resubmits_left`, `max_resubmits`, `rejection`, `failed_at`).
+- Notifications : `competition_approved`, `competition_rejected`, `competition_failed`, `draft_expiring`.
+- Tâche planifiée : `competitions:review-maintenance` (toutes les heures).
+- Validation désactivée (par défaut, ancienne app) : `/submit` et `/publish` ouvrent directement les
+  inscriptions, sans limite ni expiration des brouillons.
 
 ### Équipes
 

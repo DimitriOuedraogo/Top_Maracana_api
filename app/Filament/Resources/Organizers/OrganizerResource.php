@@ -58,7 +58,7 @@ class OrganizerResource extends Resource
     {
         return $table
             ->modifyQueryUsing(fn (Builder $query) => $query->withCount([
-                'organizedCompetitions as maracanas_count' => fn (Builder $q) => $q->where('status', '!=', 'draft'),
+                'organizedCompetitions as maracanas_count' => fn (Builder $q) => $q->whereNotIn('status', \App\Models\Competition::UNPUBLISHED_STATUSES),
                 'organizedCompetitions as ongoing_count' => fn (Builder $q) => $q->where('status', 'ongoing'),
             ]))
             ->columns([

@@ -71,8 +71,16 @@ Représente un tournoi Maracana créé par un organisateur.
 | age_max | integer nullable | Âge maximum des joueurs |
 | poster_image | string nullable | Chemin du fichier affiche |
 | matches_per_day | integer | Matchs planifiés par jour (1 à 6, au plus le nombre de créneaux) |
-| status | enum | `draft` / `registration_open` / `full` / `ongoing` / `finished` |
-| is_verified | boolean | Compétition vérifiée par admin |
+| status | enum | `draft` / `pending_review` / `registration_open` / `full` / `ongoing` / `finished` / `failed` |
+| is_verified | boolean | Compétition vérifiée par admin (mise à true à l'approbation) |
+| creation_key | string nullable | Idempotency-Key de la création (unique par organisateur) |
+| draft_touched_at | timestamp nullable | Dernière activité du brouillon (expiration après 10 jours) |
+| draft_warning_sent_at | timestamp nullable | Organisateur prévenu de la suppression prochaine |
+| submitted_at / reviewed_at | timestamp nullable | Dernier envoi pour validation / dernière décision |
+| submissions_count | smallint | Envois pour validation |
+| rejections_count | smallint | Refus comptés (au-delà de 5 renvois : `failed`) |
+| rejection_reason / rejection_message / rejection_step / rejected_at | nullable | Dernier refus (motif, précisions, étape à corriger) |
+| failed_at | timestamp nullable | Refusé définitivement |
 | winner_id | uuid FK nullable | Référence vers `teams.id` |
 | top_scorer_id | uuid FK nullable | Référence vers `players.id` |
 | best_player_id | uuid FK nullable | Référence vers `players.id` |
@@ -81,8 +89,25 @@ Représente un tournoi Maracana créé par un organisateur.
 
 **Cycle de vie du statut :**
 ```
-draft → registration_open → full → ongoing → finished
+draft → registration_open → full → ongoing → finished                 (validation désactivée)
+draft ⇄ pending_review → registration_open → full → ongoing → finished (validation activée)
+                       ↘ failed (1 envoi + 5 renvois refusés)
 ```
+
+---
+
+### `competition_reviews`
+
+Décisions sur les Maracanas envoyés pour validation (historique affiché dans le tableau de bord).
+
+| Colonne | Type | Description |
+|---|---|---|
+| id | uuid | Clé primaire |
+| competition_id | uuid FK | Maracana (suppression en cascade) |
+| admin_id | uuid FK nullable | Admin ; null pour le refus automatique (date de début arrivée) |
+| decision | string | `approved`, `rejected` ou `failed` |
+| reason / message / step | nullable | Motif, précisions, étape à corriger |
+| created_at | timestamp | |
 
 ---
 

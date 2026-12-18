@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\Resources\Competitions\Pages\ViewCompetition;
+use App\Mail\CompetitionSubmittedMail;
 use App\Models\AdminAction;
 use App\Models\AppNotification;
 use App\Models\Competition;
@@ -15,6 +16,7 @@ use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Livewire\Livewire;
 use Tests\TestCase;
 use Tymon\JWTAuth\Facades\JWTAuth;
@@ -370,5 +372,58 @@ class CompetitionReviewTest extends TestCase
         // Comme aujourd'hui : modifiable après publication, tâche planifiée inactive
         $this->postJson("/api/v1/competitions/$id", ['matches_per_day' => 2, 'name' => 'Autre nom'], $this->as())->assertOk();
         $this->artisan('competitions:review-maintenance')->expectsOutput('Validation des Maracanas désactivée : rien à faire.')->assertSuccessful();
+    }
+
+    // ── E-mail aux admins ─────────────────────────────────────
+
+    public function test_email_aux_admins_qui_valident_a_chaque_envoi(): void
+    {
+        Mail::fake();
+        config(['admin.principal_email' => 'admin@top-maracana.test']);
+        $maracanas = User::forceCreate(['name' => 'Awa', 'email' => 'awa@top-maracana.test', 'password' => Hash::make('abc123'), 'role' => 'admin', 'admin_role' => User::ADMIN_COMPETITIONS]);
+        User::forceCreate(['name' => 'Inactif', 'email' => 'inactif@top-maracana.test', 'password' => Hash::make('abc123'), 'role' => 'admin',
+            'admin_role' => User::ADMIN_COMPETITIONS, 'blocked_at' => now()]);
+
+        $competition = $this->submitted();
+
+        Mail::assertQueuedCount(2);
+        Mail::assertQueued(CompetitionSubmittedMail::class, fn ($mail) => $mail->hasTo('admin@top-maracana.test') && $mail->adminName === 'Admin');
+        Mail::assertQueued(CompetitionSubmittedMail::class, function (CompetitionSubmittedMail $mail) use ($maracanas, $competition) {
+            return $mail->hasTo($maracanas->email)
+                && $mail->hasSubject('Maracana à valider : Maracana de Ouaga')
+                && $mail->details['organizer'] === 'Orga' && $mail->details['phone'] === '+22670000001'
+                && $mail->details['start_date'] === '01/11/2026' && $mail->details['due_at'] === '18/10 à 10:00'
+                && str_ends_with($mail->details['url'], "/admin/competitions/{$competition->id}");
+        });
+
+        // Renvoi après refus : sujet et motif du dernier refus
+        app(CompetitionReviewService::class)->reject($this->admin, $competition, 'other', 'Affiche floue', 1);
+        $this->postJson("/api/v1/competitions/{$competition->id}/submit", [], $this->as())->assertOk();
+
+        Mail::assertQueued(CompetitionSubmittedMail::class, fn ($mail) => $mail->hasSubject('Renvoi à valider : Maracana de Ouaga')
+            && $mail->details['submission'] === 2 && $mail->details['last_refusal'] === 'Autre : Affiche floue');
+        Mail::assertQueuedCount(4);
+    }
+
+    public function test_email_rendu_et_desactivable(): void
+    {
+        $competition = $this->submitted();
+        $html = unserialize(serialize(new CompetitionSubmittedMail($competition, 'Awa')))->render(); // passe par la file d'attente
+        $this->assertStringContainsString('Bonjour Awa', $html);
+        $this->assertStringContainsString('Un nouveau Maracana attend ta validation.', $html);
+        $this->assertStringContainsString('Réponds avant le <strong>18/10 à 10:00</strong>', $html);
+        $this->assertStringContainsString('Ouvrir la fiche', $html);
+
+        Mail::fake();
+        config(['admin.review_emails' => false]);
+        $this->postJson("/api/v1/competitions/{$competition->id}/withdraw", [], $this->as())->assertOk();
+        $this->postJson("/api/v1/competitions/{$competition->id}/submit", [], $this->as())->assertOk();
+        Mail::assertNothingQueued();
+
+        // Sans validation exigée : publication directe, aucun e-mail
+        config(['admin.review_emails' => true, 'competitions.review_required' => false]);
+        $id = $this->completeDraft(['name' => 'Autre']);
+        $this->postJson("/api/v1/competitions/$id/submit", [], $this->as())->assertOk();
+        Mail::assertNothingQueued();
     }
 }

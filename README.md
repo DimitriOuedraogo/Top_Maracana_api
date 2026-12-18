@@ -454,6 +454,9 @@ onglet « À valider »). Réglages : `config/competitions.php`.
 - Champs renvoyés à l'organisateur seulement : `completed_step`, `draft_expires_at`, `review`
   (`submitted_at`, `due_at`, `reviewed_at`, `submissions_count`, `resubmits_left`, `max_resubmits`, `rejection`, `failed_at`).
 - Notifications : `competition_approved`, `competition_rejected`, `competition_failed`, `draft_expiring`.
+- E-mail « Maracana à valider » (ou « Renvoi à valider ») à chaque envoi : à l'administrateur principal et aux
+  administrateurs Maracanas actifs, un e-mail chacun, par la file d'attente (`ADMIN_REVIEW_EMAILS`, `MAIL_*` : Gmail en
+  production, voir `deploy/env.production.example`). Lien direct vers la fiche du Maracana.
 - Tâche planifiée : `competitions:review-maintenance` (toutes les heures).
 - Validation désactivée (par défaut, ancienne app) : `/submit` et `/publish` ouvrent directement les
   inscriptions, sans limite ni expiration des brouillons.

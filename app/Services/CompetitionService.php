@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\ApiException;
 use App\Models\Competition;
 use App\Repositories\CompetitionRepository;
+use App\Services\Admin\ReviewerMailer;
 use App\Services\Scheduling\CompetitionFormat;
 use App\Services\Scheduling\CompetitionScheduler;
 use App\Support\PrizeDescription;
@@ -26,7 +27,8 @@ class CompetitionService
     public function __construct(
         protected CompetitionRepository $competitionRepository,
         protected CompetitionScheduler $scheduler,
-        protected CompetitionFinisher $finisher
+        protected CompetitionFinisher $finisher,
+        protected ReviewerMailer $reviewerMailer
     ) {
     }
 
@@ -245,6 +247,8 @@ class CompetitionService
                 'submissions_count'     => $competition->submissions_count + 1,
                 'draft_warning_sent_at' => null,
             ]);
+
+            $this->reviewerMailer->competitionSubmitted($competition); // après la transaction
 
             $hours = (int) config('competitions.review_hours');
             $dueAt = $competition->reviewDueAt();

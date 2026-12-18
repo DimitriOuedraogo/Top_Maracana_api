@@ -41,6 +41,9 @@
         <env name="AQILAS_SENDER_ID" value=""/>
         <env name="SUPPORT_PHONE" value=""/>
         <env name="SUPPORT_EMAIL" value=""/>
+        <env name="COMPETITION_REVIEW_REQUIRED" value="false"/>
+        <env name="ADMIN_PRINCIPAL_EMAIL" value=""/>
+        <env name="ADMIN_REVIEW_EMAILS" value="true"/>
         <env name="SMS_NOTIFY_CONVOCATION" value="false"/>
         <env name="SMS_NOTIFY_REMINDER" value="false"/>
         <env name="SMS_NOTIFY_RESULT" value="false"/>

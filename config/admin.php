@@ -12,6 +12,10 @@ return [
     // modifiable depuis le tableau de bord. Vide : tous les admins ont accès à tout (comme avant les rôles).
     'principal_email' => env('ADMIN_PRINCIPAL_EMAIL'),
 
+    // E-mail aux admins qui valident (principal + administrateurs Maracanas) à chaque Maracana envoyé pour validation.
+    // Envoyé par la file d'attente avec le MAIL_MAILER du .env (log tant que Gmail n'est pas configuré).
+    'review_emails' => (bool) env('ADMIN_REVIEW_EMAILS', true),
+
     // Longueur minimale du mot de passe d'un admin (php artisan admin:create)
     'password_min_length' => (int) env('ADMIN_PASSWORD_MIN_LENGTH', 6),
 

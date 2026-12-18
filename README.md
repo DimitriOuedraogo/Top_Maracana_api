@@ -293,7 +293,7 @@ AQILAS_CREDIT_ALERT_THRESHOLD=5000   # alerte sous ce crédit (XOF)
 3. `php artisan aqilas:credit` : solde du compte.
 
 - Chaque SMS transmis est tracé dans `sms_logs` (coût, statut de remise, réponse brute, match ou équipe concerné).
-  Les codes de vérification y sont masqués (`votre code est ••••••`).
+  Les codes de vérification y sont masqués (`ton code est ••••••`).
 - `aqilas:sync-statuses` (toutes les 10 min) met à jour les statuts `PENDING` des envois de moins de 48 h ;
   `aqilas:credit` (toutes les heures) alerte une fois par jour sous le seuil (journal `critical` + notification
   aux comptes `admin`). Les deux nécessitent `schedule:work`.

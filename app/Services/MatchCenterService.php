@@ -77,7 +77,7 @@ class MatchCenterService
         $this->ensureStarted($match, $autoStart);
 
         $minute = $data['minute'] ?? $match->currentMinute()
-            ?? throw new \Exception('Précisez la minute de l\'événement.', 422);
+            ?? throw new \Exception('Précise la minute de l\'événement.', 422);
         $ownGoal = (bool) ($data['own_goal'] ?? false);
         [$playerTeamId, $creditedTeamId] = $this->resolveTeams($match, $data, $ownGoal);
 
@@ -191,7 +191,7 @@ class MatchCenterService
         $penalties = null;
         $knockoutDraw = $match->round_type !== 'group' && (int) $data['home_score'] === (int) $data['away_score'];
         if ($knockoutDraw && !isset($data['home_penalty'], $data['away_penalty'])) {
-            throw new \Exception('Match nul en phase finale : indiquez les tirs au but des deux équipes.', 422);
+            throw new \Exception('Match nul en phase finale : indique les tirs au but des deux équipes.', 422);
         }
         if (isset($data['home_penalty'], $data['away_penalty'])) {
             if ($match->round_type === 'group') {
@@ -324,7 +324,7 @@ class MatchCenterService
             $this->startMatch($match);
             $match->refresh();
         } elseif ($match->status === 'scheduled') {
-            throw new \Exception('Ce match n\'a pas encore commencé : démarrez-le avant d\'enregistrer un événement.', 422);
+            throw new \Exception('Ce match n\'a pas encore commencé : démarre-le avant d\'enregistrer un événement.', 422);
         } elseif ($match->status === 'postponed') {
             throw new \Exception('Ce match est reporté.', 422);
         }
@@ -343,10 +343,10 @@ class MatchCenterService
 
         if ($playerId === null) {
             if ($data['type'] !== 'goal') {
-                throw new \Exception('Indiquez le joueur sanctionné.', 422);
+                throw new \Exception('Indique le joueur sanctionné.', 422);
             }
             if ($teamId === null) {
-                throw new \Exception('Indiquez le buteur, ou l\'équipe pour un but non attribué.', 422);
+                throw new \Exception('Indique le buteur, ou l\'équipe pour un but non attribué.', 422);
             }
             if ($ownGoal) {
                 throw new \Exception('Un but contre son camp doit préciser le joueur.', 422);

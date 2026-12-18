@@ -128,7 +128,7 @@ class CompetitionService
         $open = Competition::where('organizer_id', $organizerId)->whereIn('status', [Competition::DRAFT, Competition::PENDING_REVIEW])->count();
 
         if ($open >= $limit) {
-            throw new ApiException("Vous avez déjà $limit Maracanas en brouillon ou en attente de validation. Terminez-en ou supprimez-en un avant d'en créer un autre.", 409, 'drafts_limit_reached', ['limit' => $limit]);
+            throw new ApiException("Tu as déjà $limit Maracanas en brouillon ou en attente de validation. Termines-en ou supprimes-en un avant d'en créer un autre.", 409, 'drafts_limit_reached', ['limit' => $limit]);
         }
     }
 
@@ -168,7 +168,7 @@ class CompetitionService
 
         $missing = array_values(array_filter($competition->missingSteps(), fn (int $s) => $s < $step));
         if ($missing !== []) {
-            throw new ApiException('Terminez d\'abord l\'étape ' . $missing[0] . '.', 422, 'incomplete', ['missing_steps' => $missing]);
+            throw new ApiException('Termine d\'abord l\'étape ' . $missing[0] . '.', 422, 'incomplete', ['missing_steps' => $missing]);
         }
 
         if ($step === 1) {
@@ -214,17 +214,17 @@ class CompetitionService
                 throw new ApiException('Ce Maracana est déjà en attente de validation.', 409, 'already_submitted');
             }
             if ($competition->status === Competition::FAILED) {
-                throw new ApiException('Ce Maracana a été refusé trop de fois : créez-en un nouveau.', 422, 'competition_failed');
+                throw new ApiException('Ce Maracana a été refusé trop de fois : crées-en un nouveau.', 422, 'competition_failed');
             }
             $this->ensureEditable($competition, draftOnly: true);
 
             if ($missing = $competition->missingSteps()) {
-                throw new ApiException('Terminez l\'étape ' . $missing[0] . ' avant d\'envoyer votre Maracana.', 422, 'incomplete', ['missing_steps' => $missing]);
+                throw new ApiException('Termine l\'étape ' . $missing[0] . ' avant d\'envoyer ton Maracana.', 422, 'incomplete', ['missing_steps' => $missing]);
             }
 
             $today = now()->startOfDay();
             if ($competition->start_date->lt($today)) {
-                throw new ApiException('La date de début est passée : choisissez-en une autre.', 422, 'start_date_passed', ['step' => 1]);
+                throw new ApiException('La date de début est passée : choisis-en une autre.', 422, 'start_date_passed', ['step' => 1]);
             }
 
             if (!Competition::reviewRequired()) {
@@ -250,7 +250,7 @@ class CompetitionService
             $dueAt = $competition->reviewDueAt();
 
             return [
-                'message' => "Maracana envoyé pour validation. L'équipe Top Maracana vous répond sous $hours h, avant le {$dueAt->format('d/m')} à {$dueAt->format('H:i')}.",
+                'message' => "Maracana envoyé pour validation. L'équipe Top Maracana te répond sous $hours h, avant le {$dueAt->format('d/m')} à {$dueAt->format('H:i')}.",
                 'competition' => $competition->organizerView(),
             ];
         });
@@ -272,7 +272,7 @@ class CompetitionService
                 'draft_warning_sent_at' => null,
             ]);
 
-            return ['message' => 'Demande retirée : votre Maracana est de nouveau un brouillon.', 'competition' => $competition->organizerView()];
+            return ['message' => 'Demande retirée : ton Maracana est de nouveau un brouillon.', 'competition' => $competition->organizerView()];
         });
     }
 
@@ -320,7 +320,7 @@ class CompetitionService
 
         if ($blocked) {
             $message = match ($competition->status) {
-                Competition::PENDING_REVIEW => 'Ce Maracana est en attente de validation : retirez la demande pour le modifier.',
+                Competition::PENDING_REVIEW => 'Ce Maracana est en attente de validation : retire la demande pour le modifier.',
                 Competition::FAILED         => 'Ce Maracana a été refusé trop de fois : il ne peut plus être modifié.',
                 default                     => 'Ce Maracana est publié : il ne peut plus être modifié.',
             };
@@ -452,7 +452,7 @@ class CompetitionService
 
         // Ancienne app : elle ne connaît pas l'envoi pour validation (la nouvelle appelle /submit)
         if (Competition::reviewRequired()) {
-            throw new ApiException('Mettez à jour l\'application pour envoyer votre Maracana en validation.', 422, 'app_update_required');
+            throw new ApiException('Mets à jour l\'application pour envoyer ton Maracana en validation.', 422, 'app_update_required');
         }
 
         if ($competition->status !== 'draft') {
@@ -461,7 +461,7 @@ class CompetitionService
 
         // Sans jours ni créneaux, le programme ne pourra pas être généré une fois la compétition pleine
         if (!$competition->days()->exists() || !$competition->timeSlots()->exists()) {
-            throw new \Exception('Ajoutez au moins un jour et un créneau horaire avant de publier la compétition.', 422);
+            throw new \Exception('Ajoute au moins un jour et un créneau horaire avant de publier la compétition.', 422);
         }
 
         $competition = $this->competitionRepository->update($competition, ['status' => 'registration_open']);

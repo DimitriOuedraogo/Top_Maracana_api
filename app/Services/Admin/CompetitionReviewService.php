@@ -28,7 +28,7 @@ class CompetitionReviewService
         $this->ensurePending($competition);
 
         if ($competition->start_date->lte(now()->startOfDay())) {
-            throw ValidationException::withMessages(['competition' => 'La date de début est arrivée : refusez avec le motif « Autre » pour que l\'organisateur la change.']);
+            throw ValidationException::withMessages(['competition' => 'La date de début est arrivée : refuse avec le motif « Autre » pour que l\'organisateur la change.']);
         }
 
         $this->actions->record($admin, 'competition_approved', $competition, [], function () use ($admin, $competition) {
@@ -61,7 +61,7 @@ class CompetitionReviewService
         }
         $message = trim((string) $message) ?: null;
         if ($reason === 'other' && $message === null) {
-            throw ValidationException::withMessages(['message' => 'Précisez le motif du refus.']);
+            throw ValidationException::withMessages(['message' => 'Précise le motif du refus.']);
         }
 
         $rejections = $competition->rejections_count + 1;
@@ -99,7 +99,7 @@ class CompetitionReviewService
             'status'                => Competition::DRAFT,
             'reviewed_at'           => now(),
             'rejection_reason'      => Competition::START_DATE_PASSED,
-            'rejection_message'     => 'Le Maracana n\'a pas pu être validé avant sa date de début : choisissez une nouvelle date puis renvoyez-le.',
+            'rejection_message'     => 'Le Maracana n\'a pas pu être validé avant sa date de début : choisis une nouvelle date puis renvoie-le.',
             'rejection_step'        => 1,
             'rejected_at'           => now(),
             'draft_touched_at'      => now(),

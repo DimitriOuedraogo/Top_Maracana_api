@@ -34,7 +34,7 @@ class SmsLog extends Model
         return $this->morphTo();
     }
 
-    /** « votre code est 528018 » → « votre code est •••••• » */
+    /** « ton code est 528018 » → « ton code est •••••• » */
     public static function maskCodes(string $text): string
     {
         return preg_replace('/\b\d{6}\b/', '••••••', $text);

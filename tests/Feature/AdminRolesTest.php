@@ -165,7 +165,7 @@ class AdminRolesTest extends TestCase
         config(['admin.password_min_length' => 6]);
         $this->artisan('admin:create', ['email' => 'nouveau@top-maracana.test', '--name' => 'Nouveau'])
             ->expectsQuestion('Mot de passe (6 caractères minimum)', 'abc123')
-            ->expectsQuestion('Confirmez le mot de passe', 'abc123')
+            ->expectsQuestion('Confirme le mot de passe', 'abc123')
             ->assertSuccessful();
 
         $this->assertSame(User::ADMIN_COMPETITIONS, User::where('email', 'nouveau@top-maracana.test')->value('admin_role'));

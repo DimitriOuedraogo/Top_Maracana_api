@@ -22,8 +22,8 @@ class UpdateAwardsRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'best_player_id.required_without'     => 'Indiquez le meilleur joueur et / ou le meilleur gardien.',
-            'best_goalkeeper_id.required_without' => 'Indiquez le meilleur joueur et / ou le meilleur gardien.',
+            'best_player_id.required_without'     => 'Indique le meilleur joueur et / ou le meilleur gardien.',
+            'best_goalkeeper_id.required_without' => 'Indique le meilleur joueur et / ou le meilleur gardien.',
             'best_player_id.uuid'                 => 'Le meilleur joueur est invalide.',
             'best_player_id.exists'               => 'Ce joueur n\'existe pas.',
             'best_goalkeeper_id.uuid'             => 'Le meilleur gardien est invalide.',

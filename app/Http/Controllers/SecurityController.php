@@ -131,7 +131,7 @@ class SecurityController extends Controller
 
         if ($pin === null) {
             return response()->json(['success' => false, 'code' => 'confirmation_required',
-                'message' => 'Confirmez avec votre code secret pour activer l\'empreinte.'], 428);
+                'message' => 'Confirme avec ton code secret pour activer l\'empreinte.'], 428);
         }
         if ($error = $this->security->checkPin($user, $pin)) {
             [$status, $body] = $error;

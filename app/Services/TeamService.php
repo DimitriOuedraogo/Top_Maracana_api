@@ -220,7 +220,7 @@ class TeamService
     private function checkGoalkeepers(array $players): void
     {
         if (collect($players)->where('is_goalkeeper', true)->isEmpty()) {
-            throw new \Exception('Vous devez avoir au moins 1 gardien de but.', 400);
+            throw new \Exception('Tu dois avoir au moins 1 gardien de but.', 400);
         }
     }
 

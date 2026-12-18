@@ -110,7 +110,7 @@ class SecurityService
         return match ($code) {
             'pin_locked'  => new ApiException('Trop d\'essais. Code bloqué.', 423, $code, $extra),
             'invalid_pin' => new ApiException('Code secret incorrect.', $invalidStatus, $code, $extra),
-            default       => new ApiException('Aucun code secret sur ce compte : utilisez « code secret oublié ».', 403, $code),
+            default       => new ApiException('Aucun code secret sur ce compte : utilise « code secret oublié ».', 403, $code),
         };
     }
 
@@ -176,20 +176,20 @@ class SecurityService
     public function resetPin(User $user, string $code, string $pin): array
     {
         if ($user->pin_reset_code === null) {
-            throw ValidationException::withMessages(['code' => 'Aucun code valide. Demandez-en un nouveau.']);
+            throw ValidationException::withMessages(['code' => 'Aucun code valide. Demande-en un nouveau.']);
         }
         if (now()->isAfter($user->pin_reset_expires_at)) {
             $user->forceFill(['pin_reset_code' => null, 'pin_reset_expires_at' => null])->save();
-            throw ValidationException::withMessages(['code' => 'Code expiré. Demandez-en un nouveau.']);
+            throw ValidationException::withMessages(['code' => 'Code expiré. Demande-en un nouveau.']);
         }
         if (!Hash::check($code, $user->pin_reset_code)) {
             $failures = RateLimiter::hit($this->codeFailuresKey($user), SmsCodeService::ttlMinutes() * 60);
             if ($failures >= self::MAX_CODE_ATTEMPTS) {
                 $user->forceFill(['pin_reset_code' => null, 'pin_reset_expires_at' => null])->save();
                 RateLimiter::clear($this->codeFailuresKey($user));
-                throw ValidationException::withMessages(['code' => 'Trop de codes incorrects : ce code a été invalidé. Demandez-en un nouveau.']);
+                throw ValidationException::withMessages(['code' => 'Trop de codes incorrects : ce code a été invalidé. Demande-en un nouveau.']);
             }
-            throw ValidationException::withMessages(['code' => 'Code incorrect. Il vous reste ' . (self::MAX_CODE_ATTEMPTS - $failures) . ' essai(s).']);
+            throw ValidationException::withMessages(['code' => 'Code incorrect. Il te reste ' . (self::MAX_CODE_ATTEMPTS - $failures) . ' essai(s).']);
         }
 
         $this->storePin($user, $pin);
@@ -206,7 +206,7 @@ class SecurityService
     {
         $device = UserDevice::findActive($token);
         if (!$device?->hasBiometric()) {
-            throw new ApiException('Empreinte non activée sur ce téléphone : connectez-vous avec votre code secret.', 401, 'device_invalid');
+            throw new ApiException('Empreinte non activée sur ce téléphone : connecte-toi avec ton code secret.', 401, 'device_invalid');
         }
 
         return $this->startSession($device->user, $device, null);

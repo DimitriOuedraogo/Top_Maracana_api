@@ -22,7 +22,7 @@ class CreateAdmin extends Command
         $email = mb_strtolower(trim($this->argument('email') ?? (string) $this->ask('E-mail')));
         $min = (int) config('admin.password_min_length');
         $password = (string) $this->secret("Mot de passe ($min caractères minimum)");
-        $confirmation = (string) $this->secret('Confirmez le mot de passe');
+        $confirmation = (string) $this->secret('Confirme le mot de passe');
 
         $validator = Validator::make(
             ['email' => $email, 'password' => $password, 'password_confirmation' => $confirmation],
@@ -54,8 +54,8 @@ class CreateAdmin extends Command
             'password' => Hash::make($password),
         ])->save();
 
-        $this->info("Admin prêt : $email. Connectez-vous sur " . url('/admin')
-            . (config('admin.mfa') ? ' et configurez Google Authenticator.' : '.'));
+        $this->info("Admin prêt : $email. Connecte-toi sur " . url('/admin')
+            . (config('admin.mfa') ? ' et configure Google Authenticator.' : '.'));
 
         return self::SUCCESS;
     }

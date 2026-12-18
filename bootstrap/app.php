@@ -70,7 +70,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 return response()->json([
                     'success'     => false,
                     'code'        => 'too_many_requests',
-                    'message'     => "Trop de tentatives. Réessayez dans $retryAfter secondes.",
+                    'message'     => "Trop de tentatives. Réessaie dans $retryAfter secondes.",
                     'retry_after' => $retryAfter,
                 ], 429, $e->getHeaders());
             }

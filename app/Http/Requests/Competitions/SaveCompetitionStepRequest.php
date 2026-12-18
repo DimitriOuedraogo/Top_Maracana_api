@@ -61,9 +61,9 @@ class SaveCompetitionStepRequest extends FormRequest
     public function messages(): array
     {
         return $this->scheduleMessages() + $this->prizeMessages() + [
-            'days.required'     => 'Choisissez au moins un jour de match.',
-            'days.min'          => 'Choisissez au moins un jour de match.',
-            'time_slots.required' => 'Ajoutez les créneaux horaires des matchs.',
+            'days.required'     => 'Choisis au moins un jour de match.',
+            'days.min'          => 'Choisis au moins un jour de match.',
+            'time_slots.required' => 'Ajoute les créneaux horaires des matchs.',
             'prizes.required'   => 'Les récompenses du 1er et du 2e sont obligatoires.',
         ];
     }

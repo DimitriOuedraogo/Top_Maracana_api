@@ -9,7 +9,7 @@ class SmsTextTest extends TestCase
 {
     public function test_alphabet_gsm7_et_longueur(): void
     {
-        $this->assertTrue(SmsText::isGsm7('Rappel : demain à 16h00, Étalons vs Aigles. Soyez là !'));
+        $this->assertTrue(SmsText::isGsm7('Rappel : demain à 16h00, Étalons vs Aigles. Sois là !'));
         $this->assertFalse(SmsText::isGsm7('Fête au stade'));      // ê hors GSM-7
         $this->assertFalse(SmsText::isGsm7('Garçon'));             // ç minuscule hors GSM-7
         $this->assertFalse(SmsText::isGsm7('Bravo ⚽'));

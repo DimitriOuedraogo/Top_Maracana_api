@@ -34,7 +34,7 @@ class AqilasCredit extends Command
         $this->info('Crédit AQILAS : ' . number_format($credit, 0, ',', ' ') . " $currency");
 
         if ($credit < $threshold) {
-            $message = 'Crédit SMS AQILAS bas : ' . number_format($credit, 0, ',', ' ') . " $currency (seuil " . number_format($threshold, 0, ',', ' ') . " $currency). Rechargez le compte.";
+            $message = 'Crédit SMS AQILAS bas : ' . number_format($credit, 0, ',', ' ') . " $currency (seuil " . number_format($threshold, 0, ',', ' ') . " $currency). Recharge le compte.";
             $this->warn($message);
 
             if (Cache::add('aqilas-credit-alert:' . now()->toDateString(), true, now()->endOfDay())) {

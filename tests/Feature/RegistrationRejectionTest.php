@@ -129,7 +129,7 @@ class RegistrationRejectionTest extends TestCase
             ->assertJsonValidationErrors(['reason' => 'Le motif du refus est invalide.']);
 
         $this->reject(['reason' => 'other'])->assertStatus(422)
-            ->assertJsonValidationErrors(['message' => 'Précisez le motif du refus.']);
+            ->assertJsonValidationErrors(['message' => 'Précise le motif du refus.']);
 
         $this->reject(['reason' => 'incomplete_team', 'message' => Str::repeat('a', 501)])->assertStatus(422)
             ->assertJsonValidationErrors(['message' => 'Les précisions ne doivent pas dépasser 500 caractères.']);
@@ -158,7 +158,7 @@ class RegistrationRejectionTest extends TestCase
             ->assertJsonPath('registration.rejection.reason_label', null);
 
         $this->assertSame(
-            'Votre inscription à Maracana Test Cup a été refusée.',
+            'Ton inscription à Maracana Test Cup a été refusée.',
             AppNotification::where('type', 'team_rejected')->value('body')
         );
     }
@@ -170,7 +170,7 @@ class RegistrationRejectionTest extends TestCase
         $this->reject(['reason' => 'competition_full', 'message' => 'Les 8 places sont prises.'])->assertOk();
 
         $notification = AppNotification::where('user_id', $this->manager->id)->where('type', 'team_rejected')->firstOrFail();
-        $this->assertSame('Votre inscription à Maracana Test Cup a été refusée. Motif : Tournoi complet.', $notification->body);
+        $this->assertSame('Ton inscription à Maracana Test Cup a été refusée. Motif : Tournoi complet.', $notification->body);
         $this->assertSame([
             'competition_id'         => $this->competition->id,
             'team_id'                => $this->team->id,

@@ -34,7 +34,7 @@ class ConfirmSensitiveAction
             $device = $this->security->biometricDevice($user, $deviceToken);
 
             if ($device === null) {
-                return $this->error(403, ['code' => 'device_invalid', 'message' => 'Empreinte non activée sur ce téléphone : confirmez avec votre code secret.']);
+                return $this->error(403, ['code' => 'device_invalid', 'message' => 'Empreinte non activée sur ce téléphone : confirme avec ton code secret.']);
             }
 
             $device->update(['last_used_at' => now()]);
@@ -43,7 +43,7 @@ class ConfirmSensitiveAction
         }
 
         if ($pin === null) {
-            return $this->error(428, ['code' => 'confirmation_required', 'message' => 'Confirmez cette action avec votre code secret ou votre empreinte.']);
+            return $this->error(428, ['code' => 'confirmation_required', 'message' => 'Confirme cette action avec ton code secret ou ton empreinte.']);
         }
 
         if ($error = $this->security->checkPin($user, $pin)) {

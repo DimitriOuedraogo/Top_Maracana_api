@@ -103,7 +103,7 @@ class PhoneAuthTest extends TestCase
         $this->assertSmsCount(1);
         $this->assertSame(self::PHONE, $this->sms[0][0]);
         $code = $this->lastSmsCode();
-        $this->assertSame("Maracana : votre code est $code. Valable 15 min. Ne le partagez pas.", $this->sms[0][1]);
+        $this->assertSame("Maracana : ton code est $code. Valable 15 min. Ne le partage pas.", $this->sms[0][1]);
         $this->assertLessThanOrEqual(160, strlen($this->sms[0][1]));
         $this->assertTrue(mb_check_encoding($this->sms[0][1], 'ASCII'));
         $this->assertTrue(Hash::check($code, User::sole()->phone_verification_code)); // stocké hashé
@@ -138,7 +138,7 @@ class PhoneAuthTest extends TestCase
 
         foreach (range(1, 3) as $ignored) {
             $this->postJson('/api/v1/auth/login', ['phone' => self::PHONE, 'pin' => '2580', 'device_name' => 'Pixel 8'])->assertStatus(403)
-                ->assertExactJson(['success' => false, 'code' => 'phone_not_verified', 'message' => 'Numéro non vérifié. Demandez un code pour le vérifier.']);
+                ->assertExactJson(['success' => false, 'code' => 'phone_not_verified', 'message' => 'Numéro non vérifié. Demande un code pour le vérifier.']);
         }
         $this->assertSmsCount(1); // celui de l'inscription
 
@@ -163,7 +163,7 @@ class PhoneAuthTest extends TestCase
 
         $resend()->assertStatus(429)->assertExactJson([
             'success' => false, 'code' => 'too_many_requests',
-            'message' => 'Patientez 120 secondes avant de demander un nouveau code.', 'retry_after' => 120,
+            'message' => 'Patiente 120 secondes avant de demander un nouveau code.', 'retry_after' => 120,
         ])->assertHeader('Retry-After', 120);
         $this->travel(90)->seconds();
         $resend()->assertStatus(429)->assertJsonPath('retry_after', 30);
@@ -177,7 +177,7 @@ class PhoneAuthTest extends TestCase
         $this->travel(1)->hours();
         $resend()->assertStatus(429)->assertExactJson([
             'success' => false, 'code' => 'sms_limit_reached',
-            'message' => 'Nombre maximum de SMS atteint pour ce numéro (3 par 24 h). Réessayez plus tard.',
+            'message' => 'Nombre maximum de SMS atteint pour ce numéro (3 par 24 h). Réessaie plus tard.',
             'retry_after' => 86400 - 120 - 3 * 3600,
         ]);
         $this->assertSmsCount(3);
@@ -239,7 +239,7 @@ class PhoneAuthTest extends TestCase
         foreach (['+22670000003', '+22660000000'] as $phone) {
             $this->postJson('/api/v1/auth/forgot-password', ['phone' => $phone])->assertStatus(503)->assertExactJson([
                 'success' => false, 'code' => 'sms_unavailable',
-                'message' => 'Envoi de SMS momentanément indisponible. Réessayez plus tard.',
+                'message' => 'Envoi de SMS momentanément indisponible. Réessaie plus tard.',
             ]);
         }
         Log::shouldHaveReceived('critical')->once();
@@ -280,7 +280,7 @@ class PhoneAuthTest extends TestCase
 
         Http::assertNothingSent();
         Log::shouldHaveReceived('info')->withArgs(
-            fn (string $message) => (bool) preg_match('/^SMS non envoyé \(pilote log\) → \+22670123456 : Maracana : votre code est \d{6}\. Valable 15 min\. Ne le partagez pas\.$/', $message)
+            fn (string $message) => (bool) preg_match('/^SMS non envoyé \(pilote log\) → \+22670123456 : Maracana : ton code est \d{6}\. Valable 15 min\. Ne le partage pas\.$/', $message)
         )->once();
     }
 

@@ -106,7 +106,7 @@ class FillCompetition extends Command
                 ->orderBy('match_date')->orderBy('match_time')->first();
             if ($match) {
                 app(MatchCenterService::class)->startMatch($match);
-                $this->info("Match démarré : {$match->homeTeam?->name} vs {$match->awayTeam?->name}. Ouvrez /admin/matchs-du-jour (avec ADMIN_LIVE_MODE=true).");
+                $this->info("Match démarré : {$match->homeTeam?->name} vs {$match->awayTeam?->name}. Ouvre /admin/matchs-du-jour (avec ADMIN_LIVE_MODE=true).");
             }
         }
 
@@ -155,7 +155,7 @@ class FillCompetition extends Command
 
         $this->error($matches->isEmpty()
             ? "Aucun Maracana ne s'appelle « {$search} »."
-            : "Plusieurs Maracanas correspondent : " . $matches->pluck('name')->implode(', ') . '. Précisez.');
+            : "Plusieurs Maracanas correspondent : " . $matches->pluck('name')->implode(', ') . '. Précise.');
 
         return null;
     }

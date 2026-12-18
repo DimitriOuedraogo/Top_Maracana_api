@@ -163,7 +163,7 @@ class CompetitionOperations
     public function cancel(User $admin, GameMatch $match, string $reason): ?string
     {
         if ($match->round_type !== 'group') {
-            throw ValidationException::withMessages(['reason' => 'Un match de phase finale ne s\'annule pas : déclarez un forfait pour désigner l\'équipe qualifiée.']);
+            throw ValidationException::withMessages(['reason' => 'Un match de phase finale ne s\'annule pas : déclare un forfait pour désigner l\'équipe qualifiée.']);
         }
         $this->ensureStatus($match, ['scheduled', 'postponed'], 'Seul un match pas encore commencé peut être annulé.');
 

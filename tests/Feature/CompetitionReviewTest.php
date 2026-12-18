@@ -202,7 +202,7 @@ class CompetitionReviewTest extends TestCase
         $this->postJson("/api/v1/competitions/$id/publish", [], $this->as())->assertStatus(422)->assertJsonPath('code', 'app_update_required');
 
         $this->postJson("/api/v1/competitions/$id/submit", [], $this->as())->assertOk()
-            ->assertJsonPath('message', 'Maracana envoyé pour validation. L\'équipe Top Maracana vous répond sous 24 h, avant le 18/10 à 10:00.')
+            ->assertJsonPath('message', 'Maracana envoyé pour validation. L\'équipe Top Maracana te répond sous 24 h, avant le 18/10 à 10:00.')
             ->assertJsonPath('competition.review.due_at', '2026-10-18T10:00:00+00:00')
             ->assertJsonPath('competition.status', 'pending_review')
             ->assertJsonPath('competition.review.submissions_count', 1)

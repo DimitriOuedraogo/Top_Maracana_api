@@ -79,7 +79,7 @@ class ViewCompetition extends ViewRecord
                         ->options([1 => '1 · Infos', 2 => '2 · Planning', 3 => '3 · Récompenses et affiche']),
                     \Filament\Forms\Components\Textarea::make('message')->label('Précisions (envoyées à l\'organisateur)')->maxLength(300)->rows(3)
                         ->requiredIf('reason', 'other')
-                        ->placeholder('L\'affiche contient un numéro de téléphone : retirez-le.'),
+                        ->placeholder('L\'affiche contient un numéro de téléphone : retire-le.'),
                 ])
                 ->action(fn (Action $action, Competition $record, array $data) => RunsAdminActions::run($action,
                     fn ($admin) => $reviews->reject($admin, $record, $data['reason'], $data['message'] ?? null, isset($data['step']) ? (int) $data['step'] : null),

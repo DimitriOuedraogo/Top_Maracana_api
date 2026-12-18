@@ -39,13 +39,13 @@ class StoreTeamRequest extends FormRequest
             'logo.image'                           => 'Le logo doit être une image.',
             'logo.mimes'                           => 'Le logo doit être au format jpeg, png ou jpg.',
             'logo.max'                             => 'Le logo ne doit pas dépasser 2 Mo.',
-            'players.required'                     => 'Vous devez ajouter au moins un joueur.',
+            'players.required'                     => 'Tu dois ajouter au moins un joueur.',
             'players.array'                        => 'Les joueurs doivent être une liste.',
-            'players.min'                          => 'Vous devez ajouter au moins un joueur.',
+            'players.min'                          => 'Tu dois ajouter au moins un joueur.',
             'players.*.full_name.required'         => 'Le nom complet du joueur est obligatoire.',
             'players.*.birth_date.required'        => 'La date de naissance du joueur est obligatoire.',
             'players.*.birth_date.date'            => 'La date de naissance du joueur est invalide.',
-            'players.*.is_goalkeeper.required'     => 'Vous devez préciser si le joueur est gardien ou non.',
+            'players.*.is_goalkeeper.required'     => 'Tu dois préciser si le joueur est gardien ou non.',
             'players.*.is_goalkeeper.boolean'      => 'Le champ gardien doit être vrai ou faux.',
         ];
     }

@@ -133,7 +133,7 @@ final class SchedulePlanner
         if (!empty($pending)) {
             throw new \Exception(
                 'Impossible de planifier ' . count($pending) . ' match(s) en ' . self::MAX_WEEKS
-                . ' semaines. Ajoutez des jours, des créneaux horaires ou augmentez le nombre de matchs par jour.',
+                . ' semaines. Ajoute des jours, des créneaux horaires ou augmente le nombre de matchs par jour.',
                 422
             );
         }

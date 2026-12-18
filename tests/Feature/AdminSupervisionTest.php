@@ -143,9 +143,9 @@ class AdminSupervisionTest extends TestCase
         Livewire::test(SchedulerStatsOverview::class)->assertSee('En retard');
         Livewire::test(AlertsBanner::class)
             ->assertSee('File d\'attente bloquée : 1 tâche(s) en attente')
-            ->assertSee('Vérifiez que queue:work tourne.')
+            ->assertSee('Vérifie que queue:work tourne.')
             ->assertSee('Rappels de match : dernier passage')
-            ->assertSee('Vérifiez que schedule:work tourne.')
+            ->assertSee('Vérifie que schedule:work tourne.')
             ->assertSee('SMS : 3 sur 4 non remis en 24 h (75 %).')
             ->assertSee('1 tournoi(s) à vérifier.');
     }
@@ -173,7 +173,7 @@ class AdminSupervisionTest extends TestCase
     public function test_relancer_ou_supprimer_une_tache_en_echec(): void
     {
         $notification = $this->failedJob(new NotifyMatchCaptains('00000000-0000-0000-0000-000000000000', NotifyMatchCaptains::MATCH_RESULT), 'RuntimeException: FCM injoignable');
-        $sms = $this->failedJob(new SendSms('+22670000001', 'Maracana : votre code est 123456.'), 'Exception: Crédit AQILAS insuffisant');
+        $sms = $this->failedJob(new SendSms('+22670000001', 'Maracana : ton code est 123456.'), 'Exception: Crédit AQILAS insuffisant');
 
         $this->assertSame(['Notification de résultat', 'SMS de code'], [$notification->jobLabel(), $sms->jobLabel()]);
 

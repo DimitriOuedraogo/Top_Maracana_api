@@ -21,7 +21,7 @@ class StrongPin implements ValidationRule
         }
 
         if (self::isWeak($pin)) {
-            $fail('Ce code secret est trop facile à deviner : évitez les chiffres identiques et les suites (1234, 4321…).');
+            $fail('Ce code secret est trop facile à deviner : évite les chiffres identiques et les suites (1234, 4321…).');
         }
     }
 

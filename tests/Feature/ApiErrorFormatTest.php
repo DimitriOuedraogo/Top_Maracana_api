@@ -78,7 +78,7 @@ class ApiErrorFormatTest extends TestCase
             ->andThrow(new \RuntimeException('SQLSTATE[08006] connexion refusée à 10.0.0.5')));
 
         $this->getJson('/api/v1/competitions')->assertStatus(500)
-            ->assertExactJson(['success' => false, 'code' => 'server_error', 'message' => 'Erreur serveur. Réessayez plus tard.']);
+            ->assertExactJson(['success' => false, 'code' => 'server_error', 'message' => 'Erreur serveur. Réessaie plus tard.']);
 
         // En mode debug (local), le détail reste visible pour le développement
         config(['app.debug' => true]);

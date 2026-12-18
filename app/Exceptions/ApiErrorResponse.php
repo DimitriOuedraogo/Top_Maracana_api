@@ -31,7 +31,7 @@ final class ApiErrorResponse
         503 => 'service_unavailable',
     ];
 
-    public const SERVER_ERROR_MESSAGE = 'Erreur serveur. Réessayez plus tard.';
+    public const SERVER_ERROR_MESSAGE = 'Erreur serveur. Réessaie plus tard.';
 
     /**
      * Réponse d'une erreur attrapée par un contrôleur. Les erreurs déjà gérées par le

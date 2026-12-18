@@ -434,7 +434,7 @@ class KnockoutService
 
         foreach ($this->roundMatches($competitionId, $round) as $match) {
             $winners[] = $this->winnerOf($match) ?? throw new \Exception(
-                "Le match entre {$match->homeTeam->name} et {$match->awayTeam->name} est nul. Saisissez les tirs au but.",
+                "Le match entre {$match->homeTeam->name} et {$match->awayTeam->name} est nul. Saisis les tirs au but.",
                 400
             );
         }
@@ -462,7 +462,7 @@ class KnockoutService
         }
 
         if ($match->status !== 'played') {
-            throw new \Exception('Clôturez d\'abord le match avant de saisir les tirs au but.', 400);
+            throw new \Exception('Clôture d\'abord le match avant de saisir les tirs au but.', 400);
         }
 
         $result = $match->result;

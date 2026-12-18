@@ -73,7 +73,7 @@ class KnockoutController extends Controller
      *     @OA\Response(response=403, description="Action non autorisée",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Vous n'êtes pas l'organisateur de cette compétition.")
+     *             @OA\Property(property="message", type="string", example="Tu n'es pas l'organisateur de cette compétition.")
      *         )
      *     ),
      *     @OA\Response(response=404, description="Compétition introuvable",
@@ -140,7 +140,7 @@ class KnockoutController extends Controller
      *     @OA\Response(response=400, description="Match nul sans tirs au but / Tour déjà généré",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Le match entre Les Lions 8 et Les Lions 3 est nul. Saisissez les tirs au but.")
+     *             @OA\Property(property="message", type="string", example="Le match entre Les Lions 8 et Les Lions 3 est nul. Saisis les tirs au but.")
      *         )
      *     ),
      *     @OA\Response(response=401, description="Non authentifié",
@@ -152,7 +152,7 @@ class KnockoutController extends Controller
      *     @OA\Response(response=403, description="Action non autorisée",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Vous n'êtes pas l'organisateur de cette compétition.")
+     *             @OA\Property(property="message", type="string", example="Tu n'es pas l'organisateur de cette compétition.")
      *         )
      *     ),
      *     @OA\Response(response=404, description="Compétition introuvable",
@@ -219,7 +219,7 @@ class KnockoutController extends Controller
      *     @OA\Response(response=403, description="Action non autorisée",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Vous n'êtes pas l'organisateur de cette compétition.")
+     *             @OA\Property(property="message", type="string", example="Tu n'es pas l'organisateur de cette compétition.")
      *         )
      *     ),
      *     @OA\Response(response=404, description="Match introuvable",

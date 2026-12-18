@@ -33,8 +33,8 @@ class EnsureAccountNotBlocked
         $support = array_filter(config('support'));
 
         return new ApiException(
-            $until ? 'Ce compte est suspendu jusqu\'au ' . $until->format('d/m/Y à H:i') . '. Contactez le support Top Maracana.'
-                   : 'Ce compte a été suspendu. Contactez le support Top Maracana.',
+            $until ? 'Ce compte est suspendu jusqu\'au ' . $until->format('d/m/Y à H:i') . '. Contacte le support Top Maracana.'
+                   : 'Ce compte a été suspendu. Contacte le support Top Maracana.',
             403,
             'account_blocked',
             ($until ? ['blocked_until' => $until->toIso8601String()] : []) + ($support ? ['support' => $support] : [])

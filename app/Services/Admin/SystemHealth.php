@@ -103,13 +103,13 @@ class SystemHealth
         $queue = $this->queue();
         if ($queue['stalled']) {
             $alerts[] = ['level' => 'danger', 'url' => $healthUrl,
-                'message' => "File d'attente bloquée : {$queue['pending']} tâche(s) en attente depuis " . $queue['oldest_at']->diffForHumans(now(), true) . '. Vérifiez que queue:work tourne.'];
+                'message' => "File d'attente bloquée : {$queue['pending']} tâche(s) en attente depuis " . $queue['oldest_at']->diffForHumans(now(), true) . '. Vérifie que queue:work tourne.'];
         }
 
         foreach (SchedulerHeartbeat::tasks() as $task) {
             if ($task['status'] === 'late') {
                 $alerts[] = ['level' => 'danger', 'url' => $healthUrl,
-                    'message' => "{$task['label']} : " . ($task['last_run'] ? 'dernier passage ' . $task['last_run']->diffForHumans() : 'jamais lancé') . '. Vérifiez que schedule:work tourne.'];
+                    'message' => "{$task['label']} : " . ($task['last_run'] ? 'dernier passage ' . $task['last_run']->diffForHumans() : 'jamais lancé') . '. Vérifie que schedule:work tourne.'];
             }
         }
 
@@ -129,7 +129,7 @@ class SystemHealth
                 $alerts[] = ['level' => 'warning', 'url' => SmsLogResource::getUrl(), 'message' => 'Crédit AQILAS illisible (AQILAS injoignable ou token refusé).'];
             } elseif ($credit['credit'] < (float) config('services.aqilas.credit_alert_threshold')) {
                 $alerts[] = ['level' => 'danger', 'url' => SmsLogResource::getUrl(),
-                    'message' => 'Crédit AQILAS bas : ' . number_format($credit['credit'], 0, ',', ' ') . ' ' . ($credit['currency'] === 'XOF' ? 'FCFA' : $credit['currency']) . '. Rechargez le compte.'];
+                    'message' => 'Crédit AQILAS bas : ' . number_format($credit['credit'], 0, ',', ' ') . ' ' . ($credit['currency'] === 'XOF' ? 'FCFA' : $credit['currency']) . '. Recharge le compte.'];
             }
         }
 

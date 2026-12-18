@@ -40,7 +40,7 @@ class RejectRegistrationRequest extends FormRequest
             'reason.required'     => 'Le motif du refus est obligatoire.',
             'reason.in'           => 'Le motif du refus est invalide.',
             'message.max'         => 'Les précisions ne doivent pas dépasser 500 caractères.',
-            'message.required_if' => 'Précisez le motif du refus.',
+            'message.required_if' => 'Précise le motif du refus.',
         ];
     }
 }

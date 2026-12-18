@@ -56,7 +56,7 @@ class RegistrationService
         // Vérifier le nombre de joueurs sélectionnés
         if (count($playerIds) !== $competition->players_per_team) {
             throw new \Exception(
-                "Vous devez sélectionner exactement {$competition->players_per_team} joueurs pour cette compétition.",
+                "Tu dois sélectionner exactement {$competition->players_per_team} joueurs pour cette compétition.",
                 400
             );
         }
@@ -232,7 +232,7 @@ class RegistrationService
             $manager->id,
             'team_validated',
             'Inscription approuvée',
-            "Votre équipe {$registration->team->name} est validée pour {$registration->competition->name} !",
+            "Ton équipe {$registration->team->name} est validée pour {$registration->competition->name} !",
             ['competition_id' => $registration->competition_id, 'team_id' => $registration->team_id, 'registration_id' => $registration->id],
             'team.' . $registration->team_id
         );
@@ -240,7 +240,7 @@ class RegistrationService
         $this->fcm->send(
             $manager->fcm_token ?? '',
             'Inscription approuvée',
-            "Votre équipe est validée pour {$registration->competition->name} !",
+            "Ton équipe est validée pour {$registration->competition->name} !",
             [
                 'type'            => 'team_validated',
                 'notification_id' => $notification->id,
@@ -286,7 +286,7 @@ class RegistrationService
         $manager = $registration->team->manager;
         $reasonLabel = Registration::REJECTION_REASONS[$reason] ?? null;
 
-        $body = "Votre inscription à {$registration->competition->name} a été refusée.";
+        $body = "Ton inscription à {$registration->competition->name} a été refusée.";
         if ($reasonLabel) {
             $body .= " Motif : $reasonLabel.";
         }

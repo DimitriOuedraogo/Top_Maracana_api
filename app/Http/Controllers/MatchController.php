@@ -232,7 +232,7 @@ class MatchController extends Controller
      *     @OA\Response(response=403, description="Action non autorisée",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Vous n'êtes pas l'organisateur de cette compétition.")
+     *             @OA\Property(property="message", type="string", example="Tu n'es pas l'organisateur de cette compétition.")
      *         )
      *     ),
      *     @OA\Response(response=404, description="Match ou joueur introuvable",
@@ -300,7 +300,7 @@ class MatchController extends Controller
      *     @OA\Response(response=403, description="Action non autorisée",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Vous n'êtes pas l'organisateur de cette compétition.")
+     *             @OA\Property(property="message", type="string", example="Tu n'es pas l'organisateur de cette compétition.")
      *         )
      *     ),
      *     @OA\Response(response=404, description="Match ou joueur introuvable",
@@ -361,7 +361,7 @@ class MatchController extends Controller
      *     @OA\Response(response=403, description="Action non autorisée",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Vous n'êtes pas l'organisateur de cette compétition.")
+     *             @OA\Property(property="message", type="string", example="Tu n'es pas l'organisateur de cette compétition.")
      *         )
      *     ),
      *     @OA\Response(response=404, description="Match introuvable",

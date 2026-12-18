@@ -45,7 +45,7 @@ class SmsStatsOverview extends StatsOverviewWidget
                 ->description("$failed SMS non remis")
                 ->color($failed > 0 ? 'danger' : 'success'),
             Stat::make('Crédit AQILAS', $credit === null ? 'Indisponible' : self::money($credit['credit'], $credit['currency']))
-                ->description($credit === null ? 'Token manquant ou AQILAS injoignable' : ($credit['credit'] < $threshold ? 'Sous le seuil d\'alerte : rechargez' : 'Mis à jour toutes les 10 min'))
+                ->description($credit === null ? 'Token manquant ou AQILAS injoignable' : ($credit['credit'] < $threshold ? 'Sous le seuil d\'alerte : recharge' : 'Mis à jour toutes les 10 min'))
                 ->color($credit === null || $credit['credit'] < $threshold ? 'danger' : 'success'),
         ];
     }

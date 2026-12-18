@@ -55,11 +55,11 @@ class AuthService
             })->save();
             $this->resetCodeFailures($user, $purpose);
 
-            throw new ApiException('Trop de codes incorrects : ce code a été invalidé. Demandez-en un nouveau.', 400, 'code_invalidated');
+            throw new ApiException('Trop de codes incorrects : ce code a été invalidé. Demande-en un nouveau.', 400, 'code_invalidated');
         }
 
         $remaining = self::MAX_CODE_ATTEMPTS - $failures;
-        throw new ApiException("Code incorrect. Il vous reste $remaining essai(s).", 400, 'invalid_code', ['attempts_left' => $remaining]);
+        throw new ApiException("Code incorrect. Il te reste $remaining essai(s).", 400, 'invalid_code', ['attempts_left' => $remaining]);
     }
 
     private function checkResetCode(?User $user, string $code): void
@@ -69,7 +69,7 @@ class AuthService
         }
 
         if ($user->password_reset_code === null) {
-            throw new ApiException('Aucun code valide. Veuillez refaire une demande.', 400, 'no_pending_code');
+            throw new ApiException('Aucun code valide. Refais une demande.', 400, 'no_pending_code');
         }
 
         if (!Hash::check($code, $user->password_reset_code)) {
@@ -77,7 +77,7 @@ class AuthService
         }
 
         if (now()->isAfter($user->password_reset_expires_at)) {
-            throw new ApiException('Code expiré. Veuillez refaire une demande.', 400, 'code_expired');
+            throw new ApiException('Code expiré. Refais une demande.', 400, 'code_expired');
         }
     }
 
@@ -122,11 +122,11 @@ class AuthService
             ?? throw new ApiException('Aucun compte associé à ce numéro.', 404, 'account_not_found');
 
         if ($user->phone_verified_at) {
-            throw new ApiException('Numéro déjà vérifié. Connectez-vous avec votre code secret.', 400, 'already_verified');
+            throw new ApiException('Numéro déjà vérifié. Connecte-toi avec ton code secret.', 400, 'already_verified');
         }
 
         if ($user->phone_verification_code === null) {
-            throw new ApiException('Aucun code valide. Demandez un nouveau code.', 400, 'no_pending_code');
+            throw new ApiException('Aucun code valide. Demande un nouveau code.', 400, 'no_pending_code');
         }
 
         if (!Hash::check($code, $user->phone_verification_code)) {
@@ -134,7 +134,7 @@ class AuthService
         }
 
         if (now()->isAfter($user->phone_verification_expires_at)) {
-            throw new ApiException('Code expiré. Veuillez en demander un nouveau.', 400, 'code_expired');
+            throw new ApiException('Code expiré. Demande-en un nouveau.', 400, 'code_expired');
         }
 
         $this->authRepository->markPhoneAsVerified($user);
@@ -190,7 +190,7 @@ class AuthService
         // Plus d'envoi automatique : le code se redemande par /auth/resend-verification
         if (!$user->phone_verified_at) {
             $this->logLocal($user->phone, 'numéro non vérifié (403 phone_not_verified), aucun SMS envoyé');
-            throw new ApiException('Numéro non vérifié. Demandez un code pour le vérifier.', 403, 'phone_not_verified');
+            throw new ApiException('Numéro non vérifié. Demande un code pour le vérifier.', 403, 'phone_not_verified');
         }
 
         $device = $this->security->ownedDevice($user, $data['device_token'] ?? null);
@@ -252,7 +252,7 @@ class AuthService
     {
         $this->checkResetCode($this->authRepository->findByPhone($phone), $code);
 
-        return ['message' => 'Code valide. Vous pouvez maintenant choisir un nouveau code secret.'];
+        return ['message' => 'Code valide. Tu peux maintenant choisir un nouveau code secret.'];
     }
 
     /**

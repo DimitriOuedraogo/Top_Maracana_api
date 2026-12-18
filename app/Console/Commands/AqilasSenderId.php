@@ -24,7 +24,7 @@ class AqilasSenderId extends Command
             return self::FAILURE;
         }
 
-        $this->line('Une fois validé par AQILAS, renseignez AQILAS_SENDER_ID dans le .env.');
+        $this->line('Une fois validé par AQILAS, renseigne AQILAS_SENDER_ID dans le .env.');
 
         return self::SUCCESS;
     }

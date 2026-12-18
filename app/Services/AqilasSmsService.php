@@ -123,7 +123,7 @@ class AqilasSmsService
     {
         $token = config('services.aqilas.token');
         if (blank($token)) {
-            throw new AqilasAuthenticationException('Token AQILAS absent : renseignez AQILAS_API_TOKEN dans le .env.');
+            throw new AqilasAuthenticationException('Token AQILAS absent : renseigne AQILAS_API_TOKEN dans le .env.');
         }
 
         return \Illuminate\Support\Facades\Http::baseUrl(rtrim((string) config('services.aqilas.base_url'), '/'))
@@ -201,7 +201,7 @@ class AqilasSmsService
     {
         $senderId = config('services.aqilas.sender_id');
         if (blank($senderId)) {
-            throw new InvalidSenderIdException('Sender ID absent : renseignez AQILAS_SENDER_ID dans le .env (une fois validé par AQILAS).');
+            throw new InvalidSenderIdException('Sender ID absent : renseigne AQILAS_SENDER_ID dans le .env (une fois validé par AQILAS).');
         }
 
         return (string) $senderId;

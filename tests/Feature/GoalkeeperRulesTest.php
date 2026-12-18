@@ -61,7 +61,7 @@ class GoalkeeperRulesTest extends TestCase
     {
         $this->createTeam([false, false])
             ->assertStatus(400)
-            ->assertJsonPath('message', 'Vous devez avoir au moins 1 gardien de but.');
+            ->assertJsonPath('message', 'Tu dois avoir au moins 1 gardien de but.');
     }
 
     public function test_modification_meme_regle_que_la_creation(): void
@@ -76,7 +76,7 @@ class GoalkeeperRulesTest extends TestCase
         // Aucun gardien : refusé, et l'effectif existant n'est pas touché
         $this->postJson("/api/v1/teams/$id", ['players' => $this->players([false, false])], $this->bearer())
             ->assertStatus(400)
-            ->assertJsonPath('message', 'Vous devez avoir au moins 1 gardien de but.');
+            ->assertJsonPath('message', 'Tu dois avoir au moins 1 gardien de but.');
         $this->assertSame(4, Team::find($id)->players()->count());
     }
 

@@ -108,7 +108,7 @@ php artisan storage:link                              # sans sudo : public/ appa
 sudo -u www-data php artisan l5-swagger:generate
 sudo -u www-data php artisan optimize
 
-sudo -u www-data php artisan admin:create votre@adresse.com --name="Votre nom"
+sudo -u www-data php artisan admin:create ton@adresse.com --name="Ton nom"
 ```
 
 `admin:create` demande le mot de passe (12 caractères minimum en production). Ne **pas** lancer
@@ -147,7 +147,7 @@ curl -s http://maracana-bf.duckdns.org/up | head -c 200      # doit répondre (p
 
 ```bash
 sudo apt install -y certbot python3-certbot-nginx
-sudo certbot --nginx -d maracana-bf.duckdns.org --redirect --agree-tos -m votre@adresse.com
+sudo certbot --nginx -d maracana-bf.duckdns.org --redirect --agree-tos -m ton@adresse.com
 sudo certbot renew --dry-run          # le renouvellement automatique fonctionne
 curl -s -o /dev/null -w "%{http_code}\n" https://maracana-bf.duckdns.org/up     # 200
 ```

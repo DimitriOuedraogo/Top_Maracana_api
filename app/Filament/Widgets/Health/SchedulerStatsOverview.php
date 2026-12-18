@@ -25,7 +25,7 @@ class SchedulerStatsOverview extends StatsOverviewWidget
             ->description(match (true) {
                 $task['status'] === 'disabled' => 'Token AQILAS non configuré',
                 $task['last_run'] !== null     => 'Dernier passage : ' . $task['last_run']->locale('fr')->diffForHumans(),
-                default                        => 'Lancez php artisan schedule:work',
+                default                        => 'Lance php artisan schedule:work',
             })
             ->color(['ok' => 'success', 'late' => 'danger', 'disabled' => 'gray'][$task['status']]), SchedulerHeartbeat::tasks());
     }

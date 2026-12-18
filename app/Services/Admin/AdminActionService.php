@@ -49,7 +49,7 @@ class AdminActionService
     public function suspendUser(User $admin, User $user, string $reason, ?\DateTimeInterface $until = null): void
     {
         if ($user->is($admin)) {
-            throw ValidationException::withMessages(['reason' => 'Vous ne pouvez pas suspendre votre propre compte.']);
+            throw ValidationException::withMessages(['reason' => 'Tu ne peux pas suspendre ton propre compte.']);
         }
         if ($until !== null && now()->greaterThanOrEqualTo($until)) {
             throw ValidationException::withMessages(['until' => 'La date de fin de suspension doit être dans le futur.']);

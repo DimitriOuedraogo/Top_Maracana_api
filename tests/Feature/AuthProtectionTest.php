@@ -46,19 +46,19 @@ class AuthProtectionTest extends TestCase
         foreach ([4, 3, 2, 1] as $remaining) {
             $this->verify('000000')->assertStatus(400)
                 ->assertJsonPath('code', 'invalid_code')
-                ->assertJsonPath('message', "Code incorrect. Il vous reste $remaining essai(s).");
+                ->assertJsonPath('message', "Code incorrect. Il te reste $remaining essai(s).");
         }
 
         $this->verify('000000')->assertStatus(400)
             ->assertJsonPath('code', 'code_invalidated')
-            ->assertJsonPath('message', 'Trop de codes incorrects : ce code a été invalidé. Demandez-en un nouveau.');
+            ->assertJsonPath('message', 'Trop de codes incorrects : ce code a été invalidé. Demande-en un nouveau.');
         $this->assertNull($user->fresh()->phone_verification_code);
 
         // Même le bon code ne marche plus : il faut en demander un nouveau
         $this->travel(61)->seconds();
         $this->verify('123456')->assertStatus(400)
             ->assertJsonPath('code', 'no_pending_code')
-            ->assertJsonPath('message', 'Aucun code valide. Demandez un nouveau code.');
+            ->assertJsonPath('message', 'Aucun code valide. Demande un nouveau code.');
 
         $this->postJson('/api/v1/auth/resend-verification', ['phone' => self::PHONE])->assertOk();
         $this->verify($this->lastSmsCode())->assertOk()->assertJsonPath('user.phone', self::PHONE);
@@ -76,7 +76,7 @@ class AuthProtectionTest extends TestCase
         $this->travel(61)->seconds();
         $this->postJson('/api/v1/auth/resend-verification', ['phone' => self::PHONE])->assertOk();
 
-        $this->verify('000000')->assertJsonPath('message', 'Code incorrect. Il vous reste 4 essai(s).');
+        $this->verify('000000')->assertJsonPath('message', 'Code incorrect. Il te reste 4 essai(s).');
         $this->assertNotNull($user->fresh()->phone_verification_code);
     }
 
@@ -95,7 +95,7 @@ class AuthProtectionTest extends TestCase
 
         $retryAfter = $response->json('retry_after');
         $this->assertIsInt($retryAfter);
-        $this->assertSame("Trop de tentatives. Réessayez dans $retryAfter secondes.", $response->json('message'));
+        $this->assertSame("Trop de tentatives. Réessaie dans $retryAfter secondes.", $response->json('message'));
     }
 
     public function test_limite_de_connexion_par_numero(): void

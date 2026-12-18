@@ -79,7 +79,7 @@ class SmsCodeService
             if (Cache::add('sms-daily-limit-alert:' . $now->toDateString(), true, $now->copy()->endOfDay())) {
                 Log::critical('Plafond global de SMS atteint : plus aucun SMS envoyé aujourd\'hui.', ['limit' => config('sms.daily_limit')]);
             }
-            throw new ApiException('Envoi de SMS momentanément indisponible. Réessayez plus tard.', 503, 'sms_unavailable');
+            throw new ApiException('Envoi de SMS momentanément indisponible. Réessaie plus tard.', 503, 'sms_unavailable');
         }
 
         if ($ip = request()?->ip()) {
@@ -87,7 +87,7 @@ class SmsCodeService
                 SmsMessage::where('ip', $ip),
                 (int) config('sms.per_ip_per_hour'),
                 3600,
-                fn (int $retryAfter) => new ApiException("Trop de demandes de code depuis cette connexion. Réessayez dans $retryAfter secondes.", 429, 'too_many_requests', ['retry_after' => $retryAfter])
+                fn (int $retryAfter) => new ApiException("Trop de demandes de code depuis cette connexion. Réessaie dans $retryAfter secondes.", 429, 'too_many_requests', ['retry_after' => $retryAfter])
             );
         }
 
@@ -95,14 +95,14 @@ class SmsCodeService
             SmsMessage::where('phone', $phone),
             (int) config('sms.per_phone_per_day'),
             86400,
-            fn (int $retryAfter) => new ApiException('Nombre maximum de SMS atteint pour ce numéro (' . config('sms.per_phone_per_day') . ' par 24 h). Réessayez plus tard.', 429, 'sms_limit_reached', ['retry_after' => $retryAfter])
+            fn (int $retryAfter) => new ApiException('Nombre maximum de SMS atteint pour ce numéro (' . config('sms.per_phone_per_day') . ' par 24 h). Réessaie plus tard.', 429, 'sms_limit_reached', ['retry_after' => $retryAfter])
         );
 
         $last = SmsMessage::where('phone', $phone)->latest('id')->value('created_at');
         if ($last !== null) {
             $retryAfter = self::resendAfterSeconds() - (int) floor(Carbon::parse($last)->diffInSeconds($now));
             if ($retryAfter > 0) {
-                throw new ApiException("Patientez $retryAfter secondes avant de demander un nouveau code.", 429, 'too_many_requests', ['retry_after' => $retryAfter]);
+                throw new ApiException("Patiente $retryAfter secondes avant de demander un nouveau code.", 429, 'too_many_requests', ['retry_after' => $retryAfter]);
             }
         }
     }

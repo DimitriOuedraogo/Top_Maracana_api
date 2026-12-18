@@ -105,13 +105,13 @@ class AdminDashboardTest extends TestCase
     {
         $this->artisan('admin:create', ['email' => 'support@top-maracana.test', '--name' => 'Support'])
             ->expectsQuestion('Mot de passe (6 caractères minimum)', 'abc12')
-            ->expectsQuestion('Confirmez le mot de passe', 'abc12')
+            ->expectsQuestion('Confirme le mot de passe', 'abc12')
             ->expectsOutput('Le mot de passe doit contenir au moins 6 caractères.')
             ->assertFailed();
 
         $this->artisan('admin:create', ['email' => 'Support@Top-Maracana.test', '--name' => 'Support'])
             ->expectsQuestion('Mot de passe (6 caractères minimum)', 'abc123')
-            ->expectsQuestion('Confirmez le mot de passe', 'abc123')
+            ->expectsQuestion('Confirme le mot de passe', 'abc123')
             ->assertSuccessful();
 
         $support = User::where('email', 'support@top-maracana.test')->sole();
@@ -125,7 +125,7 @@ class AdminDashboardTest extends TestCase
     public function test_les_pages_et_indicateurs_s_affichent(): void
     {
         $competition = $this->competition();
-        SmsLog::create(['type' => 'code', 'recipient' => '+22670123456', 'text' => 'Maracana : votre code est ••••••.', 'status' => SmsLog::FAILED, 'cost' => 10, 'currency' => 'XOF', 'provider_status' => 'DELIVERY_SMSC_REJECT']);
+        SmsLog::create(['type' => 'code', 'recipient' => '+22670123456', 'text' => 'Maracana : ton code est ••••••.', 'status' => SmsLog::FAILED, 'cost' => 10, 'currency' => 'XOF', 'provider_status' => 'DELIVERY_SMSC_REJECT']);
         $this->asAdmin();
 
         Livewire::test(ListUsers::class)->assertCanSeeTableRecords([$this->member])->searchTable('70123456')->assertCanSeeTableRecords([$this->member]);
@@ -154,7 +154,7 @@ class AdminDashboardTest extends TestCase
             ->assertNotified('Compte suspendu.');
 
         $this->assertTrue($this->member->fresh()->isBlocked());
-        $blocked = ['success' => false, 'code' => 'account_blocked', 'message' => 'Ce compte a été suspendu. Contactez le support Top Maracana.'];
+        $blocked = ['success' => false, 'code' => 'account_blocked', 'message' => 'Ce compte a été suspendu. Contacte le support Top Maracana.'];
 
         // Session déjà ouverte : refusée
         $this->getJson('/api/v1/auth/me', $this->bearer($this->member))->assertForbidden()->assertExactJson($blocked);

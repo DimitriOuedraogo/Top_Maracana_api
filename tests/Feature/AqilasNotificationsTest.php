@@ -103,10 +103,10 @@ class AqilasNotificationsTest extends TestCase
 
         [[$to, $text]] = $this->sentTexts();
         $this->assertSame('+22676123456', $to);
-        $this->assertMatchesRegularExpression('/^Maracana : votre code est \d{6}\. Valable 15 min\. Ne le partagez pas\.$/', $text);
+        $this->assertMatchesRegularExpression('/^Maracana : ton code est \d{6}\. Valable 15 min\. Ne le partage pas\.$/', $text);
 
         $log = SmsLog::sole();
-        $this->assertSame('Maracana : votre code est ••••••. Valable 15 min. Ne le partagez pas.', $log->text); // jamais le code en clair
+        $this->assertSame('Maracana : ton code est ••••••. Valable 15 min. Ne le partage pas.', $log->text); // jamais le code en clair
         $this->assertSame(['code', 'bulk-1', '25.00', 'XOF', SmsLog::PENDING, 1], [$log->type, $log->bulk_id, $log->cost, $log->currency, $log->status, $log->segments]);
         $this->assertNotNull($log->sent_at);
     }
@@ -119,13 +119,13 @@ class AqilasNotificationsTest extends TestCase
 
         // En production le job échoue dans la file (une seule tentative) ; ici il est exécuté directement
         $this->assertThrows(
-            fn () => (new SendSms('+22676123456', 'Maracana : votre code est 123456. Valable 15 min. Ne le partagez pas.'))->handle(app(SmsSender::class)),
+            fn () => (new SendSms('+22676123456', 'Maracana : ton code est 123456. Valable 15 min. Ne le partage pas.'))->handle(app(SmsSender::class)),
             InsufficientCreditException::class
         );
 
         $log = SmsLog::sole();
         $this->assertSame(SmsLog::FAILED, $log->status);
-        $this->assertSame('Maracana : votre code est ••••••. Valable 15 min. Ne le partagez pas.', $log->text);
+        $this->assertSame('Maracana : ton code est ••••••. Valable 15 min. Ne le partage pas.', $log->text);
         $this->assertStringContainsString('crédit insuffisant', $log->error);
         Log::shouldHaveReceived('error')->withArgs(fn ($message) => $message === 'SMS AQILAS non envoyé');
     }
@@ -136,7 +136,7 @@ class AqilasNotificationsTest extends TestCase
     {
         $this->home->notify(new ConvocationMatch($this->match));
 
-        $this->assertSame([['+22670000001', 'Maracana de Ouaga : Les Lions vs Les Aigles le sam 21/11 à 16h00, Stade municipal. Soyez là 30 min avant.']], $this->sentTexts());
+        $this->assertSame([['+22670000001', 'Maracana de Ouaga : Les Lions vs Les Aigles le sam 21/11 à 16h00, Stade municipal. Sois là 30 min avant.']], $this->sentTexts());
 
         $log = SmsLog::sole();
         $this->assertSame('convocation', $log->type);
@@ -247,7 +247,7 @@ class AqilasNotificationsTest extends TestCase
 
         $alert = AppNotification::where('type', 'sms_credit_low')->sole(); // une seule alerte dans la journée
         $this->assertSame($admin->id, $alert->user_id);
-        $this->assertSame('Crédit SMS AQILAS bas : 3 200 XOF (seuil 5 000 XOF). Rechargez le compte.', $alert->body);
+        $this->assertSame('Crédit SMS AQILAS bas : 3 200 XOF (seuil 5 000 XOF). Recharge le compte.', $alert->body);
         Log::shouldHaveReceived('critical')->once();
     }
 }

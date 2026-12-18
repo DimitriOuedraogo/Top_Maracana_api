@@ -8,7 +8,7 @@ return [
     'driver' => env('SMS_DRIVER', 'log'),
 
     // Texte en ASCII : un seul SMS de 160 caractères au plus
-    'message' => 'Maracana : votre code est :code. Valable :minutes min. Ne le partagez pas.',
+    'message' => 'Maracana : ton code est :code. Valable :minutes min. Ne le partage pas.',
 
     // Validité d'un code reçu par SMS
     'code_ttl_minutes' => 15,

@@ -273,7 +273,7 @@ class PinAndDeviceTest extends TestCase
 
         $wrong = $code === '000000' ? '111111' : '000000';
         $this->postJson('/api/v1/auth/pin/reset', ['code' => $wrong, 'pin' => '1357'], $this->as($this->organizer))
-            ->assertStatus(422)->assertJsonPath('errors.code.0', 'Code incorrect. Il vous reste 4 essai(s).');
+            ->assertStatus(422)->assertJsonPath('errors.code.0', 'Code incorrect. Il te reste 4 essai(s).');
 
         $this->postJson('/api/v1/auth/pin/reset', ['code' => $code, 'pin' => '1357'], $this->as($this->organizer))
             ->assertOk()->assertJsonPath('has_pin', true);
@@ -281,7 +281,7 @@ class PinAndDeviceTest extends TestCase
         $this->confirm(['X-Confirm-Pin' => '2580'])->assertStatus(403);
 
         $this->postJson('/api/v1/auth/pin/reset', ['code' => $code, 'pin' => '1357'], $this->as($this->organizer))
-            ->assertStatus(422)->assertJsonPath('errors.code.0', 'Aucun code valide. Demandez-en un nouveau.');
+            ->assertStatus(422)->assertJsonPath('errors.code.0', 'Aucun code valide. Demande-en un nouveau.');
 
         // Ancien compte sans numéro : aucun SMS possible
         $legacy = User::forceCreate(['name' => 'L', 'email' => 'legacy@test.com', 'role' => 'organizer', 'pin_hash' => Hash::make('2580')]);
@@ -295,7 +295,7 @@ class PinAndDeviceTest extends TestCase
     {
         $this->confirm([])->assertStatus(428)
             ->assertJsonPath('code', 'confirmation_required')
-            ->assertJsonPath('message', 'Confirmez cette action avec votre code secret ou votre empreinte.');
+            ->assertJsonPath('message', 'Confirme cette action avec ton code secret ou ton empreinte.');
         $this->putJson('/api/v1/matches/00000000-0000-0000-0000-000000000000/result', [], $this->as($this->organizer))
             ->assertStatus(428)->assertJsonPath('code', 'confirmation_required');
 
@@ -321,7 +321,7 @@ class PinAndDeviceTest extends TestCase
         $token = $this->knownPhone($this->organizer);
         $deviceId = UserDevice::sole()->id;
         $this->postJson('/api/v1/auth/biometric', ['device_token' => $token])->assertStatus(401)
-            ->assertExactJson(['success' => false, 'code' => 'device_invalid', 'message' => 'Empreinte non activée sur ce téléphone : connectez-vous avec votre code secret.']);
+            ->assertExactJson(['success' => false, 'code' => 'device_invalid', 'message' => 'Empreinte non activée sur ce téléphone : connecte-toi avec ton code secret.']);
         $this->confirm(['X-Device-Token' => $token])->assertStatus(403)->assertJsonPath('code', 'device_invalid');
 
         // Code secret obligatoire, même sans confirmation des actions ; l'empreinte ne peut pas activer l'empreinte

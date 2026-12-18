@@ -188,7 +188,7 @@ class MatchCenterTest extends TestCase
         $this->event($match, ['type' => 'goal', 'team_id' => $match->home_team_id, 'own_goal' => true])->assertStatus(422)
             ->assertJsonPath('message', 'Un but contre son camp doit préciser le joueur.');
         $this->event($match, ['type' => 'goal'])->assertStatus(422)
-            ->assertJsonPath('message', 'Indiquez le buteur, ou l\'équipe pour un but non attribué.');
+            ->assertJsonPath('message', 'Indique le buteur, ou l\'équipe pour un but non attribué.');
     }
 
     public function test_cartons_joueur_non_inscrit_et_suppression(): void
@@ -225,7 +225,7 @@ class MatchCenterTest extends TestCase
         $player = $this->player($first->home_team_id, 'Avant');
 
         $this->event($first, ['type' => 'goal', 'player_id' => $player->id, 'minute' => 3])->assertStatus(422)
-            ->assertJsonPath('message', 'Ce match n\'a pas encore commencé : démarrez-le avant d\'enregistrer un événement.');
+            ->assertJsonPath('message', 'Ce match n\'a pas encore commencé : démarre-le avant d\'enregistrer un événement.');
 
         // Ancienne route : démarre automatiquement le match
         $this->postJson("/api/v1/matches/{$first->id}/goals", ['player_id' => $player->id, 'minute' => 3], $this->as($this->organizer))
@@ -466,9 +466,9 @@ class MatchCenterTest extends TestCase
         $draw = [['team_id' => $semi2->home_team_id], ['team_id' => $semi2->away_team_id]];
         // Tirs au but absents, incomplets ou égaux : 422 en français, rien n'est enregistré
         $this->submitResult($semi2, ['home_score' => 1, 'away_score' => 1, 'goals' => $draw])
-            ->assertStatus(422)->assertJsonPath('message', 'Match nul en phase finale : indiquez les tirs au but des deux équipes.');
+            ->assertStatus(422)->assertJsonPath('message', 'Match nul en phase finale : indique les tirs au but des deux équipes.');
         $this->submitResult($semi2, ['home_score' => 1, 'away_score' => 1, 'goals' => $draw, 'home_penalty' => 4])
-            ->assertStatus(422)->assertJsonPath('errors.away_penalty.0', 'Indiquez les tirs au but des deux équipes.');
+            ->assertStatus(422)->assertJsonPath('errors.away_penalty.0', 'Indique les tirs au but des deux équipes.');
         $this->submitResult($semi2, ['home_score' => 1, 'away_score' => 1, 'goals' => $draw, 'home_penalty' => 3, 'away_penalty' => 3])
             ->assertStatus(422)->assertJsonPath('message', 'Les tirs au but ne peuvent pas être nuls.');
         $this->submitResult($semi2, ['home_score' => 1, 'away_score' => 1, 'goals' => [['team_id' => $semi2->home_team_id, 'player_id' => $this->player($semi1->home_team_id, 'Avant')->id]]])

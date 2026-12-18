@@ -426,7 +426,7 @@ class CompetitionController extends Controller
      *     @OA\Response(response=403, description="Action non autorisée",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Vous n'êtes pas autorisé à modifier cette compétition.")
+     *             @OA\Property(property="message", type="string", example="Tu n'es pas autorisé à modifier cette compétition.")
      *         )
      *     ),
      *     @OA\Response(response=422, description="Données invalides, ou réglage de phase finale modifié après le lancement",
@@ -482,7 +482,7 @@ class CompetitionController extends Controller
      *     @OA\Response(response=403, description="Action non autorisée",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Vous n'êtes pas autorisé à supprimer cette compétition.")
+     *             @OA\Property(property="message", type="string", example="Tu n'es pas autorisé à supprimer cette compétition.")
      *         )
      *     ),
      *     @OA\Response(response=404, description="Compétition introuvable",

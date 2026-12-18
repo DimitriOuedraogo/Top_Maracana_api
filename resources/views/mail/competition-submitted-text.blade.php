@@ -1,8 +1,10 @@
 @php($d = $details)
 Bonjour {{ $adminName }},
 
-@if ($d['submission'] > 1)
+@if ($d['refused'])
 Un Maracana refusé a été corrigé et renvoyé ({{ $d['submission'] }}e envoi).
+@elseif ($d['submission'] > 1)
+Un Maracana retiré par son organisateur a été renvoyé : il attend ta validation.
 @else
 Un nouveau Maracana attend ta validation.
 @endif
@@ -21,4 +23,4 @@ Dernier refus : {{ $d['last_refusal'] }}
 Réponds avant le {{ $d['due_at'] }}.
 @endif
 
-Ouvrir la fiche : {{ $d['url'] }}
+Ouvrir le Maracana dans le tableau de bord : {{ $d['url'] }}

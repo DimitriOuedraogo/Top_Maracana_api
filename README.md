@@ -460,7 +460,7 @@ onglet « À valider »). Réglages : `config/competitions.php`.
   `reason`, `message`) et l'app ne doit pas ouvrir la fiche.
 - E-mail « Maracana à valider » (ou « Renvoi à valider ») à chaque envoi : à l'administrateur principal et aux
   administrateurs Maracanas actifs, un e-mail chacun, par la file d'attente (`ADMIN_REVIEW_EMAILS`, `MAIL_*` : Gmail en
-  production, voir `deploy/env.production.example`). Lien direct vers la fiche du Maracana.
+  production, voir `deploy/env.production.example`). Bouton « Ouvrir le Maracana dans le tableau de bord ».
 - Tâche planifiée : `competitions:review-maintenance` (toutes les heures).
 - Validation désactivée (par défaut, ancienne app) : `/submit` et `/publish` ouvrent directement les
   inscriptions, sans limite ni expiration des brouillons.

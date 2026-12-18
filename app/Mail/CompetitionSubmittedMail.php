@@ -35,6 +35,7 @@ class CompetitionSubmittedMail extends Mailable implements ShouldQueue
             'max_teams'   => $competition->max_teams,
             'due_at'      => $dueAt ? $dueAt->format('d/m') . ' à ' . $dueAt->format('H:i') : null,
             'submission'  => (int) $competition->submissions_count,
+            'refused'     => $competition->rejections_count > 0, // renvoi après refus (un retrait ne compte pas)
             'last_refusal'=> $competition->rejections_count > 0
                 ? Competition::rejectionLabel($competition->rejection_reason) . ($competition->rejection_message ? ' : ' . $competition->rejection_message : '')
                 : null,
@@ -46,7 +47,7 @@ class CompetitionSubmittedMail extends Mailable implements ShouldQueue
 
     public function envelope(): Envelope
     {
-        $prefix = $this->details['submission'] > 1 ? 'Renvoi à valider' : 'Maracana à valider';
+        $prefix = $this->details['refused'] ? 'Renvoi à valider' : 'Maracana à valider';
 
         return new Envelope(subject: "$prefix : {$this->details['name']}");
     }

@@ -482,13 +482,19 @@ class CompetitionReviewTest extends TestCase
         $this->assertStringContainsString('Bonjour Awa', $html);
         $this->assertStringContainsString('Un nouveau Maracana attend ta validation.', $html);
         $this->assertStringContainsString('Réponds avant le <strong>18/10 à 10:00</strong>', $html);
-        $this->assertStringContainsString('Ouvrir la fiche', $html);
+        $this->assertStringContainsString('Ouvrir le Maracana dans le tableau de bord', $html);
 
         Mail::fake();
         config(['admin.review_emails' => false]);
         $this->postJson("/api/v1/competitions/{$competition->id}/withdraw", [], $this->as())->assertOk();
         $this->postJson("/api/v1/competitions/{$competition->id}/submit", [], $this->as())->assertOk();
         Mail::assertNothingQueued();
+
+        // Renvoyé après un retrait (jamais refusé) : pas présenté comme « corrigé après refus »
+        $html = (new CompetitionSubmittedMail($competition->fresh(), 'Awa'))->render();
+        $this->assertStringContainsString('Un Maracana retiré par son organisateur a été renvoyé', $html);
+        $this->assertStringNotContainsString('refusé', $html);
+        $this->assertSame('Maracana à valider : Maracana de Ouaga', (new CompetitionSubmittedMail($competition->fresh(), 'Awa'))->envelope()->subject);
 
         // Sans validation exigée : publication directe, aucun e-mail
         config(['admin.review_emails' => true, 'competitions.review_required' => false]);

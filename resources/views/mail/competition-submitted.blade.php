@@ -18,8 +18,10 @@
                     <td style="background:#FFFFFF;border:1px solid #EDE5E0;border-radius:16px;padding:24px">
                         <p style="margin:0 0 4px;font-size:15px">Bonjour {{ $adminName }},</p>
                         <p style="margin:0 0 20px;font-size:15px;color:#6B7280">
-                            @if ($d['submission'] > 1)
+                            @if ($d['refused'])
                                 Un Maracana refusé a été corrigé et renvoyé ({{ $d['submission'] }}<sup>e</sup> envoi).
+                            @elseif ($d['submission'] > 1)
+                                Un Maracana retiré par son organisateur a été renvoyé : il attend ta validation.
                             @else
                                 Un nouveau Maracana attend ta validation.
                             @endif
@@ -44,7 +46,7 @@
                         @endif
 
                         <p style="margin:24px 0 0">
-                            <a href="{{ $d['url'] }}" style="display:inline-block;background:#1B7A3E;color:#FFFFFF;text-decoration:none;font-weight:bold;font-size:15px;padding:12px 22px;border-radius:12px">Ouvrir la fiche</a>
+                            <a href="{{ $d['url'] }}" style="display:inline-block;background:#1B7A3E;color:#FFFFFF;text-decoration:none;font-weight:bold;font-size:15px;padding:12px 22px;border-radius:12px">Ouvrir le Maracana dans le tableau de bord</a>
                         </p>
                     </td>
                 </tr>

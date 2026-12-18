@@ -174,7 +174,7 @@ class CompetitionReviewTest extends TestCase
         $this->postJson('/api/v1/competitions', $this->step1(), $this->as())
             ->assertStatus(409)->assertJsonPath('code', 'drafts_limit_reached')->assertJsonPath('limit', 5);
         $this->getJson('/api/v1/competitions/my', $this->as())->assertOk()
-            ->assertJsonPath('meta', ['review_required' => true, 'drafts_count' => 5, 'drafts_limit' => 5, 'max_resubmits' => 5, 'min_days_before_start' => 3])
+            ->assertJsonPath('meta', ['review_required' => true, 'drafts_count' => 5, 'drafts_limit' => 5, 'max_resubmits' => 5, 'min_days_before_start' => 3, 'review_hours' => 24])
             ->assertJsonCount(5, 'competitions');
 
         // Sans la validation (interrupteur éteint) : pas de limite
@@ -202,7 +202,8 @@ class CompetitionReviewTest extends TestCase
         $this->postJson("/api/v1/competitions/$id/publish", [], $this->as())->assertStatus(422)->assertJsonPath('code', 'app_update_required');
 
         $this->postJson("/api/v1/competitions/$id/submit", [], $this->as())->assertOk()
-            ->assertJsonPath('message', 'Maracana envoyé pour validation. Vous serez prévenu de la décision.')
+            ->assertJsonPath('message', 'Maracana envoyé pour validation. L\'équipe Top Maracana vous répond sous 24 h, avant le 18/10 à 10:00.')
+            ->assertJsonPath('competition.review.due_at', '2026-10-18T10:00:00+00:00')
             ->assertJsonPath('competition.status', 'pending_review')
             ->assertJsonPath('competition.review.submissions_count', 1)
             ->assertJsonPath('competition.review.submitted_at', '2026-10-17T10:00:00+00:00')
@@ -253,7 +254,19 @@ class CompetitionReviewTest extends TestCase
         $this->actingAs($this->admin, 'web');
         Livewire::test(\App\Filament\Resources\Competitions\Pages\ListCompetitions::class, ['activeTab' => 'to_review'])
             ->assertCanSeeTableRecords([$competition])->assertCanNotSeeTableRecords([$draft]);
-        $this->assertContains('1 Maracana(s) à valider.', array_column(app(\App\Services\Admin\SystemHealth::class)->alerts(), 'message'));
+        $alerts = fn () => array_column(app(\App\Services\Admin\SystemHealth::class)->alerts(), 'level', 'message');
+        $late = '1 Maracana(s) en attente depuis plus de 24 h : la réponse promise à l\'organisateur est en retard.';
+        $this->assertSame('warning', $alerts()['1 Maracana(s) à valider.']);
+        $this->assertArrayNotHasKey($late, $alerts());
+
+        // Réponse promise sous 24 h : en retard après, signalé en rouge
+        $this->at('2026-10-18 10:00:00');
+        $this->assertSame('danger', $alerts()[$late]);
+        $this->assertTrue($competition->refresh()->isReviewOverdue());
+        $this->flushSession();
+        $this->actingAs($this->admin, 'web');
+        Livewire::test(\App\Filament\Resources\Competitions\Pages\ListCompetitions::class, ['activeTab' => 'to_review'])
+            ->assertTableColumnStateSet('review_due', '18/10 10:00', $competition);
 
         $this->adminPage($competition)->assertActionVisible('approve')->assertActionHidden('verify')
             ->callAction('approve')->assertNotified('Maracana approuvé : les inscriptions sont ouvertes.');

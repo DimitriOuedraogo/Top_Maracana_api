@@ -433,13 +433,14 @@ onglet « À valider »). Réglages : `config/competitions.php`.
 - **Brouillon** créé à la fin de l'étape 1, enregistré étape par étape (`completed_step` calculé d'après le
   contenu : jours + créneaux pour l'étape 2, 1er et 2e prix pour l'étape 3). Supprimé après 10 jours sans
   activité (organisateur prévenu 2 jours avant, `draft_expiring`). 5 brouillons + en attente au maximum.
-- **Envoi** (`/submit`) : étapes complètes, début au moins 3 jours après l'envoi. **En attente** : ni
+- **Envoi** (`/submit`) : étapes complètes, début au moins 3 jours après l'envoi. Réponse promise sous
+  24 h (`review.due_at`, colonne « Répondre avant », alerte rouge une fois dépassée). **En attente** : ni
   modification ni nouvel envoi ; retrait possible (`/withdraw`) ou suppression.
 - **Décision** : approuvé (inscriptions ouvertes, badge vérifié) ou refusé avec un motif (de nouveau un
   brouillon). Après 1 envoi + 5 renvois refusés : **échoué**, définitif. Toujours en attente le jour du
   début : refus automatique `start_date_passed`, non compté.
 - Champs renvoyés à l'organisateur seulement : `completed_step`, `draft_expires_at`, `review`
-  (`submitted_at`, `reviewed_at`, `submissions_count`, `resubmits_left`, `max_resubmits`, `rejection`, `failed_at`).
+  (`submitted_at`, `due_at`, `reviewed_at`, `submissions_count`, `resubmits_left`, `max_resubmits`, `rejection`, `failed_at`).
 - Notifications : `competition_approved`, `competition_rejected`, `competition_failed`, `draft_expiring`.
 - Tâche planifiée : `competitions:review-maintenance` (toutes les heures).
 - Validation désactivée (par défaut, ancienne app) : `/submit` et `/publish` ouvrent directement les

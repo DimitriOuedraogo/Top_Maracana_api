@@ -45,6 +45,12 @@ class CompetitionsTable
                 TextColumn::make('status')->label('Statut')->html()
                     ->formatStateUsing(fn (string $state, $record) => Ui::competitionStatus($state, $record->suspended_at !== null, $record->hidden_at !== null)),
                 TextColumn::make('start_date')->label('Début')->date('d/m/Y')->sortable(),
+                // En attente de validation : réponse promise sous 24 h, en rouge une fois dépassée
+                TextColumn::make('review_due')->label('Répondre avant')->placeholder('—')
+                    ->state(fn ($record) => $record->reviewDueAt()?->format('d/m H:i'))
+                    ->color(fn ($record) => $record->isReviewOverdue() ? 'danger' : 'warning')
+                    ->weight(fn ($record) => $record->isReviewOverdue() ? 'bold' : null)
+                    ->description(fn ($record) => $record->isReviewOverdue() ? 'En retard' : null),
                 TextColumn::make('approved_count')->label('Équipes')->state(fn ($record) => "{$record->approved_count} / {$record->max_teams}"),
                 TextColumn::make('registration_fee')->label('Inscription')->formatStateUsing(fn ($state) => Money::fcfa($state)),
                 IconColumn::make('is_verified')->label('Vérifiée')->boolean(),

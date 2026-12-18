@@ -123,6 +123,12 @@ class SystemHealth
                 'message' => "$reports signalement(s) à traiter."];
         }
 
+        $overdue = self::competitionsToReview()->where('submitted_at', '<=', now()->subHours((int) config('competitions.review_hours')))->count();
+        if ($overdue) {
+            $alerts[] = ['level' => 'danger', 'url' => CompetitionResource::getUrl('index', ['tab' => 'to_review']),
+                'message' => "$overdue Maracana(s) en attente depuis plus de " . (int) config('competitions.review_hours') . ' h : la réponse promise à l\'organisateur est en retard.'];
+        }
+
         if ($toReview = self::competitionsToReview()->count()) {
             $alerts[] = ['level' => 'warning', 'url' => CompetitionResource::getUrl('index', ['tab' => 'to_review']),
                 'message' => "$toReview Maracana(s) à valider."];

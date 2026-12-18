@@ -48,6 +48,7 @@ class CompetitionService
                 'drafts_limit'          => (int) config('competitions.max_open_drafts'),
                 'max_resubmits'         => (int) config('competitions.max_resubmits'),
                 'min_days_before_start' => (int) config('competitions.min_days_before_start'),
+                'review_hours'          => (int) config('competitions.review_hours'),
             ],
         ];
     }
@@ -245,7 +246,13 @@ class CompetitionService
                 'draft_warning_sent_at' => null,
             ]);
 
-            return ['message' => 'Maracana envoyé pour validation. Vous serez prévenu de la décision.', 'competition' => $competition->organizerView()];
+            $hours = (int) config('competitions.review_hours');
+            $dueAt = $competition->reviewDueAt();
+
+            return [
+                'message' => "Maracana envoyé pour validation. L'équipe Top Maracana vous répond sous $hours h, avant le {$dueAt->format('d/m')} à {$dueAt->format('H:i')}.",
+                'competition' => $competition->organizerView(),
+            ];
         });
     }
 

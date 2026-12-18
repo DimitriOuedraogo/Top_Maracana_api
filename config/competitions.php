@@ -7,6 +7,9 @@ return [
     // Éteint : « Publier » ouvre directement les inscriptions (ancienne app). À allumer à la sortie de la nouvelle app.
     'review_required' => (bool) env('COMPETITION_REVIEW_REQUIRED', false),
 
+    // Délai promis à l'organisateur pour la réponse de l'équipe Top Maracana (heures après l'envoi)
+    'review_hours' => 24,
+
     // Renvois possibles après un premier refus ; au-delà, le Maracana est échoué (définitif)
     'max_resubmits' => 5,
 

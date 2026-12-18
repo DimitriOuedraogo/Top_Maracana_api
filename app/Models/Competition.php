@@ -220,6 +220,22 @@ class Competition extends Model
         return ($this->draft_touched_at ?? $this->updated_at ?? now())->copy()->addDays((int) config('competitions.draft_ttl_days'));
     }
 
+    /** Réponse promise à l'organisateur : 24 h après l'envoi (null hors attente) */
+    public function reviewDueAt(): ?\Illuminate\Support\Carbon
+    {
+        if ($this->status !== self::PENDING_REVIEW || $this->submitted_at === null) {
+            return null;
+        }
+
+        return $this->submitted_at->copy()->addHours((int) config('competitions.review_hours'));
+    }
+
+    public function isReviewOverdue(): bool
+    {
+        // En retard dès l'heure promise atteinte (même règle que l'alerte de SystemHealth)
+        return $this->reviewDueAt()?->lte(now()) ?? false;
+    }
+
     /** Null avant le premier refus compté, puis 5, 4… 0 */
     public function resubmitsLeft(): ?int
     {
@@ -251,6 +267,7 @@ class Competition extends Model
             'draft_expires_at' => $this->draftExpiresAt()?->toIso8601String(),
             'review' => [
                 'submitted_at'      => $this->submitted_at?->toIso8601String(),
+                'due_at'            => $this->reviewDueAt()?->toIso8601String(),
                 'reviewed_at'       => $this->reviewed_at?->toIso8601String(),
                 'submissions_count' => $this->submissions_count,
                 'resubmits_left'    => $this->resubmitsLeft(),

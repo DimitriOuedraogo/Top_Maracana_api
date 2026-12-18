@@ -16,12 +16,12 @@ class ListCompetitions extends ListRecords
     {
         return [
             'all' => Tab::make('Toutes'),
-            // Envoyés pour validation : ceux qui commencent le plus tôt d'abord
+            // Envoyés pour validation : réponse promise sous 24 h, les plus anciens (les plus urgents) d'abord
             'to_review' => Tab::make('À valider')
                 ->badge(SystemHealth::competitionsToReview()->count() ?: null)
                 ->badgeColor('warning')
                 ->modifyQueryUsing(fn (Builder $query) => $query->where('status', \App\Models\Competition::PENDING_REVIEW)
-                    ->reorder()->orderBy('start_date')->orderBy('submitted_at')),
+                    ->reorder()->orderBy('submitted_at')),
             // Publiées sans validation, ni vérifiées ni masquées ; celles avec frais d'inscription d'abord
             'to_verify' => Tab::make('À vérifier')
                 ->badge(SystemHealth::competitionsToVerify()->count() ?: null)

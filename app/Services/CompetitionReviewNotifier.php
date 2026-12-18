@@ -47,6 +47,20 @@ class CompetitionReviewNotifier
         $this->send($competition, 'competition_failed', 'Maracana refusé définitivement', $message, ['message' => $message]);
     }
 
+    /** Le Maracana n'existe plus : la notification garde son nom et le motif (l'app ne doit pas ouvrir la fiche) */
+    public function deleted(Competition $competition, string $reason, ?string $message): void
+    {
+        $label = Competition::DELETION_REASONS[$reason] ?? $reason;
+        $body = "Ton Maracana {$competition->name} a été supprimé par l'équipe Top Maracana : $label."
+            . ($message ? " $message" : '');
+
+        $this->send($competition, 'competition_deleted', 'Maracana supprimé', $body, array_filter([
+            'competition_name' => $competition->name,
+            'reason'           => $reason,
+            'message'          => $message ?? $label,
+        ], fn ($value) => $value !== null));
+    }
+
     public function draftExpiring(Competition $competition): void
     {
         $expiresAt = $competition->draftExpiresAt();

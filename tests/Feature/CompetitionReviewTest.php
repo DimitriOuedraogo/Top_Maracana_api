@@ -17,6 +17,7 @@ use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
 use Tymon\JWTAuth\Facades\JWTAuth;
@@ -372,6 +373,75 @@ class CompetitionReviewTest extends TestCase
         // Comme aujourd'hui : modifiable après publication, tâche planifiée inactive
         $this->postJson("/api/v1/competitions/$id", ['matches_per_day' => 2, 'name' => 'Autre nom'], $this->as())->assertOk();
         $this->artisan('competitions:review-maintenance')->expectsOutput('Validation des Maracanas désactivée : rien à faire.')->assertSuccessful();
+    }
+
+    // ── Suppression par l'admin ──────────────────────────────
+
+    public function test_admin_supprime_un_maracana_en_attente_avec_motif(): void
+    {
+        Storage::fake('public');
+        $competition = $this->submitted();
+        Storage::disk('public')->put('posters/affiche.jpg', 'x');
+        $competition->forceFill(['poster_image' => 'posters/affiche.jpg'])->save();
+
+        $this->adminPage($competition)
+            ->callAction('delete', ['reason' => 'duplicate', 'message' => 'Existe déjà : Coupe de Ouaga.'])
+            ->assertHasNoActionErrors()
+            ->assertRedirect('/admin/competitions');
+
+        $this->assertNull(Competition::find($competition->id));
+        $this->assertSame(0, CompetitionReview::count());
+        Storage::disk('public')->assertMissing('posters/affiche.jpg');
+
+        $action = AdminAction::sole();
+        $this->assertSame(['competition_deleted', 'Maracana de Ouaga', $this->admin->id], [$action->action, $action->subject_label, $action->admin_id]);
+        $this->assertSame(['reason' => 'duplicate', 'message' => 'Existe déjà : Coupe de Ouaga.', 'status' => 'pending_review', 'organizer' => 'Orga'], $action->details);
+
+        $notification = AppNotification::sole();
+        $this->assertSame([$this->organizer->id, 'competition_deleted', 'Maracana supprimé'], [$notification->user_id, $notification->type, $notification->title]);
+        $this->assertSame('Ton Maracana Maracana de Ouaga a été supprimé par l\'équipe Top Maracana : Doublon. Existe déjà : Coupe de Ouaga.', $notification->body);
+        $this->assertSame(['competition_id' => $competition->id, 'competition_name' => 'Maracana de Ouaga', 'reason' => 'duplicate',
+            'message' => 'Existe déjà : Coupe de Ouaga.'], $notification->data);
+
+        // Disparu partout, y compris chez l'organisateur
+        $this->getJson('/api/v1/competitions/my', $this->as())->assertOk()->assertJsonCount(0, 'competitions');
+        $this->getJson("/api/v1/competitions/{$competition->id}", $this->as())->assertNotFound();
+    }
+
+    public function test_regles_de_suppression_par_l_admin(): void
+    {
+        $reviews = app(CompetitionReviewService::class);
+        $draft = Competition::findOrFail($this->completeDraft());
+
+        // Motif « Autre » sans précision, motif inconnu : refusés
+        $this->assertDeletionRefused(fn () => $reviews->delete($this->admin, $draft, 'other', '  '), 'Précise le motif');
+        $this->assertDeletionRefused(fn () => $reviews->delete($this->admin, $draft, 'spam'), 'Motif de suppression inconnu');
+
+        // Brouillon : supprimé par un administrateur Maracanas, motif seul
+        $maracanas = User::forceCreate(['name' => 'Awa', 'email' => 'awa@top-maracana.test', 'password' => Hash::make('abc123'),
+            'role' => 'admin', 'admin_role' => User::ADMIN_COMPETITIONS]);
+        $reviews->delete($maracanas, $draft, 'test');
+        $this->assertNull(Competition::find($draft->id));
+        $this->assertStringEndsWith(': Maracana de test.', AppNotification::sole()->body);
+        $this->assertSame('Maracana de test', AppNotification::sole()->data['message']);
+        $this->assertDeletionRefused(fn () => $reviews->delete($this->admin, $draft, 'test'), 'déjà été supprimé');
+
+        // Publié : jamais supprimé par l'admin (bouton absent, service refuse)
+        $published = $this->submitted();
+        $reviews->approve($this->admin, $published);
+        $this->adminPage($published->fresh())->assertActionHidden('delete');
+        $this->assertDeletionRefused(fn () => $reviews->delete($this->admin, $published->fresh(), 'duplicate'), 'Seul un brouillon ou un Maracana en attente');
+        $this->assertNotNull(Competition::find($published->id));
+    }
+
+    private function assertDeletionRefused(callable $callback, string $message): void
+    {
+        try {
+            $callback();
+            $this->fail("Refus attendu : $message");
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertStringContainsString($message, collect($e->errors())->flatten()->first());
+        }
     }
 
     // ── E-mail aux admins ─────────────────────────────────────

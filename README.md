@@ -453,7 +453,11 @@ onglet « À valider »). Réglages : `config/competitions.php`.
   début : refus automatique `start_date_passed`, non compté.
 - Champs renvoyés à l'organisateur seulement : `completed_step`, `draft_expires_at`, `review`
   (`submitted_at`, `due_at`, `reviewed_at`, `submissions_count`, `resubmits_left`, `max_resubmits`, `rejection`, `failed_at`).
-- Notifications : `competition_approved`, `competition_rejected`, `competition_failed`, `draft_expiring`.
+- Notifications : `competition_approved`, `competition_rejected`, `competition_failed`, `draft_expiring`, `competition_deleted`.
+- **Suppression par un admin** (brouillon ou en attente seulement, bouton « Supprimer » de la fiche) : motif obligatoire
+  (doublon, fictif ou trompeur, contenu inapproprié, test, autre + précision), journalisée, affiche effacée. Le Maracana
+  disparaît partout ; l'organisateur reçoit `competition_deleted` (données : `competition_id`, `competition_name`,
+  `reason`, `message`) et l'app ne doit pas ouvrir la fiche.
 - E-mail « Maracana à valider » (ou « Renvoi à valider ») à chaque envoi : à l'administrateur principal et aux
   administrateurs Maracanas actifs, un e-mail chacun, par la file d'attente (`ADMIN_REVIEW_EMAILS`, `MAIL_*` : Gmail en
   production, voir `deploy/env.production.example`). Lien direct vers la fiche du Maracana.

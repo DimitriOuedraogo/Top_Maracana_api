@@ -30,9 +30,10 @@ class ViewCompetition extends ViewRecord
         return [
             $actions['approve'],
             $actions['reject'],
+            $actions['delete'],
             $actions['message'],
             $actions['verify'],
-            \Filament\Actions\ActionGroup::make($actions->except(['approve', 'reject', 'message', 'verify'])->values()->all())
+            \Filament\Actions\ActionGroup::make($actions->except(['approve', 'reject', 'delete', 'message', 'verify'])->values()->all())
                 ->label('Modération')
                 ->icon(Heroicon::OutlinedShieldExclamation)
                 ->color('gray')
@@ -84,6 +85,27 @@ class ViewCompetition extends ViewRecord
                 ->action(fn (Action $action, Competition $record, array $data) => RunsAdminActions::run($action,
                     fn ($admin) => $reviews->reject($admin, $record, $data['reason'], $data['message'] ?? null, isset($data['step']) ? (int) $data['step'] : null),
                     'Maracana refusé : l\'organisateur est prévenu.')),
+
+            Action::make('delete')
+                ->label('Supprimer')
+                ->icon(Heroicon::OutlinedTrash)
+                ->color('danger')
+                ->outlined()
+                ->visible(fn (Competition $record) => in_array($record->status, [Competition::DRAFT, Competition::PENDING_REVIEW], true))
+                ->modalHeading('Supprimer ce Maracana ?')
+                ->modalDescription('Suppression définitive : le Maracana disparaît partout, y compris chez l\'organisateur. Il reçoit le motif par notification.')
+                ->modalSubmitActionLabel('Supprimer définitivement')
+                ->schema([
+                    \Filament\Forms\Components\Select::make('reason')->label('Motif')->options(Competition::DELETION_REASONS)->required()->native(false),
+                    \Filament\Forms\Components\Textarea::make('message')->label('Précisions (envoyées à l\'organisateur)')->maxLength(300)->rows(3)
+                        ->requiredIf('reason', 'other')
+                        ->placeholder('Ce Maracana existe déjà : Coupe de Ouaga du 12/01.'),
+                ])
+                ->action(function (Action $action, Competition $record, array $data) use ($reviews) {
+                    RunsAdminActions::run($action, fn ($admin) => $reviews->delete($admin, $record, $data['reason'], $data['message'] ?? null),
+                        'Maracana supprimé : l\'organisateur est prévenu.');
+                    $this->redirect(CompetitionResource::getUrl('index'));
+                }),
 
             Action::make('message')
                 ->label('Écrire aux participants')

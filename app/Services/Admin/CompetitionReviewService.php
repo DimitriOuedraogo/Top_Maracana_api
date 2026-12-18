@@ -7,6 +7,8 @@ use App\Models\CompetitionReview;
 use App\Models\User;
 use App\Services\CompetitionReviewNotifier;
 use App\Services\Scheduling\CompetitionScheduler;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -90,6 +92,46 @@ class CompetitionReviewService
             });
 
         $failed ? $this->notifier->failed($competition) : $this->notifier->rejected($competition);
+    }
+
+    /**
+     * Suppression définitive d'un brouillon ou d'un Maracana en attente, avec un motif envoyé à l'organisateur.
+     * Un Maracana publié ne se supprime pas (il se suspend ou se masque).
+     */
+    public function delete(User $admin, Competition $competition, string $reason, ?string $message = null): void
+    {
+        if (!array_key_exists($reason, Competition::DELETION_REASONS)) {
+            throw ValidationException::withMessages(['reason' => 'Motif de suppression inconnu.']);
+        }
+        $message = trim((string) $message) ?: null;
+        if ($reason === 'other' && $message === null) {
+            throw ValidationException::withMessages(['message' => 'Précise le motif de la suppression.']);
+        }
+
+        $competition->loadMissing('organizer');
+        $poster = null;
+
+        DB::transaction(function () use ($admin, $competition, $reason, $message, &$poster) {
+            $current = Competition::lockForUpdate()->find($competition->id);
+            if ($current === null) {
+                throw ValidationException::withMessages(['competition' => 'Ce Maracana a déjà été supprimé.']);
+            }
+            if (!in_array($current->status, [Competition::DRAFT, Competition::PENDING_REVIEW], true)) {
+                throw ValidationException::withMessages(['competition' => 'Seul un brouillon ou un Maracana en attente de validation peut être supprimé.']);
+            }
+
+            $poster = $current->poster_image;
+            $details = array_filter(['reason' => $reason, 'message' => $message, 'status' => $current->status,
+                'organizer' => $competition->organizer?->name]);
+
+            $this->actions->record($admin, 'competition_deleted', $current, $details, fn () => $current->delete());
+        });
+
+        if ($poster) {
+            Storage::disk('public')->delete($poster);
+        }
+
+        $this->notifier->deleted($competition, $reason, $message);
     }
 
     /** Toujours en attente le jour de son début : de nouveau un brouillon, sans compter dans les renvois */

@@ -33,6 +33,15 @@ class Competition extends Model
         'other'                => 'Autre',
     ];
 
+    /** Suppression par un admin (brouillon ou en attente seulement), motif envoyé à l'organisateur */
+    public const DELETION_REASONS = [
+        'duplicate'     => 'Doublon',
+        'fake'          => 'Maracana fictif ou trompeur',
+        'inappropriate' => 'Contenu inapproprié',
+        'test'          => 'Maracana de test',
+        'other'         => 'Autre',
+    ];
+
     /** Refus automatique, non compté dans les renvois */
     public const START_DATE_PASSED = 'start_date_passed';
 

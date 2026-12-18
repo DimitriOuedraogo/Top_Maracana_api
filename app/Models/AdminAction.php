@@ -28,6 +28,7 @@ class AdminAction extends Model
         'competition_approved'   => 'Maracana approuvé',
         'competition_rejected'   => 'Maracana refusé',
         'competition_failed'     => 'Maracana échoué (refusé trop de fois)',
+        'competition_deleted'    => 'Maracana supprimé',
         'competition_verified'   => 'Compétition vérifiée',
         'competition_unverified' => 'Vérification retirée',
         'competition_hidden'     => 'Compétition masquée',

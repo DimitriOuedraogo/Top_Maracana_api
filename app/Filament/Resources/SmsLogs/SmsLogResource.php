@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\SmsLogs;
 
+use App\Filament\Clusters\System;
 use App\Filament\Resources\SmsLogs\Pages\ListSmsLogs;
 use App\Filament\Resources\SmsLogs\Tables\SmsLogsTable;
 use App\Models\SmsLog;
@@ -11,7 +12,7 @@ use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 
-/** Journal des SMS transmis à AQILAS (lecture seule) */
+/** Système › SMS : journal des SMS transmis à AQILAS (lecture seule) */
 class SmsLogResource extends Resource
 {
     use \App\Filament\Support\PrincipalAdminOnly;
@@ -26,9 +27,11 @@ class SmsLogResource extends Resource
 
     protected static ?string $navigationLabel = 'SMS';
 
-    protected static string|UnitEnum|null $navigationGroup = 'SMS';
+    protected static ?string $cluster = System::class;
 
-    protected static ?int $navigationSort = 1;
+    protected static ?string $slug = 'sms';
+
+    protected static ?int $navigationSort = 2;
 
     public static function table(Table $table): Table
     {

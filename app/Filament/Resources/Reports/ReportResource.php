@@ -33,9 +33,7 @@ class ReportResource extends Resource
 
     protected static ?string $navigationLabel = 'Signalements';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Modération';
-
-    protected static ?int $navigationSort = 0;
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $slug = 'signalements';
 

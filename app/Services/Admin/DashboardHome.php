@@ -2,7 +2,7 @@
 
 namespace App\Services\Admin;
 
-use App\Filament\Pages\LiveCompetitions;
+use App\Filament\Resources\Matches\MatchResource;
 use App\Filament\Resources\Competitions\CompetitionResource;
 use App\Filament\Resources\Reports\ReportResource;
 use App\Models\Competition;
@@ -36,8 +36,8 @@ class DashboardHome
             'tiles'     => [
                 ['label' => 'Maracanas à valider', 'count' => $toReview, 'icon' => 'mrc-attente', 'primary' => true,
                     'url' => CompetitionResource::getUrl('index', ['tab' => 'to_review'])],
-                ['label' => 'Matchs du jour', 'count' => GameMatch::whereDate('match_date', today())->count(), 'icon' => 'mrc-calendrier', 'primary' => false,
-                    'url' => LiveCompetitions::getUrl()],
+                ['label' => 'Matchs du jour', 'count' => GameMatch::whereDate('match_date', today(config('matches.timezone')))->count(), 'icon' => 'mrc-calendrier', 'primary' => false,
+                    'url' => MatchResource::getUrl('index', ['tab' => 'today'])],
             ],
             'figures'   => [
                 ['label' => 'Inscriptions ouvertes', 'value' => Competition::whereIn('status', ['registration_open', 'full'])->count(), 'icon' => 'mrc-inscriptions',

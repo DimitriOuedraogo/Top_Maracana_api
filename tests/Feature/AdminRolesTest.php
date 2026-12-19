@@ -69,7 +69,7 @@ class AdminRolesTest extends TestCase
     {
         $this->as($this->maracanas);
 
-        foreach (['/admin/users', '/admin/administrateurs', '/admin/sante', '/admin/sms-logs', '/admin/admin-actions'] as $url) {
+        foreach (['/admin/users', '/admin/administrateurs', '/admin/systeme', '/admin/systeme/sante', '/admin/systeme/activite', '/admin/systeme/sms', '/admin/admin-actions'] as $url) {
             $this->get($url)->assertForbidden();
         }
         $this->get("/admin/users/{$this->organizer->id}")->assertForbidden();

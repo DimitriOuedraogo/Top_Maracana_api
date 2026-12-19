@@ -109,9 +109,9 @@ class AdminSupervisionTest extends TestCase
         $this->match($competition, ['status' => 'ongoing', 'started_at' => now()->subMinutes(5)]);
         Registration::create(['competition_id' => $competition->id, 'team_id' => $this->home->id, 'status' => 'pending']);
 
-        foreach (['/admin', '/admin/sante', '/admin/matchs', '/admin/users', "/admin/users/{$this->organizer->id}", '/admin/competitions',
+        foreach (['/admin', '/admin/systeme/sante', '/admin/matchs', '/admin/users', "/admin/users/{$this->organizer->id}", '/admin/competitions',
                   '/admin/competitions?tab=to_verify', "/admin/competitions/{$competition->id}", '/admin/registrations', '/admin/corrections',
-                  '/admin/sms-logs', '/admin/admin-actions', '/admin/profile'] as $url) {
+                  '/admin/systeme/sms', '/admin/admin-actions', '/admin/profile'] as $url) {
             $this->get($url)->assertOk();
         }
     }
@@ -123,7 +123,7 @@ class AdminSupervisionTest extends TestCase
         SchedulerHeartbeat::record('matches:send-reminders');
 
         Livewire::test(AlertsBanner::class)->assertSee('Tout fonctionne');
-        $this->get('/admin/sante')->assertOk()->assertSee('Santé du système');
+        $this->get('/admin/systeme/sante')->assertOk()->assertSee('Santé du système');
         Livewire::test(SchedulerStatsOverview::class)->assertSee('Rappels de match')->assertSee('OK')->assertSee('Désactivée'); // tâches AQILAS sans token
         Livewire::test(FailedJobsTable::class)->assertSee('Aucune tâche en échec');
     }

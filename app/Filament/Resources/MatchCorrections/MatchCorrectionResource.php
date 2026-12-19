@@ -25,7 +25,8 @@ class MatchCorrectionResource extends Resource
 
     protected static ?string $navigationLabel = 'Corrections de résultats';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Modération';
+    /** Retiré du menu (tableau de bord simplifié) : la page reste accessible par les liens */
+    protected static bool $shouldRegisterNavigation = false;
 
     protected static ?int $navigationSort = 3;
 

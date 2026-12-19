@@ -24,11 +24,11 @@ class CompetitionResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = 'mrc-maracana';
 
-    protected static ?string $modelLabel = 'compétition';
+    protected static ?string $modelLabel = 'Maracana';
 
-    protected static ?string $navigationLabel = 'Compétitions';
+    protected static ?string $pluralModelLabel = 'Maracanas';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Modération';
+    protected static ?string $navigationLabel = 'Maracanas';
 
     protected static ?int $navigationSort = 1;
 

@@ -193,7 +193,7 @@ Restaurer une sauvegarde : `gunzip -c fichier.sql.gz | sudo -u postgres psql mar
 | Application | `https://maracana-bf.duckdns.org/up` | page verte |
 | API | `curl https://maracana-bf.duckdns.org/api/v1/competitions` | JSON |
 | Tableau de bord | `https://maracana-bf.duckdns.org/admin` | connexion, puis QR code Google Authenticator |
-| Santé | menu « Santé du système » du tableau de bord | file d'attente et planificateur au vert |
+| Santé | menu « Système » → onglet Santé du tableau de bord | file d'attente et planificateur au vert |
 | `.env` protégé | `curl -I https://maracana-bf.duckdns.org/.env` | 403 |
 | Journaux | `tail -n 50 storage/logs/laravel-$(date +%F).log` | pas d'erreur |
 

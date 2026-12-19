@@ -36,9 +36,9 @@ class AdminResource extends Resource
 
     protected static ?string $navigationLabel = 'Administrateurs';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Comptes';
+    protected static string|UnitEnum|null $navigationGroup = 'Administration';
 
-    protected static ?int $navigationSort = 8;
+    protected static ?int $navigationSort = 2;
 
     public static function getEloquentQuery(): Builder
     {

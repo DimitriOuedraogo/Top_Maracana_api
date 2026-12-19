@@ -327,12 +327,12 @@ Panneau web [Filament](https://filamentphp.com) dans le même projet : `http://l
 **Deux types d'admin** :
 
 - **Administrateur principal** : le compte dont l'e-mail est `ADMIN_PRINCIPAL_EMAIL` (fixé dans le `.env` du serveur,
-  modifiable seulement là). Il a accès à tout et gère les autres admins (menu Comptes → Administrateurs : ajouter,
+  modifiable seulement là). Il a accès à tout et gère les autres admins (menu Administration → Administrateurs : ajouter,
   nouveau mot de passe, désactiver, réactiver, supprimer). Il n'est jamais modifiable depuis le tableau de bord.
   Si `ADMIN_PRINCIPAL_EMAIL` est vide, tous les admins ont tous les droits (une alerte le signale).
 - **Administrateur Maracanas** (`users.admin_role = competitions`) : tout ce qui concerne les Maracanas
   (validation, compétitions, matchs, inscriptions, corrections, organisateurs et équipes en lecture, signalements).
-  Pas d'accès à Tous les comptes, Journal des actions, SMS, Santé du système, Administrateurs ; pas d'actions
+  Pas d'accès au groupe Administration (Tous les comptes, Administrateurs, Système, Journal des actions) ; pas d'actions
   de compte sur les organisateurs ; seules les alertes Maracanas s'affichent.
 
 ```bash
@@ -341,23 +341,24 @@ php artisan admin:create ton@email.com --name="Ton nom"   # demande le mot de pa
 
 **Apparence** : design system v2 de l'app (`docs/design-system.md` du dépôt Flutter) : police Satoshi (copie téléchargée sur fontshare.com dans `public/fonts/satoshi`, licence ITF FFL : **dépôt à garder privé**), vert de marque et neutres chauds, icônes de l'app (`resources/svg/maracana`, `mrc-…`), mode Système / Clair / Sombre (menu du profil).
 
+**Menu simplifié** : 5 entrées pour l'administrateur Maracanas ; l'administrateur principal a en plus le groupe « Administration ».
+Matchs du jour, Inscriptions, Corrections de résultats et Équipes ne sont plus dans le menu mais restent accessibles par les liens
+(tuile « Matchs du jour » de l'accueil, fiche d'un Maracana, clic sur une équipe…). Pas de suivi en direct en version 1 :
+l'organisateur saisit le score après le match (le mode direct, `ADMIN_LIVE_MODE`, reste éteint).
+
 | Menu | Page | Contenu |
 |---|---|---|
-| — | Accueil | Comme l'accueil de l'app : « Bonjour / Bonsoir » + nom, tuiles « Maracanas à valider » et « Matchs du jour », 4 chiffres (inscriptions ouvertes, en cours, brouillons, signalements), liste « À valider » (les plus urgents d'abord, EN RETARD en rouge), alertes restantes |
-| Supervision | Activité | Principal : utilisateurs, tournois, SMS, courbes 30 jours, activité récente |
-| Supervision | Maracanas en direct | Chaque Maracana en cours : matchs du jour, score et minute en direct, prochain match (rafraîchi toutes les 10 s) |
-| Supervision | Matchs | En direct / Aujourd'hui / Tous ; décisions : reporter, reprogrammer, forfait (3-0), annuler (poules) |
-| Supervision | Santé du système | File d'attente, planificateur, SMS non remis, tâches en échec (relancer sauf SMS de code, supprimer) |
-| Modération | Signalements | Signalements envoyés depuis l'app : traiter ou rejeter (le signaleur est prévenu) |
-| Modération | Compétitions | Non publié (brouillon, en attente, échoué) : **Récapitulatif** de tout ce que l'organisateur a saisi (affiche en grand, infos, équipes, planning et créneaux, récompenses) + **planning prévu** phase par phase et jour par jour (même calcul que l'app), Approuver / Refuser / Supprimer. Publié : fiche comme dans l'app : Aperçu (palmarès, statistiques, buteurs), Groupes, Phase finale (tableau), Infos, Historique ; vérifier, masquer, **suspendre / reprendre**, **écrire aux participants** (notification, SMS en option) |
-| Modération | Inscriptions | Toutes, en attente, en attente depuis plus de 3 jours |
-| Modération | Corrections de résultats | Score avant → après ; organisateurs qui corrigent le plus |
-| Comptes | Organisateurs | Leurs Maracanas et leur **indice de confiance** (tournois menés à bien, abandonnés, corrections, signalements, sanctions) |
-| Comptes | Équipes | Capitaine, joueurs (buts, cartons, anciens joueurs), compétitions et parcours, matchs joués et à venir, buteurs, statistiques, historique |
-| Comptes | Tous les comptes | Recherche nom / numéro / e-mail ; **avertir, suspendre (1, 3, 7, 30 jours ou définitivement), lever**, historique des sanctions ; support (code secret, téléphones, numéro, compteur SMS) |
-| Comptes | Journal des actions | Qui a fait quoi, quand, sur quel élément (lecture seule) |
-| Comptes | Administrateurs | Principal seulement : ajouter un administrateur Maracanas, nouveau mot de passe, désactiver, réactiver, supprimer |
-| SMS | SMS | Chaque SMS transmis à AQILAS : statut, coût, erreur |
+| — | Accueil | Comme l'accueil de l'app : « Bonjour / Bonsoir » + nom, tuiles « Maracanas à valider » et « Matchs du jour » (→ Matchs, onglet Aujourd'hui), 4 chiffres (inscriptions ouvertes, en cours, brouillons, signalements), liste « À valider » (les plus urgents d'abord, EN RETARD en rouge), alertes restantes |
+| — | Maracanas | Non publié (brouillon, en attente, échoué) : **Récapitulatif** de tout ce que l'organisateur a saisi (affiche en grand, infos, équipes, planning et créneaux, récompenses) + **planning prévu** phase par phase et jour par jour (même calcul que l'app), Approuver / Refuser / Supprimer. Publié : fiche comme dans l'app : Aperçu (palmarès, statistiques, buteurs), Groupes, Phase finale (tableau), Infos, Historique ; vérifier, masquer, **suspendre / reprendre**, **écrire aux participants** (notification, SMS en option) |
+| — | Matchs | Résultats à saisir / Aujourd'hui / Tous ; décisions en cas de litige : reporter, reprogrammer, forfait (3-0), annuler (poules) |
+| — | Signalements | Signalements envoyés depuis l'app : traiter ou rejeter (le signaleur est prévenu) |
+| — | Organisateurs | Leurs Maracanas et leur **indice de confiance** (tournois menés à bien, abandonnés, corrections, signalements, sanctions) ; actions de compte : principal seulement |
+| Administration | Tous les comptes | Recherche nom / numéro / e-mail ; **avertir, suspendre (1, 3, 7, 30 jours ou définitivement), lever**, historique des sanctions ; support (code secret, téléphones, numéro, compteur SMS) |
+| Administration | Administrateurs | Ajouter un administrateur Maracanas, nouveau mot de passe, désactiver, réactiver, supprimer |
+| Administration | Système | Onglets **Santé** (file d'attente, planificateur, SMS non remis, tâches en échec : relancer sauf SMS de code, supprimer), **SMS** (chaque SMS transmis à AQILAS : statut, coût, erreur) et **Activité** (utilisateurs, tournois, SMS, courbes 30 jours, activité récente) |
+| Administration | Journal des actions | Qui a fait quoi, quand, sur quel élément (lecture seule) |
+
+Hors menu : **Matchs du jour** (`/admin/matchs-du-jour`, résultats à saisir par Maracana en cours), **Inscriptions** (toutes, en attente depuis plus de 3 jours), **Corrections de résultats** (score avant → après, organisateurs qui corrigent le plus), **Équipes** (capitaine, joueurs, parcours, matchs, buteurs, historique).
 
 Décisions côté API (codes d'erreur) :
 - compte suspendu : `403 account_blocked` (+ `blocked_until` pour une suspension temporaire, levée automatiquement ; `support { phone, email }` si `SUPPORT_PHONE` / `SUPPORT_EMAIL` sont renseignés) ;

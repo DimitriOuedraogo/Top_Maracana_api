@@ -22,7 +22,8 @@ class LiveCompetitions extends Page
 
     protected static string|BackedEnum|null $navigationIcon = 'mrc-calendrier';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Supervision';
+    /** Retiré du menu (tableau de bord simplifié) : la page reste accessible par les liens */
+    protected static bool $shouldRegisterNavigation = false;
 
     protected static ?int $navigationSort = 0;
 

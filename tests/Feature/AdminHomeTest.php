@@ -79,14 +79,55 @@ class AdminHomeTest extends TestCase
 
     public function test_page_activite_reservee_au_principal(): void
     {
-        $this->actingAs($this->principal, 'web')->get('/admin/activite')->assertOk()->assertSee('ActivityStatsOverview')->assertSee('DailyActivityChart'); // widgets chargés en différé
+        $this->actingAs($this->principal, 'web')->get('/admin/systeme/activite')->assertOk()->assertSee('ActivityStatsOverview')->assertSee('DailyActivityChart'); // widgets chargés en différé
     }
 
     public function test_l_admin_maracanas_n_a_pas_la_page_activite(): void
     {
         $maracanas = User::forceCreate(['name' => 'Awa', 'email' => 'awa@top-maracana.test', 'password' => Hash::make('abc123'),
             'role' => 'admin', 'admin_role' => User::ADMIN_COMPETITIONS]);
-        $this->actingAs($maracanas, 'web')->get('/admin/activite')->assertForbidden();
-        $this->get('/admin')->assertOk()->assertSee('Administrateur Maracanas')->assertDontSee('/admin/activite');
+        $this->actingAs($maracanas, 'web')->get('/admin/systeme/activite')->assertForbidden();
+        $this->get('/admin')->assertOk()->assertSee('Administrateur Maracanas')->assertDontSee('/admin/systeme/activite');
+    }
+    // ── Menu simplifié ────────────────────────────────────────
+
+    /** Libellés du menu : [groupe => [entrées]] */
+    private function menu(User $admin): array
+    {
+        $this->actingAs($admin, 'web')->get('/admin')->assertOk();
+
+        return collect(Filament::getNavigation())
+            ->mapWithKeys(fn ($group) => [(string) $group->getLabel() => collect($group->getItems())->map(fn ($item) => $item->getLabel())->values()->all()])
+            ->all();
+    }
+
+    public function test_menu_de_l_admin_maracanas(): void
+    {
+        $maracanas = User::forceCreate(['name' => 'Awa', 'email' => 'awa@top-maracana.test', 'password' => Hash::make('abc123'),
+            'role' => 'admin', 'admin_role' => User::ADMIN_COMPETITIONS]);
+
+        $this->assertSame(['' => ['Accueil', 'Maracanas', 'Matchs', 'Signalements', 'Organisateurs']], $this->menu($maracanas));
+    }
+
+    public function test_menu_de_l_admin_principal(): void
+    {
+        $this->assertSame([
+            ''               => ['Accueil', 'Maracanas', 'Matchs', 'Signalements', 'Organisateurs'],
+            'Administration' => ['Tous les comptes', 'Administrateurs', 'Système', 'Journal des actions'],
+        ], $this->menu($this->principal));
+
+        // Système : santé, SMS et activité en onglets ; l entrée du menu ouvre la santé
+        $this->get('/admin/systeme')->assertRedirect('/admin/systeme/sante');
+        $this->get('/admin/systeme/sante')->assertOk()->assertSeeInOrder(['Santé', 'SMS', 'Activité']);
+        $this->get('/admin/admin-actions')->assertOk()->assertSee('Journal des actions')->assertDontSee('Action Admins');
+    }
+
+    public function test_pages_retirees_du_menu_toujours_accessibles(): void
+    {
+        $this->actingAs($this->principal, 'web');
+        foreach (['/admin/matchs-du-jour', '/admin/registrations', '/admin/corrections', '/admin/equipes'] as $url) {
+            $this->get($url)->assertOk();
+        }
+        $this->get('/admin')->assertSee('/admin/matchs?tab=today', false); // tuile « Matchs du jour »
     }
 }

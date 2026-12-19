@@ -33,9 +33,7 @@ class OrganizerResource extends Resource
 
     protected static ?string $navigationLabel = 'Organisateurs';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Comptes';
-
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $slug = 'organisateurs';
 

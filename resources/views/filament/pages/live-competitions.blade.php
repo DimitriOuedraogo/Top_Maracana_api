@@ -2,7 +2,7 @@
 <x-filament-panels::page>
     <div wire:poll.10s style="display:flex;flex-direction:column;gap:1rem">
         @forelse ($competitions as $competition)
-            <div style="background:#fff;border:1px solid #E5E7EB;border-radius:16px;box-shadow:0 4px 12px rgba(0,0,0,.06);overflow:hidden">
+            <div style="background:var(--mrc-card);border:1px solid var(--mrc-border);border-radius:16px;box-shadow:var(--mrc-shadow);overflow:hidden">
                 {{-- En-tête vert foncé, comme les cartes « en cours » du tableau de bord de l'app --}}
                 <div style="background:#1B3A2D;color:#fff;padding:.8rem 1.1rem;display:flex;align-items:center;gap:.75rem;flex-wrap:wrap">
                     <a href="{{ $url($competition) }}" style="font-weight:800;font-size:16px;color:#fff;text-decoration:none;flex:1">{{ $competition->name }}</a>
@@ -14,7 +14,7 @@
                     @endif
                     {!! Ui::competitionStatus($competition->status, $competition->suspended_at !== null)->toHtml() !!}
                 </div>
-                <div style="padding:.35rem 1.1rem .2rem;font-size:12px;color:#6B7280">
+                <div style="padding:.35rem 1.1rem .2rem;font-size:12px;color:var(--mrc-text-2)">
                     {{ $competition->location }} · organisé par {{ $competition->organizer?->name }} {{ Ui::phone($competition->organizer?->phone) }}
                 </div>
 
@@ -25,10 +25,10 @@
                             $live = $match->status === 'ongoing';
                             $late = Ui::isLate($match);
                             $otherDay = $match->match_date && $match->match_date->toDateString() !== $today;
-                            $border = $live ? 'border:1.5px solid #EF4444;background:#FEF2F2' : ($late ? 'border:1.5px solid #F59E0B;background:#FFFBEB' : 'border:1px solid #E5E7EB');
+                            $border = $live ? 'border:1.5px solid #EF4444;background:var(--mrc-danger-bg)' : ($late ? 'border:1.5px solid #F59E0B;background:var(--mrc-warning-bg)' : 'border:1px solid var(--mrc-border)');
                         @endphp
                         <div style="display:flex;align-items:center;gap:.6rem;padding:.55rem .6rem;margin-top:.4rem;border-radius:12px;{{ $border }}">
-                            <span style="width:3.4rem;font-size:12px;color:#6B7280;font-weight:700;line-height:1.2">
+                            <span style="width:3.4rem;font-size:12px;color:var(--mrc-text-2);font-weight:700;line-height:1.2">
                                 @if ($otherDay)<span style="display:block;font-size:11px;color:#B45309">{{ $match->match_date->format('d/m') }}</span>@endif
                                 {{ $match->match_time ? substr($match->match_time, 0, 5) : '--:--' }}
                             </span>
@@ -44,11 +44,11 @@
                             <span style="width:11rem;text-align:right">{!! Ui::matchStatus($match)->toHtml() !!}</span>
                         </div>
                     @empty
-                        <p style="font-size:13px;color:#6B7280;margin-top:.5rem">Pas de match aujourd'hui.</p>
+                        <p style="font-size:13px;color:var(--mrc-text-2);margin-top:.5rem">Pas de match aujourd'hui.</p>
                     @endforelse
 
                     @if ($upcoming = $next->get($competition->id))
-                        <div style="margin-top:.6rem;font-size:12px;color:#1B7A3E;font-weight:700">
+                        <div style="margin-top:.6rem;font-size:12px;color:var(--mrc-primary);font-weight:700">
                             PROCHAIN MATCH · {{ $upcoming->match_date->locale('fr')->isoFormat('ddd D MMM') }} {{ substr($upcoming->match_time, 0, 5) }} ·
                             {{ $upcoming->homeTeam?->name }} vs {{ $upcoming->awayTeam?->name }}
                         </div>
@@ -57,7 +57,7 @@
             </div>
         @empty
             <x-filament::section>
-                <p style="color:#6B7280">Aucun Maracana en cours pour l'instant.</p>
+                <p style="color:var(--mrc-text-2)">Aucun Maracana en cours pour l'instant.</p>
             </x-filament::section>
         @endforelse
     </div>

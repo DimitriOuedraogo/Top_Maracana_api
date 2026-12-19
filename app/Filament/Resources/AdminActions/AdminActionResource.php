@@ -19,7 +19,7 @@ class AdminActionResource extends Resource
 
     protected static ?string $model = AdminAction::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentList;
+    protected static string|BackedEnum|null $navigationIcon = 'mrc-historique';
 
     protected static ?string $modelLabel = 'action admin';
 

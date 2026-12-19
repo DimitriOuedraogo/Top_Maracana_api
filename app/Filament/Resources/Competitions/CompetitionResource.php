@@ -22,7 +22,7 @@ class CompetitionResource extends Resource
 {
     protected static ?string $model = Competition::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedTrophy;
+    protected static string|BackedEnum|null $navigationIcon = 'mrc-maracana';
 
     protected static ?string $modelLabel = 'compétition';
 

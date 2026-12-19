@@ -34,6 +34,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Icônes maison de l'app (resources/svg/maracana, copiées de assets/icons/maracana) : « mrc-maracana », « mrc-ui-nav-accueil »…
+        $this->callAfterResolving(\BladeUI\Icons\Factory::class, fn (\BladeUI\Icons\Factory $icons) =>
+            $icons->add('maracana', ['path' => resource_path('svg/maracana'), 'prefix' => 'mrc']));
+
         if (config('app.env') === 'production') {
             URL::forceScheme('https');
         }

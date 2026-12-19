@@ -39,7 +39,7 @@ class PlayersRelationManager extends RelationManager
                 TextColumn::make('yellow_count')->label('Jaunes')->color('warning'),
                 TextColumn::make('red_count')->label('Rouges')->color('danger'),
                 TextColumn::make('status')->label('')->html()
-                    ->state(fn (Player $record) => $record->trashed() ? Ui::pill('ANCIEN', '#6B7280') : null),
+                    ->state(fn (Player $record) => $record->trashed() ? Ui::pill('ANCIEN', 'var(--mrc-status-draft)') : null),
             ])
             ->defaultSort('goals_count', 'desc');
     }

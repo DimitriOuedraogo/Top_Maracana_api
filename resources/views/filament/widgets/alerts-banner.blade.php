@@ -2,7 +2,7 @@
     <div wire:poll.60s>
         @if (empty($alerts))
             <x-filament::section>
-                <div style="display:flex;align-items:center;gap:.5rem;color:rgb(22 163 74)">
+                <div style="display:flex;align-items:center;gap:.5rem;color:var(--mrc-primary)">
                     <x-filament::icon icon="heroicon-o-check-circle" style="width:1.5rem;height:1.5rem" />
                     <span style="font-weight:600">Tout fonctionne : file d'attente, planificateur et SMS sans problème.</span>
                 </div>

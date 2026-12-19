@@ -34,8 +34,8 @@ class DailyActivityChart extends ChartWidget
 
         return [
             'datasets' => [
-                ['label' => 'Inscriptions', 'data' => $days->map(fn ($d) => (int) ($signups[$d] ?? 0))->all(), 'borderColor' => '#16a34a', 'backgroundColor' => '#16a34a'],
-                ['label' => 'SMS', 'data' => $days->map(fn ($d) => (int) ($sms[$d] ?? 0))->all(), 'borderColor' => '#f59e0b', 'backgroundColor' => '#f59e0b'],
+                ['label' => 'Inscriptions', 'data' => $days->map(fn ($d) => (int) ($signups[$d] ?? 0))->all(), 'borderColor' => '#1B7A3E', 'backgroundColor' => '#1B7A3E'],
+                ['label' => 'SMS', 'data' => $days->map(fn ($d) => (int) ($sms[$d] ?? 0))->all(), 'borderColor' => '#F5B400', 'backgroundColor' => '#F5B400'],
             ],
             'labels' => $days->map(fn ($d) => substr($d, 8, 2) . '/' . substr($d, 5, 2))->all(),
         ];

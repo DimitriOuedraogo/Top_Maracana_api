@@ -28,7 +28,7 @@ class AdminResource extends Resource
 
     protected static ?string $slug = 'administrateurs';
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShieldCheck;
+    protected static string|BackedEnum|null $navigationIcon = 'mrc-cadenas';
 
     protected static ?string $modelLabel = 'administrateur';
 

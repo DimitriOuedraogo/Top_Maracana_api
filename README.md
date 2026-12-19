@@ -339,9 +339,12 @@ Panneau web [Filament](https://filamentphp.com) dans le même projet : `http://l
 php artisan admin:create ton@email.com --name="Ton nom"   # demande le mot de passe ; rôle Administrateur Maracanas, sauf l'e-mail ADMIN_PRINCIPAL_EMAIL
 ```
 
+**Apparence** : design system v2 de l'app (`docs/design-system.md` du dépôt Flutter) : police Satoshi (copie téléchargée sur fontshare.com dans `public/fonts/satoshi`, licence ITF FFL : **dépôt à garder privé**), vert de marque et neutres chauds, icônes de l'app (`resources/svg/maracana`, `mrc-…`), mode Système / Clair / Sombre (menu du profil).
+
 | Menu | Page | Contenu |
 |---|---|---|
-| — | Tableau de bord | Bandeau d'alertes (file bloquée, planificateur arrêté, tâches en échec, SMS rejetés, crédit bas, signalements, tournois à vérifier), indicateurs, courbes 30 jours, activité récente |
+| — | Accueil | Comme l'accueil de l'app : « Bonjour / Bonsoir » + nom, tuiles « Maracanas à valider » et « Matchs du jour », 4 chiffres (inscriptions ouvertes, en cours, brouillons, signalements), liste « À valider » (les plus urgents d'abord, EN RETARD en rouge), alertes restantes |
+| Supervision | Activité | Principal : utilisateurs, tournois, SMS, courbes 30 jours, activité récente |
 | Supervision | Maracanas en direct | Chaque Maracana en cours : matchs du jour, score et minute en direct, prochain match (rafraîchi toutes les 10 s) |
 | Supervision | Matchs | En direct / Aujourd'hui / Tous ; décisions : reporter, reprogrammer, forfait (3-0), annuler (poules) |
 | Supervision | Santé du système | File d'attente, planificateur, SMS non remis, tâches en échec (relancer sauf SMS de code, supprimer) |

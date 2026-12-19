@@ -118,6 +118,7 @@ class ViewCompetition extends ViewRecord
                 ->icon(Heroicon::OutlinedChatBubbleLeftEllipsis)
                 ->color('gray')
                 ->outlined()
+                ->visible(fn (Competition $record) => $record->isPublished())
                 ->modalDescription('L\'organisateur et les capitaines des équipes inscrites reçoivent une notification (gratuite). Le SMS en plus est payant : 1 SMS par destinataire.')
                 ->schema([
                     TextInput::make('title')->label('Titre')->required()->maxLength(60)->placeholder('Matchs de samedi reportés'),

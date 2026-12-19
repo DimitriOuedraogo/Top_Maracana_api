@@ -18,7 +18,7 @@ class SmsLogResource extends Resource
 
     protected static ?string $model = SmsLog::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChatBubbleLeftRight;
+    protected static string|BackedEnum|null $navigationIcon = 'mrc-sms';
 
     protected static ?string $modelLabel = 'SMS';
 

@@ -20,7 +20,7 @@ class LiveCompetitions extends Page
 {
     protected string $view = 'filament.pages.live-competitions';
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCalendarDays;
+    protected static string|BackedEnum|null $navigationIcon = 'mrc-calendrier';
 
     protected static string|UnitEnum|null $navigationGroup = 'Supervision';
 

@@ -19,7 +19,7 @@ class MatchCorrectionResource extends Resource
 {
     protected static ?string $model = MatchCorrection::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedPencilSquare;
+    protected static string|BackedEnum|null $navigationIcon = 'mrc-resultat';
 
     protected static ?string $modelLabel = 'correction';
 

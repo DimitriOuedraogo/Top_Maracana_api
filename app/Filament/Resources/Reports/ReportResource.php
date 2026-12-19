@@ -27,7 +27,7 @@ class ReportResource extends Resource
 {
     protected static ?string $model = Report::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedFlag;
+    protected static string|BackedEnum|null $navigationIcon = 'mrc-signaler';
 
     protected static ?string $modelLabel = 'signalement';
 
@@ -86,8 +86,8 @@ class ReportResource extends Resource
                     ->url(fn (Report $record) => AdminAccess::userUrl($record->reporter)),
                 TextColumn::make('status')->label('Statut')->html()->state(fn (Report $record) => match ($record->status) {
                     Report::OPEN      => Ui::pill('À TRAITER', '#EF4444'),
-                    Report::RESOLVED  => Ui::pill('TRAITÉ', '#1B7A3E'),
-                    default           => Ui::pill('REJETÉ', '#6B7280'),
+                    Report::RESOLVED  => Ui::pill('TRAITÉ', 'var(--mrc-primary)'),
+                    default           => Ui::pill('REJETÉ', 'var(--mrc-status-draft)'),
                 })->description(fn (Report $record) => $record->resolution),
             ])
             ->defaultSort('created_at', 'desc')

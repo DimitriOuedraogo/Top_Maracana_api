@@ -22,7 +22,7 @@ class MatchResource extends Resource
 {
     protected static ?string $model = GameMatch::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedPlayCircle;
+    protected static string|BackedEnum|null $navigationIcon = 'mrc-matchs';
 
     protected static ?string $modelLabel = 'match';
 

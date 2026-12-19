@@ -34,7 +34,7 @@ class TeamResource extends Resource
 {
     protected static ?string $model = Team::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUserGroup;
+    protected static string|BackedEnum|null $navigationIcon = 'mrc-equipe';
 
     protected static ?string $modelLabel = 'équipe';
 

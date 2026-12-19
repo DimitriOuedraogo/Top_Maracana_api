@@ -3,7 +3,7 @@
         <div wire:poll.30s>
             @forelse ($events as $event)
                 @php
-                    $color = ['success' => 'rgb(22 163 74)', 'primary' => 'rgb(22 163 74)', 'info' => 'rgb(37 99 235)', 'gray' => 'rgb(107 114 128)', 'warning' => 'rgb(217 119 6)', 'danger' => 'rgb(220 38 38)'][$event['color']] ?? 'rgb(107 114 128)';
+                    $color = ['success' => 'var(--mrc-primary)', 'primary' => 'var(--mrc-primary)', 'info' => 'rgb(37 99 235)', 'gray' => 'rgb(107 114 128)', 'warning' => 'rgb(217 119 6)', 'danger' => 'rgb(220 38 38)'][$event['color']] ?? 'rgb(107 114 128)';
                 @endphp
                 <div style="display:flex;align-items:center;gap:.75rem;padding:.4rem 0;border-bottom:1px solid rgba(128,128,128,.15)">
                     <x-filament::icon :icon="$event['icon']" style="width:1.25rem;height:1.25rem;flex-shrink:0;color:{{ $color }}" />

@@ -27,7 +27,7 @@ class OrganizerResource extends Resource
 {
     protected static ?string $model = User::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedMegaphone;
+    protected static string|BackedEnum|null $navigationIcon = 'mrc-annonce';
 
     protected static ?string $modelLabel = 'organisateur';
 
@@ -51,7 +51,7 @@ class OrganizerResource extends Resource
     {
         $stats = app(OrganizerStats::class)->summary($organizer);
 
-        return Ui::pill($stats['label'], ['good' => '#1B7A3E', 'watch' => '#B45309', 'risk' => '#EF4444'][$stats['level']]);
+        return Ui::pill($stats['label'], ['good' => 'var(--mrc-primary)', 'watch' => '#B45309', 'risk' => '#EF4444'][$stats['level']]);
     }
 
     public static function table(Table $table): Table

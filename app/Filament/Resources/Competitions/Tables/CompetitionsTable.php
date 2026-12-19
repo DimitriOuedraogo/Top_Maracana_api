@@ -43,7 +43,7 @@ class CompetitionsTable
                 TextColumn::make('organizer.name')->label('Organisateur')->searchable()
                     ->description(fn ($record) => Ui::phone($record->organizer?->phone)),
                 TextColumn::make('status')->label('Statut')->html()
-                    ->formatStateUsing(fn (string $state, $record) => Ui::competitionStatus($state, $record->suspended_at !== null, $record->hidden_at !== null)),
+                    ->formatStateUsing(fn (string $state, $record) => Ui::competitionStatus($state, $record->suspended_at !== null, $record->hidden_at !== null, $record->rejected_at !== null)),
                 TextColumn::make('start_date')->label('Début')->date('d/m/Y')->sortable(),
                 // En attente de validation : réponse promise sous 24 h, en rouge une fois dépassée
                 TextColumn::make('review_due')->label('Répondre avant')->placeholder('—')

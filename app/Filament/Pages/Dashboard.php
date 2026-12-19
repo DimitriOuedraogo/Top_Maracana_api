@@ -2,27 +2,36 @@
 
 namespace App\Filament\Pages;
 
-use App\Filament\Widgets\ActivityStatsOverview;
-use App\Filament\Widgets\AlertsBanner;
-use App\Filament\Widgets\DailyActivityChart;
-use App\Filament\Widgets\RecentActivity;
-use App\Filament\Widgets\SmsStatsOverview;
+use App\Filament\Widgets\Home;
+use BackedEnum;
 use Filament\Pages\Dashboard as BaseDashboard;
+use Illuminate\Contracts\Support\Htmlable;
 
 /**
- * Tableau de bord : alertes, indicateurs, courbes, activité récente.
- * Liste explicite : les widgets de la page « Santé du système » n'y apparaissent pas.
+ * Accueil, sur le modèle de l'accueil de l'app (design system v2) : salutation, tuiles d'action,
+ * chiffres clés, Maracanas à valider. Les courbes et l'activité récente sont sur la page « Activité ».
  */
 class Dashboard extends BaseDashboard
 {
+    protected static string|BackedEnum|null $navigationIcon = 'mrc-accueil';
+
+    protected static ?string $navigationLabel = 'Accueil';
+
+    protected static ?string $title = 'Accueil';
+
+    /** La salutation de l'accueil remplace le titre de la page */
+    public function getHeading(): string|Htmlable
+    {
+        return '';
+    }
+
     public function getWidgets(): array
     {
-        return [
-            AlertsBanner::class,
-            ActivityStatsOverview::class,
-            SmsStatsOverview::class,
-            DailyActivityChart::class,
-            RecentActivity::class,
-        ];
+        return [Home::class];
+    }
+
+    public function getColumns(): int|array
+    {
+        return 1;
     }
 }

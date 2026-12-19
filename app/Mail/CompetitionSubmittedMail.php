@@ -3,21 +3,14 @@
 namespace App\Mail;
 
 use App\Models\Competition;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Mail\Mailable;
-use Illuminate\Mail\Mailables\Content;
-use Illuminate\Mail\Mailables\Envelope;
 
 /**
  * « Un Maracana attend ta validation » : envoyé à chaque admin qui valide les Maracanas.
  * Les informations sont figées à l'envoi : si le Maracana est retiré ou supprimé entre-temps,
  * l'e-mail part quand même et le lien montre son état actuel.
  */
-class CompetitionSubmittedMail extends Mailable implements ShouldQueue
+class CompetitionSubmittedMail extends SimpleMail
 {
-    use Queueable;
-
     /** @var array<string, mixed> */
     public array $details;
 
@@ -26,7 +19,7 @@ class CompetitionSubmittedMail extends Mailable implements ShouldQueue
         $competition->loadMissing('organizer');
         $dueAt = $competition->reviewDueAt();
 
-        $this->details = [
+        $this->details = $d = [
             'name'        => $competition->name,
             'organizer'   => $competition->organizer?->name ?? '?',
             'phone'       => $competition->organizer?->phone,
@@ -42,21 +35,25 @@ class CompetitionSubmittedMail extends Mailable implements ShouldQueue
             'url'         => route('filament.admin.resources.competitions.view', ['record' => $competition->id]),
         ];
 
-        $this->afterCommit();
-    }
-
-    public function envelope(): Envelope
-    {
-        $prefix = $this->details['refused'] ? 'Renvoi à valider' : 'Maracana à valider';
-
-        return new Envelope(subject: "$prefix : {$this->details['name']}");
-    }
-
-    public function content(): Content
-    {
-        return new Content(
-            view: 'mail.competition-submitted',
-            text: 'mail.competition-submitted-text',
-        );
+        parent::__construct([
+            'subject' => ($d['refused'] ? 'Renvoi à valider' : 'Maracana à valider') . " : {$d['name']}",
+            'title'   => $d['name'],
+            'name'    => self::firstName($adminName),
+            'lines'   => [match (true) {
+                $d['refused']           => "Ce Maracana a été corrigé après un refus et renvoyé ({$d['submission']}e envoi).",
+                $d['submission'] > 1    => 'Ce Maracana, retiré par son organisateur, a été renvoyé. Il attend ta validation.',
+                default                 => 'Un nouveau Maracana attend ta validation.',
+            }],
+            'details' => array_filter([
+                'Organisateur'   => $d['organizer'] . ($d['phone'] ? " · {$d['phone']}" : ''),
+                'Lieu'           => $d['location'] ?? '—',
+                'Début'          => $d['start_date'] ?? '—',
+                'Équipes'        => (string) $d['max_teams'],
+                'Dernier refus'  => $d['last_refusal'],
+                'Répondre avant' => $d['due_at'],
+            ], fn ($value) => $value !== null),
+            'action'  => ['label' => 'Ouvrir le Maracana dans le tableau de bord', 'url' => $d['url']],
+            'footer'  => 'Tu reçois cet e-mail car tu valides les Maracanas sur le tableau de bord Top Maracana.',
+        ]);
     }
 }

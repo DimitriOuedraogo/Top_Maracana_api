@@ -17,6 +17,9 @@ final class UserPresenter
             'phone'             => $user->phone,
             'phone_verified_at' => $user->phone_verified_at,
             'email'             => $user->email,
+            'email_verified'    => $user->verifiedEmail() !== null,
+            'pending_email'     => $user->pending_email,
+            'email_prompt'      => $user->shouldPromptEmail(), // bandeau « Ajoute ton e-mail »
             'role'              => $user->role,
             'has_pin'           => $user->hasPin(),
             'must_change_pin'   => (bool) $user->must_change_pin,

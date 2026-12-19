@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccountEmailController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\SecurityController;
@@ -38,6 +39,12 @@ Route::prefix('auth')->group(function () {
         // Empreinte : activée sur un téléphone avec le code secret (X-Confirm-Pin), retirée sans
         Route::post('/biometric/enable', [SecurityController::class, 'enableBiometric'])->middleware('throttle:auth-secure');
         Route::delete('/biometric', [SecurityController::class, 'disableBiometric']);
+
+        // E-mail facultatif (Mon profil) : code envoyé à l'adresse, vérification, retrait
+        Route::post('/email', [AccountEmailController::class, 'store'])->middleware('throttle:auth-email');
+        Route::post('/email/resend', [AccountEmailController::class, 'resend'])->middleware('throttle:auth-email');
+        Route::post('/email/verify', [AccountEmailController::class, 'verify'])->middleware('throttle:auth-email');
+        Route::delete('/email', [AccountEmailController::class, 'destroy']);
     });
 });
 

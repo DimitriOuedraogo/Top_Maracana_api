@@ -306,6 +306,35 @@ AQILAS_CREDIT_ALERT_THRESHOLD=5000   # alerte sous ce crédit (XOF)
 **Comptes créés avant le passage au téléphone** : `php artisan users:set-phone {email} {phone}`
 leur donne un numéro déjà vérifié (aucun SMS envoyé), en local comme en production.
 
+### E-mail de l'organisateur et e-mails envoyés
+
+L'e-mail est **facultatif** : l'organisateur crée son compte et utilise l'app sans. Tant qu'il n'a pas d'e-mail
+vérifié, `GET /auth/me` renvoie `email_prompt: true` (comptes organisateurs, ou qui ont au moins un Maracana) et
+l'app affiche un bandeau « Ajoute ton e-mail » qui mène à Mon profil.
+
+1. `POST /auth/email {email}` : envoie un code à 6 chiffres à l'adresse (valable 15 minutes, 60 s entre deux codes,
+   5 codes par jour et par compte comme par adresse). L'adresse attend dans `pending_email` ; elle n'est enregistrée
+   sur le compte qu'après la vérification, et l'ancienne reste active jusque-là.
+2. `POST /auth/email/verify {code}` : 5 essais, puis `code_invalidated`. L'adresse devient celle du compte
+   (`email_verified: true`) ; une ancienne adresse vérifiée reçoit « Ton e-mail a été changé ».
+3. `DELETE /auth/email` : retire l'adresse, plus aucun e-mail.
+
+Jamais l'adresse d'un autre compte, admins compris, ni `ADMIN_PRINCIPAL_EMAIL` (`409 email_taken`) ;
+un compte admin ne change pas son e-mail depuis l'app (`403 forbidden`).
+
+**E-mails à une adresse vérifiée** (`App\Services\UserMailer`), en plus de la notification :
+demande bien reçue (à chaque envoi pour validation), Maracana validé / à corriger / refusé définitivement / supprimé,
+brouillon bientôt supprimé, Maracana masqué / réaffiché / suspendu / repris, message de l'équipe aux participants,
+match reporté / reprogrammé / forfait / annulé par l'admin, avertissement. Inscriptions, rappels et résultats
+restent en notification seulement. Envoi par la file d'attente (`php artisan queue:work`) : une erreur d'envoi
+n'annule jamais l'action.
+
+**Modèle commun** (`App\Mail\SimpleMail`, vues `mail/simple` et `mail/simple-text`) pour tous les e-mails, admins compris :
+l'objet dit ce qui s'est passé ; « Salut Prénom, » puis la nouvelle ; trois phrases courtes au plus ; détails dans
+un encadré ; une carte blanche de 560 px au plus sur fond crème, pleine largeur sur téléphone, mode sombre géré,
+police du système (Satoshi ne se distribue pas). **Pas de bouton « Ouvrir l'app » en v1** : il faudra des liens
+d'app (Android App Links) sur le vrai nom de domaine ; la dernière phrase dit quoi faire dans l'app.
+
 ### Rôles utilisateurs
 
 | Rôle | Description |
@@ -405,6 +434,10 @@ les génère (`filament:upgrade`), sinon `php artisan filament:assets`.
 | POST | `/api/v1/auth/pin/forgot` | ✅ | Code secret oublié (connecté) : code par SMS |
 | POST | `/api/v1/auth/pin/reset` | ✅ | Nouveau code secret avec le code SMS (`code`, `pin`) |
 | DELETE | `/api/v1/auth/devices/current` | ✅ | Oublier ce téléphone (`X-Device-Token`) |
+| POST | `/api/v1/auth/email` | ✅ | Ajouter ou changer son e-mail (`email`) : code à 6 chiffres envoyé à l'adresse |
+| POST | `/api/v1/auth/email/resend` | ✅ | Renvoyer un code à l'e-mail en attente |
+| POST | `/api/v1/auth/email/verify` | ✅ | Vérifier l'e-mail (`code`) |
+| DELETE | `/api/v1/auth/email` | ✅ | Retirer son e-mail |
 
 #### Actions sensibles (confirmation)
 

@@ -11,6 +11,144 @@
         }
     ],
     "paths": {
+        "/auth/email": {
+            "post": {
+                "tags": [
+                    "E-mail"
+                ],
+                "summary": "Ajouter ou changer son e-mail : envoie un code à 6 chiffres à l'adresse (valable 15 minutes)",
+                "description": "L'adresse n'est enregistrée qu'après POST /auth/email/verify ; jusque-là l'ancienne (si elle existe) reste active. 60 s entre deux codes, 5 codes par jour.",
+                "operationId": "26520ba6ba1159e7bf4c0904ddcccf0f",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "email"
+                                ],
+                                "properties": {
+                                    "email": {
+                                        "type": "string",
+                                        "example": "moussa@gmail.com"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "{ success, message, pending_email, expires_in: 900, resend_after: 60 }"
+                    },
+                    "403": {
+                        "description": "forbidden : compte administrateur"
+                    },
+                    "409": {
+                        "description": "email_taken (autre compte) ou email_already_verified (déjà le sien)"
+                    },
+                    "422": {
+                        "description": "E-mail manquant ou invalide (errors.email)"
+                    },
+                    "429": {
+                        "description": "too_many_requests (moins de 60 s) ou email_limit_reached (5 par jour), retry_after"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "E-mail"
+                ],
+                "summary": "Retirer son e-mail : plus aucun e-mail envoyé",
+                "operationId": "2f41b9e088739c333226034202b421b6",
+                "responses": {
+                    "200": {
+                        "description": "{ success, message, user }"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/auth/email/resend": {
+            "post": {
+                "tags": [
+                    "E-mail"
+                ],
+                "summary": "Renvoyer un code à l'e-mail en attente de vérification",
+                "operationId": "bd6d6176400fa2fba4f651036bf7335f",
+                "responses": {
+                    "200": {
+                        "description": "{ success, message, pending_email, expires_in, resend_after }"
+                    },
+                    "400": {
+                        "description": "no_pending_email"
+                    },
+                    "429": {
+                        "description": "too_many_requests ou email_limit_reached, retry_after"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/auth/email/verify": {
+            "post": {
+                "tags": [
+                    "E-mail"
+                ],
+                "summary": "Vérifier l'e-mail avec le code reçu : l'adresse devient celle du compte",
+                "description": "Si une autre adresse était déjà vérifiée, elle reçoit « Ton e-mail a été changé ».",
+                "operationId": "4d6da9eec9dfc9ce4b63e80c7fe89ff5",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "code"
+                                ],
+                                "properties": {
+                                    "code": {
+                                        "type": "string",
+                                        "example": "482913"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "{ success, message, user } (user.email_verified = true)"
+                    },
+                    "400": {
+                        "description": "invalid_code (attempts_left), code_invalidated (5e erreur), code_expired, no_pending_email"
+                    },
+                    "409": {
+                        "description": "email_taken : adresse prise par un autre compte entre-temps"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/auth/register": {
             "post": {
                 "tags": [
@@ -6913,6 +7051,10 @@
         {
             "name": "Équipes",
             "description": "Gestion des équipes"
+        },
+        {
+            "name": "E-mail",
+            "description": "E-mail"
         },
         {
             "name": "Centre de match",

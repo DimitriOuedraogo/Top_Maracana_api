@@ -20,6 +20,13 @@ class NotificationService
 
         broadcast(new NotificationReceived($notification, $broadcastChannel))->toOthers();
 
+        // Décisions de validation et de l'équipe Top Maracana : aussi par e-mail, si l'adresse est vérifiée
+        try {
+            app(UserMailer::class)->notification($notification);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
         return $notification;
     }
 

@@ -94,7 +94,7 @@ class PhoneAuthTest extends TestCase
         $response = $this->register()->assertCreated()
             ->assertJsonPath('message', 'Inscription réussie. Un code a été envoyé au +226 70 •• •• 56');
         $this->assertSame([
-            'id', 'name', 'phone', 'phone_verified_at', 'email', 'role', 'has_pin', 'must_change_pin', 'created_at',
+            'id', 'name', 'phone', 'phone_verified_at', 'email', 'email_verified', 'pending_email', 'email_prompt', 'role', 'has_pin', 'must_change_pin', 'created_at',
         ], array_keys($response->json('user')));
         $response->assertJsonPath('user.phone', self::PHONE)
             ->assertJsonPath('user.phone_verified_at', null)

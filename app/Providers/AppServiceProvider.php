@@ -85,5 +85,6 @@ class AppServiceProvider extends ServiceProvider
         $account = fn (Request $request) => (string) (auth('api')->id() ?? $request->ip());
         RateLimiter::for('auth-secure', fn (Request $request) => Limit::perMinute(5)->by('secure:' . $account($request)));
         RateLimiter::for('auth-secure-sms', fn (Request $request) => Limit::perMinute(5)->by('secure-sms:' . $account($request)));
+        RateLimiter::for('auth-email', fn (Request $request) => Limit::perMinute(10)->by('email:' . $account($request)));
     }
 }

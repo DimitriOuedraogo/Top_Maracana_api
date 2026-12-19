@@ -15,11 +15,15 @@ Comptes utilisateurs. Deux rôles possibles : `organizer` et `team_manager`.
 |---|---|---|
 | id | uuid | Clé primaire |
 | name | string | Nom complet |
-| email | string unique | Email de connexion |
+| email | string unique nullable | Admins : identifiant de connexion. Autres comptes : e-mail facultatif, rempli seulement après vérification du code |
 | password | string nullable | Plus utilisé (connexion par code secret) |
 | role | enum | `organizer`, `team_manager` ou `admin` |
 | admin_role | string(30) nullable | Admins seulement : `competitions` (Administrateur Maracanas). Le principal est désigné par `ADMIN_PRINCIPAL_EMAIL` |
-| email_verified_at | timestamp nullable | Date de vérification email |
+| email_verified_at | timestamp nullable | Date de vérification de l'e-mail (seule une adresse vérifiée reçoit des e-mails) |
+| pending_email | string nullable | Adresse en cours de vérification (`POST /auth/email`) |
+| email_code | string nullable | Hash du code à 6 chiffres envoyé à `pending_email` |
+| email_code_expires_at | timestamp nullable | Expiration de ce code (15 minutes) |
+| email_code_sent_at | timestamp nullable | Dernier envoi (60 s entre deux codes) |
 | email_verification_code | string nullable | Code OTP de vérification |
 | email_verification_expires_at | timestamp nullable | Expiration du code OTP |
 | password_reset_code | string nullable | Code OTP « code secret oublié » (non connecté) |

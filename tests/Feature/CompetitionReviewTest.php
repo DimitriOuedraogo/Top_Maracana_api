@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Resources\Competitions\Pages\ViewCompetition;
 use App\Mail\CompetitionSubmittedMail;
+use App\Mail\SimpleMail;
 use App\Models\AdminAction;
 use App\Models\AppNotification;
 use App\Models\Competition;
@@ -515,9 +516,10 @@ class CompetitionReviewTest extends TestCase
     {
         $competition = $this->submitted();
         $html = unserialize(serialize(new CompetitionSubmittedMail($competition, 'Awa')))->render(); // passe par la file d'attente
-        $this->assertStringContainsString('Bonjour Awa', $html);
+        $this->assertStringContainsString('Salut Awa,', $html);
         $this->assertStringContainsString('Un nouveau Maracana attend ta validation.', $html);
-        $this->assertStringContainsString('Réponds avant le <strong>18/10 à 10:00</strong>', $html);
+        $this->assertStringContainsString('Répondre avant', $html);
+        $this->assertStringContainsString('18/10 à 10:00', $html);
         $this->assertStringContainsString('Ouvrir le Maracana dans le tableau de bord', $html);
 
         Mail::fake();
@@ -528,7 +530,7 @@ class CompetitionReviewTest extends TestCase
 
         // Renvoyé après un retrait (jamais refusé) : pas présenté comme « corrigé après refus »
         $html = (new CompetitionSubmittedMail($competition->fresh(), 'Awa'))->render();
-        $this->assertStringContainsString('Un Maracana retiré par son organisateur a été renvoyé', $html);
+        $this->assertStringContainsString('retiré par son organisateur, a été renvoyé', $html);
         $this->assertStringNotContainsString('refusé', $html);
         $this->assertSame('Maracana à valider : Maracana de Ouaga', (new CompetitionSubmittedMail($competition->fresh(), 'Awa'))->envelope()->subject);
 
@@ -537,5 +539,79 @@ class CompetitionReviewTest extends TestCase
         $id = $this->completeDraft(['name' => 'Autre']);
         $this->postJson("/api/v1/competitions/$id/submit", [], $this->as())->assertOk();
         Mail::assertNothingQueued();
+    }
+
+    // ── E-mails à l'organisateur (adresse vérifiée) ───────────
+
+    private function organizerMails(): array
+    {
+        $subjects = [];
+        Mail::assertQueued(SimpleMail::class, function (SimpleMail $mail) use (&$subjects) {
+            if ($mail->hasTo('moussa@gmail.com')) {
+                $subjects[] = $mail->letter['subject'];
+            }
+
+            return true;
+        });
+
+        return $subjects;
+    }
+
+    public function test_e_mails_a_l_organisateur_avec_adresse_verifiee(): void
+    {
+        Mail::fake();
+        $this->organizer->forceFill(['name' => 'Moussa Traoré', 'email' => 'moussa@gmail.com', 'email_verified_at' => now()])->save();
+        $reviews = app(CompetitionReviewService::class);
+
+        $competition = $this->submitted();
+        Mail::assertQueued(SimpleMail::class, fn (SimpleMail $mail) => $mail->hasTo('moussa@gmail.com')
+            && $mail->letter['subject'] === 'Ton Maracana « Maracana de Ouaga » est bien reçu'
+            && $mail->letter['details'] === ['Envoyé le' => '17/10 à 10:00', 'Réponse au plus tard' => '18/10 à 10:00']);
+
+        $reviews->reject($this->admin, $competition->refresh(), 'other', 'Affiche floue', 1);
+        Mail::assertQueued(SimpleMail::class, fn (SimpleMail $mail) => $mail->letter['subject'] === 'Ton Maracana « Maracana de Ouaga » est à corriger'
+            && $mail->letter['details']['Motif'] === 'Autre' && $mail->letter['details']['Message de l\'équipe'] === 'Affiche floue'
+            && $mail->letter['details']['Renvois restants'] === '5');
+
+        $this->postJson("/api/v1/competitions/{$competition->id}/submit", [], $this->as())->assertOk();
+        Mail::assertQueued(SimpleMail::class, fn (SimpleMail $mail) => $mail->letter['title'] === 'Ton Maracana corrigé est bien reçu'
+            && ($mail->letter['details']['Renvois restants'] ?? null) === '5');
+
+        $reviews->approve($this->admin, $competition->refresh());
+        $other = Competition::findOrFail($this->completeDraft(['name' => 'Coupe test']));
+        $reviews->delete($this->admin, $other, 'test');
+
+        $this->assertSame([
+            'Ton Maracana « Maracana de Ouaga » est bien reçu',
+            'Ton Maracana « Maracana de Ouaga » est à corriger',
+            'Ton Maracana « Maracana de Ouaga » est bien reçu',
+            'Ton Maracana « Maracana de Ouaga » est validé',
+            'Ton Maracana « Coupe test » a été supprimé',
+        ], $this->organizerMails());
+
+        // Rendu : simple, sans bouton, avec le pied de page
+        Mail::assertQueued(SimpleMail::class, function (SimpleMail $mail) {
+            if ($mail->letter['title'] !== 'Ton Maracana a été supprimé') {
+                return false;
+            }
+            $html = $mail->render();
+            $this->assertStringContainsString('Salut Moussa,', $html);
+            $this->assertStringContainsString('#B91C1C', $html);
+            $this->assertStringNotContainsString('<a href', $html);
+            $this->assertStringContainsString('retire-la dans Mon profil', $html);
+
+            return true;
+        });
+    }
+
+    public function test_pas_d_e_mail_sans_adresse_verifiee(): void
+    {
+        $this->organizer->forceFill(['email' => 'ancien@gmail.com'])->save(); // ancien compte, jamais vérifié
+        $competition = $this->submitted();
+        Mail::fake();
+        app(CompetitionReviewService::class)->approve($this->admin, $competition->refresh());
+
+        Mail::assertNotQueued(SimpleMail::class);
+        $this->assertSame(1, AppNotification::where('type', 'competition_approved')->count()); // la notification part quand même
     }
 }

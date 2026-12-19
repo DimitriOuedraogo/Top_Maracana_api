@@ -44,10 +44,16 @@ class User extends Authenticatable implements JWTSubject, FilamentUser, HasAppAu
         'password_reset_code',
         'pin_hash',
         'pin_reset_code',
+        'email_code',
+        'pending_email',
+        'email_code_expires_at',
+        'email_code_sent_at',
     ];
 
     protected $casts = [
         'email_verified_at' => 'datetime',
+        'email_code_expires_at' => 'datetime',
+        'email_code_sent_at' => 'datetime',
         'phone_verified_at' => 'datetime',
         'blocked_at' => 'datetime',
         'blocked_until' => 'datetime',
@@ -172,6 +178,19 @@ class User extends Authenticatable implements JWTSubject, FilamentUser, HasAppAu
     public function hasVerifiedPhone(): bool
     {
         return !is_null($this->phone_verified_at);
+    }
+
+    /** E-mail confirmé par le code reçu : le seul auquel on envoie des e-mails */
+    public function verifiedEmail(): ?string
+    {
+        return filled($this->email) && $this->email_verified_at !== null ? $this->email : null;
+    }
+
+    /** Bandeau « Ajoute ton e-mail » dans l app : organisateurs (au moins un Maracana, même en brouillon) sans e-mail vérifié */
+    public function shouldPromptEmail(): bool
+    {
+        return !$this->isAdmin() && $this->verifiedEmail() === null
+            && ($this->isOrganizer() || $this->organizedCompetitions()->exists());
     }
 
     /** Compétitions dont il est l'organisateur */

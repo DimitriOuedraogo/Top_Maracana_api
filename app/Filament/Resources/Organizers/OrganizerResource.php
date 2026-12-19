@@ -63,6 +63,8 @@ class OrganizerResource extends Resource
                 TextColumn::make('name')->label('Organisateur')->searchable()->sortable()->weight('bold')
                     ->description(fn (User $record) => Ui::phone($record->phone)),
                 TextColumn::make('phone')->label('Téléphone')->searchable()->hidden(),
+                TextColumn::make('email_state')->label('E-mail')->state(fn (User $record) => $record->verifiedEmail() ?? 'Pas d\'e-mail')
+                    ->color(fn (User $record) => $record->verifiedEmail() ? null : 'gray')->toggleable(),
                 TextColumn::make('maracanas_count')->label('Maracanas')->sortable(),
                 TextColumn::make('ongoing_count')->label('En cours')->sortable(),
                 TextColumn::make('trust')->label('Confiance')->html()->state(fn (User $record) => self::trustPill($record)),
@@ -82,6 +84,7 @@ class OrganizerResource extends Resource
             Section::make('Organisateur')->columns(4)->schema([
                 TextEntry::make('name')->label('Nom'),
                 TextEntry::make('phone')->label('Téléphone')->formatStateUsing(fn ($state) => Ui::phone($state))->placeholder('—'),
+                TextEntry::make('email_state')->label('E-mail')->state(fn (User $record) => $record->verifiedEmail() ? $record->verifiedEmail() . ' (vérifié)' : 'Pas d\'e-mail : les décisions lui arrivent seulement dans l\'app'),
                 TextEntry::make('account_status')->label('Compte')->html()->state(fn (User $record) => Ui::accountStatus($record)),
                 TextEntry::make('created_at')->label('Inscrit le')->date('d/m/Y'),
             ]),

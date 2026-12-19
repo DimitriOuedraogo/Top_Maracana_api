@@ -249,6 +249,7 @@ class CompetitionService
             ]);
 
             $this->reviewerMailer->competitionSubmitted($competition); // après la transaction
+            app(UserMailer::class)->submissionReceived($competition); // « demande bien reçue » à l'organisateur
 
             $hours = (int) config('competitions.review_hours');
             $dueAt = $competition->reviewDueAt();

@@ -161,7 +161,7 @@ final class PrizeDescription
         return [null, $value];
     }
 
-    private static function formatValue(?int $amount, ?string $item): string
+    public static function formatValue(?int $amount, ?string $item): string
     {
         $item = $item === null ? null : self::soften($item);
 
@@ -175,7 +175,7 @@ final class PrizeDescription
     }
 
     // Ordre de l'ancien format : 1er, 2e, 3e, puis les prix individuels
-    private static function sortForDisplay(array $prizes): array
+    public static function sortForDisplay(array $prizes): array
     {
         usort($prizes, fn (array $a, array $b) => [array_search($a['type'], self::TYPES), $a['rank']]
             <=> [array_search($b['type'], self::TYPES), $b['rank']]);

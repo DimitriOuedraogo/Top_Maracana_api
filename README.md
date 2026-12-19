@@ -346,7 +346,7 @@ php artisan admin:create ton@email.com --name="Ton nom"   # demande le mot de pa
 | Supervision | Matchs | En direct / Aujourd'hui / Tous ; décisions : reporter, reprogrammer, forfait (3-0), annuler (poules) |
 | Supervision | Santé du système | File d'attente, planificateur, SMS non remis, tâches en échec (relancer sauf SMS de code, supprimer) |
 | Modération | Signalements | Signalements envoyés depuis l'app : traiter ou rejeter (le signaleur est prévenu) |
-| Modération | Compétitions | Fiche comme dans l'app : Aperçu (palmarès, statistiques, buteurs), Groupes, Phase finale (tableau), Infos, Historique ; vérifier, masquer, **suspendre / reprendre**, **écrire aux participants** (notification, SMS en option) |
+| Modération | Compétitions | Non publié (brouillon, en attente, échoué) : **Récapitulatif** de tout ce que l'organisateur a saisi (affiche en grand, infos, équipes, planning et créneaux, récompenses) + **planning prévu** phase par phase et jour par jour (même calcul que l'app), Approuver / Refuser / Supprimer. Publié : fiche comme dans l'app : Aperçu (palmarès, statistiques, buteurs), Groupes, Phase finale (tableau), Infos, Historique ; vérifier, masquer, **suspendre / reprendre**, **écrire aux participants** (notification, SMS en option) |
 | Modération | Inscriptions | Toutes, en attente, en attente depuis plus de 3 jours |
 | Modération | Corrections de résultats | Score avant → après ; organisateurs qui corrigent le plus |
 | Comptes | Organisateurs | Leurs Maracanas et leur **indice de confiance** (tournois menés à bien, abandonnés, corrections, signalements, sanctions) |

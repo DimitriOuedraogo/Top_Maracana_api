@@ -17,6 +17,12 @@ class ViewCompetition extends ViewRecord
     protected static string $resource = CompetitionResource::class;
 
     /** Titre : le nom du Maracana (et non « Afficher … ») */
+    /** Non publié : ni inscriptions ni matchs, le récapitulatif suffit */
+    public function getRelationManagers(): array
+    {
+        return $this->getRecord()->isPublished() ? parent::getRelationManagers() : [];
+    }
+
     public function getTitle(): string
     {
         return $this->getRecord()->name;

@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Competitions\Schemas;
 use App\Filament\Resources\Organizers\OrganizerResource;
 use App\Models\Competition;
 use App\Services\Admin\CompetitionOverview;
+use App\Services\Admin\CompetitionRecap;
 use App\Services\Admin\Timeline;
 use App\Support\Money;
 use Filament\Infolists\Components\IconEntry;
@@ -40,19 +41,29 @@ class CompetitionInfolist
                     ->persistTabInQueryString()
                     ->columnSpanFull()
                     ->tabs([
-                        Tab::make('Aperçu')->icon('heroicon-o-star')->schema([
+                        // Non publié (brouillon, en attente, échoué) : tout ce que l'organisateur a saisi + planning prévu
+                        Tab::make('Récapitulatif')->icon('heroicon-o-clipboard-document-list')
+                            ->visible(fn (Competition $record) => !$record->isPublished())
+                            ->schema([
+                                View::make('filament.competition.recap')->viewData(fn (Competition $record) => [
+                                    'competition' => $record,
+                                    'recap'       => app(CompetitionRecap::class)->build($record),
+                                    'review'      => self::reviewSummary($record),
+                                ]),
+                            ]),
+                        Tab::make('Aperçu')->icon('heroicon-o-star')->visible(fn (Competition $record) => $record->isPublished())->schema([
                             View::make('filament.competition.overview')->viewData(fn (Competition $record) => [
                                 'honours' => $overview()->honours($record),
                                 'stats'   => $overview()->statistics($record),
                             ]),
                         ]),
-                        Tab::make('Groupes')->icon('heroicon-o-table-cells')->schema([
+                        Tab::make('Groupes')->icon('heroicon-o-table-cells')->visible(fn (Competition $record) => $record->isPublished())->schema([
                             View::make('filament.competition.standings')->viewData(fn (Competition $record) => ['groups' => $overview()->standings($record)]),
                         ]),
-                        Tab::make('Phase finale')->icon('heroicon-o-trophy')->schema([
+                        Tab::make('Phase finale')->icon('heroicon-o-trophy')->visible(fn (Competition $record) => $record->isPublished())->schema([
                             View::make('filament.competition.bracket')->viewData(fn (Competition $record) => ['rounds' => $overview()->bracket($record)]),
                         ]),
-                        Tab::make('Infos')->icon('heroicon-o-information-circle')->columns(3)->schema([
+                        Tab::make('Infos')->icon('heroicon-o-information-circle')->visible(fn (Competition $record) => $record->isPublished())->columns(3)->schema([
                             TextEntry::make('start_date')->label('Début')->date('d/m/Y'),
                             TextEntry::make('end_date')->label('Fin prévue')->date('d/m/Y')->placeholder('—'),
                             TextEntry::make('registration_fee')->label('Frais d\'inscription')->formatStateUsing(fn ($state) => Money::fcfa($state)),
@@ -101,5 +112,27 @@ class CompetitionInfolist
                         ]),
                     ]),
             ]);
+    }
+
+    /** Bandeau de suivi au-dessus du récapitulatif : envoi, échéance, dernier refus */
+    private static function reviewSummary(Competition $record): ?array
+    {
+        $rows = [];
+        if ($record->status === Competition::PENDING_REVIEW) {
+            $rows['Envoyé le'] = $record->submitted_at?->format('d/m/Y à H:i') ?? '—';
+            $rows['Répondre avant'] = ($record->reviewDueAt()?->format('d/m/Y à H:i') ?? '—') . ($record->isReviewOverdue() ? ' (en retard)' : '');
+            $rows['Envoi'] = 'n° ' . $record->submissions_count;
+        }
+        if ($record->status === Competition::FAILED) {
+            $rows['Échoué le'] = $record->failed_at?->format('d/m/Y') ?? '—';
+        }
+        if ($record->rejections_count > 0) {
+            $rows['Refus'] = (string) $record->rejections_count;
+            $rows['Dernier refus'] = Competition::rejectionLabel($record->rejection_reason)
+                . ($record->rejection_step ? " (étape {$record->rejection_step})" : '')
+                . ($record->rejection_message ? ' : ' . $record->rejection_message : '');
+        }
+
+        return $rows ? ['rows' => $rows, 'late' => $record->isReviewOverdue()] : null;
     }
 }

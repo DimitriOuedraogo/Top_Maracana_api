@@ -25,7 +25,7 @@
         <div style="display:flex;flex-wrap:wrap;gap:.35rem 1.25rem;font-size:13px;color:#6B7280">
             <span>📍 {{ $c->location }}</span>
             <span>📅 {{ $c->start_date?->format('d/m/Y') }}{{ $c->end_date ? ' — ' . $c->end_date->format('d/m/Y') : '' }}</span>
-            <span>👥 {{ $approved }} / {{ $c->max_teams }} équipes</span>
+            <span>👥 {{ $c->isPublished() ? $approved . ' / ' : '' }}{{ $c->max_teams }} équipes</span>
             <span style="color:#1B7A3E;font-weight:700">{{ Money::fcfa($c->registration_fee) }}</span>
         </div>
         @if ($c->suspended_at)

@@ -375,6 +375,42 @@ class CompetitionReviewTest extends TestCase
         $this->artisan('competitions:review-maintenance')->expectsOutput('Validation des Maracanas désactivée : rien à faire.')->assertSuccessful();
     }
 
+    // ── Récapitulatif pour l'admin ────────────────────────────
+
+    public function test_l_admin_voit_tout_le_recapitulatif_d_un_maracana_en_attente(): void
+    {
+        $competition = $this->submitted();
+        $this->actingAs($this->admin, 'web');
+
+        $this->get("/admin/competitions/{$competition->id}")->assertOk()
+            ->assertSeeInOrder(['Récapitulatif', 'Validation', 'Historique'])
+            ->assertDontSee('Cartons jaunes')                       // pas de statistiques vides
+            ->assertSee('Répondre avant')->assertSee('18/10/2026 à 10:00')
+            ->assertSee('Maracana de Ouaga')->assertSee('Stade municipal')->assertSee('dimanche 1 novembre 2026')
+            ->assertSee('8 équipes')->assertSee('2 groupes de 4, puis phase finale')->assertSee('5 joueurs')->assertSee('5 000 FCFA')
+            ->assertSee('Samedi, Dimanche')->assertSee('2 matchs par jour')
+            ->assertSeeInOrder(['Match 1', '16h00 à 17h30', 'Match 2', '18h00 à 19h30'])
+            ->assertSeeInOrder(['1er', '100 000 FCFA', '2e', 'Trophée', 'Offert par la mairie'])
+            ->assertSeeInOrder(['Planning prévu', 'Phase de groupes', '12 matchs', 'Demi-finales', 'Petite finale', 'Finale'])
+            ->assertSee('Voir le calendrier jour par jour')->assertSee('Groupe A');
+
+        // Même planning que celui enregistré (fin estimée) et que l'app
+        $recap = app(\App\Services\Admin\CompetitionRecap::class)->build($competition->fresh());
+        $this->assertNull($recap['forecast']['error']);
+        $this->assertSame(16, $recap['forecast']['total_matches']); // 12 en poules + 2 demies + petite finale + finale
+        $this->assertSame([], $recap['missing_steps']);
+    }
+
+    public function test_recapitulatif_d_un_brouillon_incomplet(): void
+    {
+        $id = $this->postJson('/api/v1/competitions', $this->step1(), $this->as())->assertCreated()->json('competition.id');
+        $this->actingAs($this->admin, 'web');
+
+        $this->get("/admin/competitions/$id")->assertOk()
+            ->assertSee('Brouillon incomplet')->assertSee('Planning pas encore renseigné (étape 2).')
+            ->assertSee('Aucune récompense saisie.')->assertDontSee('Répondre avant');
+    }
+
     // ── Suppression par l'admin ──────────────────────────────
 
     public function test_admin_supprime_un_maracana_en_attente_avec_motif(): void
